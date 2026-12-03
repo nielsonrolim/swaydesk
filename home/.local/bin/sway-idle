@@ -1,17 +1,43 @@
 #!/usr/bin/env bash
 # Único lugar com os argumentos do swayidle. A Waybar não deixa controlar o idle_inhibitor por
 # script, então a cafeína troca o swayidle em execução.
-# uso: sway-idle
+# uso: sway-idle [screen-on]
 #   Cafeína desligada: bloqueia, apaga a tela e suspende (só na bateria) nos tempos do config.toml (lock_after,
 #   screen_off_after e suspend_after, em minutos; 0 é nunca), pelo desktop-config get; sem ele, ou com um valor
 #   que não é de 0 a 1440, em 10, 15 e 30 min. Rodar de novo troca o swayidle (a Central de Configurações faz isso).
 #   Cafeína ligada: sem tempos; fechar a tampa continua bloqueando a tela.
+#   screen-on: religa as telas e confere se voltaram (o resume do swayidle chama); não mexe no swayidle.
 # Trocas ao mesmo tempo passam uma por vez, e cada uma lê o modo só depois de entrar: dois
 # cliques rápidos terminam no estado certo, com um swayidle só.
 set -uo pipefail
-if [[ $# -ne 0 ]]; then
-  echo "usage: sway-idle" >&2
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != screen-on ) ]]; then
+  echo "usage: sway-idle [screen-on]" >&2
   exit 2
+fi
+
+# O primeiro power on depois de um power off pode se perder: o Sway sai com 0 e a tela segue apagada (visto no
+# Sway 1.12 com o wlroots 0.20.2 numa VM; provável wlroots #4123). Só o get_outputs mostra. O swaymsg -p dá a linha
+# Power só de uma tela ativa: uma que o usuário desativou não conta. Desligar/religar fica no journal:
+# journalctl -t swayidle-dpms
+screen_on() {
+  local n outputs
+  logger -t swayidle-dpms "power on"
+  for (( n = 1; n <= 5; n++ )); do
+    (( n > 1 )) && logger -t swayidle-dpms "screen still off, power on again ($n)"
+    swaymsg "output * power on"
+    sleep 0.3
+    if ! outputs=$(swaymsg -p -t get_outputs); then
+      logger -t swayidle-dpms "could not read the outputs"
+      return 1
+    fi
+    grep -q '^ *Power: off$' <<<"$outputs" || return 0
+  done
+  logger -t swayidle-dpms "power on failed: screen still off"
+  return 1
+}
+if [[ ${1-} == screen-on ]]; then
+  screen_on
+  exit
 fi
 bin=$(dirname "$(readlink -f "$0")")
 # Volta 0 só com a tela bloqueada: com o -w, o before-sleep só deixa suspender depois
@@ -52,10 +78,9 @@ if [[ $("$bin/sway-caffeine" status) == off ]]; then
   # Um 0 tira o tempo; a ordem é a do config (apagar antes de bloquear vale), e antes de suspender sempre bloqueia
   args=()
   (( lock_after )) && args+=(timeout $(( lock_after * 60 )) "$lock")
-  # Desligar/religar a tela fica registrado no journal: journalctl -t swayidle-dpms
   (( screen_off_after )) && args+=(timeout $(( screen_off_after * 60 ))
     'logger -t swayidle-dpms "power off"; swaymsg "output * power off"'
-    resume 'logger -t swayidle-dpms "power on"; swaymsg "output * power on" || logger -t swayidle-dpms "power on failed"')
+    resume "if [ -x $self ]; then $self screen-on; else swaymsg 'output * power on'; fi")
   (( suspend_after )) && args+=(timeout $(( suspend_after * 60 )) "$bin/sway-idle-suspend start"
     resume "$bin/sway-idle-suspend stop")
   args+=(before-sleep "$lock")
