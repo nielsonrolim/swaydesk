@@ -37,6 +37,16 @@ Comment: Unmodified copies of icons from papirus-icon-theme 20260801
  icons under any icon theme, and so that a tray item asking for a name
  Papirus lacks (Ubuntu's unattended-upgrades) still finds one.
 
+Files: home/.local/share/icons/hicolor/scalable/apps/org.swaydesktop.Displays.svg
+Copyright: 2016-2022 Alexey Varfolomeev <varlesh@gmail.com>
+           2016-2023 Serhii Yeremenko <finalitik@gmail.com>
+           2016-2023 Papirus Development Team
+License: GPL-3
+Comment: Modified copy of Papirus/64x64/apps/preferences-desktop-display.svg
+ from papirus-icon-theme 20260801: the same monitor with its screen lit
+ (a blue screen and a highlight added), so that Displays stands out on a
+ dark dock. Shipped in hicolor so it shows under any icon theme.
+
 Files: rust/vendor/aho-corasick-1.1.5/*
 Copyright: Andrew Gallant <jamslam@gmail.com>
 License: Unlicense or MIT

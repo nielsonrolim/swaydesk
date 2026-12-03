@@ -72,13 +72,13 @@ CAPTURE_ENTRIES=(gradia-screenshot.desktop gradia-screen-record.desktop)
 THEME_ENTRY=org.swaydesktop.Theme.desktop
 DISPLAYS_ENTRY=org.swaydesktop.Displays.desktop
 HELP_ENTRY=org.swaydesktop.Help.desktop
-# Os ícones de Captura de Tela, Gravar Tela e do app Tema: cópias de ícones do Papirus (GPL-3, ver o
+# Os ícones de Captura de Tela, Gravar Tela, do app Tema e do Telas: cópias de ícones do Papirus (GPL-3, ver o
 # debian/copyright), no hicolor para aparecerem com qualquer tema de ícones, porque o papirus-icon-theme é só
 # recomendado e o Adwaita não tem o preferences-desktop-theme. E os da bandeja que o Papirus não tem (o
 # unattended-upgrades do Ubuntu pede o system-software-update-symbolic): no hicolor, a reserva de todo tema.
 # Caminhos dentro de hicolor/scalable
 HICOLOR_ICONS=(apps/swaydesk-screenshot.svg apps/swaydesk-screen-record.svg apps/org.swaydesktop.Theme.svg
-  status/system-software-update-symbolic.svg)
+  apps/org.swaydesktop.Displays.svg status/system-software-update-symbolic.svg)
 SESSION_CONFIGS=(sway/config waybar/config.jsonc waybar/style.css xdg-desktop-portal/sway-portals.conf)  # de home/.config
 # Os atalhos: o base.conf e um arquivo por perfil do shortcuts (sway/keys, ao lado do sway/config)
 KEY_PROFILES=(base swaydesk i3 hyprland niri dwm)
