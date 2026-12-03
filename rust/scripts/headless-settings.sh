@@ -295,16 +295,44 @@ grim /out/settings-4-desktop.png 2>/dev/null
 pointer move $WEATHER_SWITCH sleep 100 click sleep 500
 [ "$(toml 't["enabled"]["bar"]["weather"]')" = False ] && ok "desligar o Tempo grava enabled.bar.weather = false" || fail "Tempo: $(cat "$config_toml")"
 waited "sway-waybar restart" && ok "a barra reabre pelo sway-waybar restart" || fail "sem o sway-waybar restart: $(cat /tmp/calls)"
-# Dois cliques durante um restart (que leva 1 s): um restart por vez, e mais um depois, que lê o arquivo final
-# (dois juntos subiriam duas Waybars)
-printf '#!/bin/sh\necho start >> /tmp/restarts; sleep 1; echo end >> /tmp/restarts\n' > "$HOME/.local/bin/sway-waybar"
+# Dois cliques durante um restart (que fica aberto até o teste soltar): um restart por vez, e mais um depois, que
+# lê o arquivo final (dois juntos subiriam duas Waybars). Cada clique espera a escrita do anterior, e não um
+# intervalo fixo: a página remonta as linhas a cada gravação, e num host carregado um clique que chegasse no meio da
+# remontagem se perdia
+cat > "$HOME/.local/bin/sway-waybar" <<'WAYBAR'
+#!/bin/sh
+echo start >> /tmp/restarts
+n=0
+while [ ! -e /tmp/restart-go ] && [ $((n += 1)) -le 1200 ]; do sleep 0.1; done
+echo end >> /tmp/restarts
+WAYBAR
+weather_is() { [ "$(toml 't["enabled"]["bar"]["weather"]')" = "$1" ]; }
+restarts_are() { [ "$(tr '\n' ' ' < /tmp/restarts)" = "$1" ]; }
+# Um clique, e a espera da escrita. Sem escrita em 5 s, o clique se perdeu na remontagem: clica de novo, e diz no log
+click_weather() {  # click_weather True|False
+  local try n
+  for try in 1 2 3; do
+    pointer move $WEATHER_SWITCH sleep 100 click sleep 300
+    for n in $(seq 50); do weather_is "$1" && return 0; sleep 0.1; done
+    echo "clique $try no Tempo sem escrita (esperado $1)"
+  done
+  return 1
+}
 : > /tmp/restarts
-pointer move $WEATHER_SWITCH sleep 100 click sleep 150 click sleep 150 click sleep 3500
-restarts=$(tr '\n' ' ' < /tmp/restarts)
-[ "$restarts" = "start end start end " ] && ok "um restart da barra por vez, e um a mais pelos cliques do meio" \
-  || fail "restarts da barra: '$restarts'"
-[ "$(toml 't["enabled"]["bar"]["weather"]')" = True ] && ok "três cliques: o arquivo fica com o último" || fail "Tempo depois de três cliques: $(cat "$config_toml")"
-pointer move $WEATHER_SWITCH sleep 100 click sleep 1500
+rm -f /tmp/restart-go
+click_weather True && ok "primeiro clique: weather = true" || fail "primeiro clique no Tempo: $(cat "$config_toml")"
+wait_for restarts_are "start " && ok "o primeiro clique começa um restart" || fail "restarts da barra: '$(tr '\n' ' ' < /tmp/restarts)'"
+click_weather False && ok "segundo clique, com o restart aberto: weather = false" || fail "segundo clique no Tempo: $(cat "$config_toml")"
+click_weather True && ok "três cliques: o arquivo fica com o último" || fail "Tempo depois de três cliques: $(cat "$config_toml")"
+restarts_are "start " && ok "nenhum outro restart com o primeiro aberto" || fail "restarts da barra: '$(tr '\n' ' ' < /tmp/restarts)'"
+touch /tmp/restart-go
+wait_for restarts_are "start end start end "
+sleep 1  # um terceiro restart, se houvesse, começaria logo depois do segundo
+restarts_are "start end start end " && ok "um restart da barra por vez, e um a mais pelos cliques do meio" \
+  || fail "restarts da barra: '$(tr '\n' ' ' < /tmp/restarts)'"
+# O Tempo volta a false, como antes deste caso
+click_weather False || fail "o Tempo não voltou a false: $(cat "$config_toml")"
+wait_for restarts_are "start end start end start end " || fail "restarts da barra: '$(tr '\n' ' ' < /tmp/restarts)'"
 printf '#!/bin/sh\necho "sway-waybar $*" >> /tmp/calls\n' > "$HOME/.local/bin/sway-waybar"
 # O interruptor da dock (false do usuário): liga, e os comentários ficam
 pointer move $DOCK_SWITCH sleep 100 click sleep 500
