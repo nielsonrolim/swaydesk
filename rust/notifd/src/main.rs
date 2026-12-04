@@ -746,13 +746,41 @@ const USAGE: &str = concat!(
     "    The notification server (org.freedesktop.Notifications), with the toasts; --headless keeps the list without toasts.",
 );
 
+/// O que os argumentos pedem
+#[derive(Debug, PartialEq, Eq)]
+enum Mode {
+    Toasts,
+    Headless,
+    Check,
+}
+
+/// Err com o 1º argumento desconhecido: ignorado, um "swaydesk-notifd close-all" subia em silêncio um 2º
+/// daemon, que ficava na fila do nome do barramento e não voltava
+fn mode(args: &[String]) -> Result<Mode, String> {
+    if let Some(unknown) = args.iter().find(|a| *a != "--headless" && *a != "--check") {
+        return Err(unknown.clone());
+    }
+    Ok(if args.iter().any(|a| a == "--check") {
+        Mode::Check
+    } else if args.is_empty() {
+        Mode::Toasts
+    } else {
+        Mode::Headless
+    })
+}
+
 fn main() -> ExitCode {
     swaydesk_common::early_args!(USAGE);
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--check") {
-        return ExitCode::SUCCESS; // o sway-notifd em Python confere que o binário carrega
-    }
-    let headless = args.iter().any(|a| a == "--headless");
+    // Sem o args(), que entra em pânico num argumento que não é UTF-8
+    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let headless = match mode(&args) {
+        Ok(Mode::Check) => return ExitCode::SUCCESS, // o sway-notifd em Python confere que o binário carrega
+        Ok(mode) => mode == Mode::Headless,
+        Err(unknown) => {
+            eprintln!("{PROGRAM}: unknown argument: {unknown}\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
     resident::set_process_name(PROGRAM);
     // Residente: nas VMs, o GL somava ~25 MB de memória suja depois dos primeiros toasts (43 contra 18 MB) e
     // ~3× a CPU de cada um; o toast não anima, e o desenho por CPU não faz falta. O notifd não abre
@@ -819,6 +847,20 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_known_arguments_start_or_check_the_daemon() {
+        let mode = |list: &[&str]| mode(&list.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+        assert_eq!(mode(&[]), Ok(Mode::Toasts));
+        assert_eq!(mode(&["--headless"]), Ok(Mode::Headless));
+        assert_eq!(mode(&["--check"]), Ok(Mode::Check));
+        assert_eq!(mode(&["--headless", "--check"]), Ok(Mode::Check));
+        // Um comando que não existe ("close-all") não pode subir um 2º daemon
+        assert_eq!(mode(&["close-all"]), Err("close-all".to_string()));
+        assert_eq!(mode(&["--headless", "--bogus"]), Err("--bogus".to_string()));
+        assert_eq!(mode(&["--check", "close-all"]), Err("close-all".to_string()));
+        assert_eq!(mode(&["--headless", "--help"]), Err("--help".to_string()));
+    }
 
     #[test]
     fn the_waiting_message_names_the_owner() {
