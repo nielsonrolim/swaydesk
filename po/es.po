@@ -284,7 +284,7 @@ msgstr "Fijar"
 msgid "New window"
 msgstr "Nueva ventana"
 
-#: home/.local/bin/sway-dock
+#: home/.local/bin/sway-dock home/.local/bin/sway-theme-app
 msgid "Close"
 msgstr "Cerrar"
 
@@ -407,6 +407,10 @@ msgstr "Primer inicio de sesión: escribe tu contraseña una vez para activar el
 #: home/.local/bin/sway-lock-gtk
 msgid "Password"
 msgstr "Contraseña"
+
+#: home/.local/bin/sway-lock-gtk
+msgid "Unlock"
+msgstr "Desbloquear"
 
 #: home/.local/bin/sway-lock-gtk
 #, python-format

@@ -7,6 +7,10 @@ members = ["common", "drawer-logic", "drawer", "ui", "calendar", "vpointer", "no
 # `cargo build -p swaydesk-drawer` compila ele (no Debian 13, no Ubuntu 26.04 ou no contêiner)
 default-members = ["common", "drawer-logic", "notifd-logic", "notifications", "system-logic", "system", "nm", "network", "bluez", "bluetooth", "weather", "dock-logic", "clipboard", "media", "keyring", "sessionmgr", "portal", "theme", "desktop-config", "lock-logic", "clip-store", "switcher-logic", "greeter-logic", "help-logic", "displays-logic", "settings-logic"]
 
+# A versão dos pacotes (o Cargo só aceita semver): packaging/version.sh
+[workspace.metadata.swaydesk]
+release = "0.2.0.1"
+
 [workspace.package]
 version = "0.2.0"
 edition = "2021"

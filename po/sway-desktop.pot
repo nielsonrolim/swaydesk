@@ -277,7 +277,7 @@ msgstr ""
 msgid "New window"
 msgstr ""
 
-#: home/.local/bin/sway-dock
+#: home/.local/bin/sway-dock home/.local/bin/sway-theme-app
 msgid "Close"
 msgstr ""
 
@@ -399,6 +399,10 @@ msgstr ""
 
 #: home/.local/bin/sway-lock-gtk
 msgid "Password"
+msgstr ""
+
+#: home/.local/bin/sway-lock-gtk
+msgid "Unlock"
 msgstr ""
 
 #: home/.local/bin/sway-lock-gtk

@@ -2,6 +2,31 @@
 
 Each release is published as packages and, shortly after, as install images. Updates arrive through `apt upgrade` or `pacman -Syu`.
 
+## 0.2.0.1 — 2026-12-04
+
+Fixes on top of 0.2.0: the password fields of the lock screen and the network popup, the screen that stayed black after idle on Arch, the lock screen by mouse, touch and virtual keyboard, and an icon of its own for Displays.
+
+### Upgrading
+
+- **From 0.2.0:** `sudo apt upgrade` or `pacman -Syu`. From an older version, read the 0.2.0 notes below.
+
+### Security
+
+- **The lock screen and the network popup start without the accessibility bus,** so their password fields stay off it. For now, a screen reader doesn't work in these windows.
+
+### Added
+
+- **Lock screen: an "Unlock" button** for mouse and touch.
+
+### Changed
+
+- **Displays has its own icon,** a monitor with a lit screen, easier to see in the dock and the app grid.
+
+### Fixed
+
+- **The screen comes back on after it turns off from idle** on Arch with Sway 1.12: the first "power on" could be lost, so Swaydesk now checks the screens and sends it again, also with the session locked (tested in virtual machines, not on real hardware).
+- **On Debian 13, the Enter of a virtual keyboard now submits the password** on the lock screen (tested with wtype).
+
 ## 0.2.0 — 2026-11-28
 
 Swaydesk now has a Settings center: one window, with a panel for each part of the desktop, from the keyboard and the mouse to the idle times, the default apps and the language. Desktop Theme and Displays become two of its panels, and they stay separate apps as well.
@@ -49,8 +74,8 @@ Swaydesk now has a Settings center: one window, with a panel for each part of th
 
 ### Known limitations
 
-- **On Ubuntu, changing the theme may ask for your password**, so that snap apps get the matching theme. You can cancel it, and the theme still applies to everything else.
-- **On Arch with Sway 1.12, the screen may stay black after it turns off from idle**, because the first "power on" doesn't take (seen in a QEMU VM; not confirmed on real hardware). Run `swaymsg "output * power on"` from a terminal or over SSH to bring it back.
+- On Ubuntu, changing the theme may show a system notification that offers to install the themes for snap apps. The password is asked for only if you accept or click the notification, and the theme applies to everything else without it.
+- **On Arch with Sway 1.12, the screen may stay black after it turns off from idle**, because the first "power on" doesn't take (seen in a QEMU VM; not confirmed on real hardware). Run `swaymsg "output * power on"` from a terminal or over SSH to bring it back. Fixed in 0.2.0.1.
 
 ## 0.1.10 — 2026-11-27
 

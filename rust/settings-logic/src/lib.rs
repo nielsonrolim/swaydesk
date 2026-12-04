@@ -70,7 +70,7 @@ pub const PANELS: &[PanelInfo] = &[
     // O Aparência aplica com os modelos do swaydesk-theme-tool (que traz o swaydesk-theme); o Telas precisa do
     // serviço de perfis do swaydesk-displays, que aplica o layout ao plugar uma tela
     builtin_needs("appearance", n_("Appearance"), "preferences-desktop-appearance", &["theme"], "swaydesk-theme", "swaydesk-theme-tool"),
-    builtin_needs("displays", n_("Displays"), "preferences-desktop-display", &["screens", "monitors"], "swaydesk-displays", "swaydesk-displays"),
+    builtin_needs("displays", n_("Displays"), "org.swaydesktop.Displays", &["screens", "monitors"], "swaydesk-displays", "swaydesk-displays"),
     builtin("keyboard", n_("Keyboard"), "input-keyboard", &[]),
     builtin("mouse", n_("Mouse and touchpad"), "input-mouse", &["touchpad"]),
     builtin("power", n_("Power and lock"), "system-shutdown", &["lock"]),

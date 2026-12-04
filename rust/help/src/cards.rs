@@ -162,7 +162,7 @@ pub fn cards() -> Vec<Card> {
             ..card(
                 tr("Displays"),
                 tr("Resolution, scale and position of each monitor."),
-                &["preferences-desktop-display"],
+                &["org.swaydesktop.Displays", "preferences-desktop-display"],
                 None,
                 Action::Desktop("org.swaydesktop.Displays.desktop"),
             )
