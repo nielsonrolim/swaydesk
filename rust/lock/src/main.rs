@@ -999,6 +999,9 @@ fn main() -> ExitCode {
     // (o im-config do Debian) ou ibus mandaria as teclas da senha para o daemon do método de entrada.
     // Antes de qualquer linha, como o do renderizador
     std::env::set_var("GTK_IM_MODULE", "simple");
+    // Sem o AT-SPI: o campo de senha fica fora da acessibilidade (swaydesk_common::a11y). Sem leitor de tela no
+    // bloqueio, por ora
+    swaydesk_common::a11y::off_for_secret_fields();
     if let Err(err) = gtk4::init() {
         log(&format!("could not open the display: {err}"));
         return ExitCode::FAILURE;

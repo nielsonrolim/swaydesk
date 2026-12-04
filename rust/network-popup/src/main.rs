@@ -956,5 +956,10 @@ fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("--check") {
         return ExitCode::SUCCESS; // o waybar-network-popup em Python confere que o binário carrega
     }
+    // O popup é o agente de senhas do iwd: sem o AT-SPI, o campo de senha fica fora da acessibilidade
+    // (swaydesk_common::a11y). Depois do reexec com o nome do programa (o run_popup o faria
+    // de novo, sem efeito): no processo novo, o valor de antes fica guardado para os programas abertos
+    resident::run_as(PROGRAM);
+    swaydesk_common::a11y::off_for_secret_fields();
     run_popup(PROGRAM, |main_loop| Some(Popup::new(main_loop)), notify_icon)
 }

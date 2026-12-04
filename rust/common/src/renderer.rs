@@ -3,7 +3,8 @@
 //! suja, de mapeamentos e buffers do driver; na grade e no notifd, ~25 MB cada. As janelas do projeto são
 //! cartões parados, sem animação: o desenho por CPU não faz falta. Os programas que um componente abre não
 //! herdam o ajuste: quem abre apps tira a variável com o [`clean_launch_context`], o
-//! [`clean_subprocess_launcher`] ou o [`clean_command`].
+//! [`clean_subprocess_launcher`] ou o [`clean_command`]. As mesmas funções devolvem também o GTK_A11Y de antes
+//! a quem desligou o AT-SPI ([`crate::a11y`]).
 use gio::prelude::*;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,6 +40,7 @@ pub fn clean_launch_context(context: &impl IsA<gio::AppLaunchContext>) {
     if renderer_set_here() {
         context.unsetenv("GSK_RENDERER");
     }
+    crate::a11y::restore_in_launch_context(context);
 }
 
 /// O `SubprocessLauncher` do Gio sem o GSK_RENDERER deste processo.
@@ -46,6 +48,7 @@ pub fn clean_subprocess_launcher(launcher: &gio::SubprocessLauncher) {
     if renderer_set_here() {
         launcher.unsetenv("GSK_RENDERER");
     }
+    crate::a11y::restore_in_subprocess_launcher(launcher);
 }
 
 /// Um `Command` sem o GSK_RENDERER deste processo. Um app GTK 4 aberto (o pavucontrol, o Resources)
@@ -54,7 +57,7 @@ pub fn clean_command(command: &mut Command) -> &mut Command {
     if renderer_set_here() {
         command.env_remove("GSK_RENDERER");
     }
-    command
+    crate::a11y::restore_in_command(command)
 }
 
 #[cfg(test)]
@@ -70,7 +73,7 @@ mod tests {
         assert!(!renderer_set_here());
         let mut command = Command::new("true");
         clean_command(&mut command);
-        assert!(command.get_envs().next().is_none(), "vinda do ambiente, a variável passa adiante");
+        assert!(command.get_envs().all(|(k, _)| k != "GSK_RENDERER"), "vinda do ambiente, a variável passa adiante");
 
         std::env::remove_var("GSK_RENDERER");
         use_cairo_renderer();
@@ -78,7 +81,8 @@ mod tests {
         assert!(renderer_set_here());
         let mut command = Command::new("true");
         clean_command(&mut command);
-        let envs: Vec<_> = command.get_envs().collect();
+        // Só a do renderizador: o teste do a11y, em outra linha, pode ter acrescentado a dele
+        let envs: Vec<_> = command.get_envs().filter(|(k, _)| *k == "GSK_RENDERER").collect();
         assert_eq!(envs, [(std::ffi::OsStr::new("GSK_RENDERER"), None)]);
 
         let launcher = gio::SubprocessLauncher::new(gio::SubprocessFlags::NONE);

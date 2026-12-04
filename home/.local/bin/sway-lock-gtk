@@ -45,6 +45,9 @@ if _extra:
 # O campo de senha no IM "simple" do GTK (as teclas mortas pelo Compose), sempre: um GTK_IM_MODULE=fcitx (o
 # im-config do Debian) ou ibus mandaria as teclas da senha para o daemon do método de entrada. Antes do GTK
 os.environ["GTK_IM_MODULE"] = "simple"
+# Sem a ponte da acessibilidade (o ATK): o campo de senha fica fora do AT-SPI. Sem leitor de tela no bloqueio, por
+# ora. Antes do GTK, que a lê ao subir
+os.environ["NO_AT_BRIDGE"] = "1"
 
 import gi  # noqa: E402
 
