@@ -11,8 +11,8 @@
 # - uma conta com segundo fator recebe a pergunta visível depois da senha;
 # - uma senha com acento: a tecla morta compõe no locale C.UTF-8 (o do Ubuntu Server);
 # - outra cor de destaque pela config do sistema;
-# - a cor que cada conta escolheu no app Tema (a do AccountsService, falso aqui) vence a da config do sistema, e
-#   uma conta sem cor fica com a da config.
+# - a cor que uma conta tenha no AccountsService (falso aqui; a 0.1.9 a 0.2.0 a gravavam) não muda a tela: vale a da
+#   config do sistema e, sem ela, a padrão.
 # Sai com 1 se algo falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
@@ -98,8 +98,8 @@ start 3
 grim /out/greeter-4-violet.png
 kill "$greeter"
 
-# A cor de cada conta, do AccountsService (o falso, num barramento próprio que a tela lê como o do sistema). Pela
-# captura em PPM: os pixels exatamente da cor (o botão Entrar é dela, sem sombra)
+# A cor gravada na conta pelas versões antigas (o AccountsService falso, num barramento próprio que a tela lê como o
+# do sistema) não vale mais. Pela captura em PPM: os pixels exatamente da cor (o botão Entrar é dela, sem sombra)
 pixels() { grim -t ppm "$1" && python3 - "$1" "$2" <<'PY'
 import sys
 data = open(sys.argv[1], "rb").read()
@@ -117,16 +117,16 @@ print(sum(1 for i in range(0, len(body), 3) if body[i:i + 3] == color) > 2000)
 PY
 }
 bus_address=$(dbus-daemon --session --fork --print-address) || failed=1
-DBUS_SESSION_BUS_ADDRESS=$bus_address python3 /repo/rust/scripts/fake-accounts.py ana=#e11d48 bia=not-a-color > /tmp/accounts.ready &
+DBUS_SESSION_BUS_ADDRESS=$bus_address python3 /repo/rust/scripts/fake-accounts.py ana=#e11d48 > /tmp/accounts.ready &
 for _ in $(seq $ticks); do grep -q ready /tmp/accounts.ready 2>/dev/null && break; sleep 0.1; done
 export DBUS_SYSTEM_BUS_ADDRESS=$bus_address
 printf '{"last_user": "ana"}' > /tmp/state.json
 start 3
-expect "a cor da conta (ana, #e11d48) vence a da config" "True" "$(pixels /out/greeter-5-ana.ppm '#e11d48')"
+expect "com a cor do administrador, a conta (ana, #e11d48) não a muda" "True" "$(pixels /out/greeter-5-ana.ppm '#8e44ad')"
 kill "$greeter"
-printf '{"last_user": "bia"}' > /tmp/state.json
+rm -f /tmp/greeter.toml
 start 3
-expect "um valor que não é cor (bia) fica com a da config" "True" "$(pixels /out/greeter-6-bia.ppm '#8e44ad')"
+expect "sem ela, a cor padrão, com a conta de outra cor" "True" "$(pixels /out/greeter-6-ana.ppm '#199ca8')"
 kill "$greeter"
 expect "nenhum python3 é filho da tela" "" "$(ps -o comm= --ppid "$greeter" 2>/dev/null | grep python || true)"
 exit $failed
