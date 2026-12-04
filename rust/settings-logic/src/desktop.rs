@@ -137,6 +137,13 @@ mod tests {
     }
 
     #[test]
+    fn the_theme_apps_are_not_desktop_switches() {
+        // Os apps de fora que o Tema pinta ([enabled.theme_apps]) são do app Tema, não componentes da sessão
+        assert!(SWITCHES.iter().all(|s| !s.key.starts_with("theme_apps")));
+        assert!(swaydesk_common::config::THEME_APPS.iter().all(|app| SWITCHES.iter().all(|s| s.key != *app)));
+    }
+
+    #[test]
     fn each_switch_names_its_program() {
         let program = |key| SWITCHES.iter().find(|s| s.key == key).unwrap().program;
         assert_eq!(program("dock"), Program::Component("sway-dock", "swaydesk-dock"));

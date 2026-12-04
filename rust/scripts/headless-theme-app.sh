@@ -19,7 +19,9 @@
 # do papel e sem a chave, o interruptor abre desligado. Os efeitos do SwayFX (só na versão em Rust): até aqui o app
 # roda com SWAYDESK_SWAYFX=0 (o Sway puro), e os cliques abaixo da linha do cursor só acertam sem a seção; com o SwayFX
 # 0.6 de mentira (e um swaymsg que conta os reloads), a seção aparece, e uma rajada de passos no campo dos cantos dá uma
-# gravação e um reload só; no SwayFX 0.5, a linha das animações some (as capturas). Sai com 1 se algum caso falhar.
+# gravação e um reload só; no SwayFX 0.5, a linha das animações some (as capturas). Com o kitty e o btop falsos no
+# PATH, a seção dos apps de fora mostra os dois, e o interruptor do kitty grava enabled.theme_apps.kitty (só na versão
+# em Rust). Sai com 1 se algum caso falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
 impl=${1:-rust}
@@ -77,7 +79,7 @@ mkdir -p /tmp/fx-bin
 printf '#!/bin/sh\nif [ "$1" = reload ]; then echo reload >> /tmp/reloads; exit 0; fi\nexec /usr/bin/swaymsg "$@"\n' > /tmp/fx-bin/swaymsg
 chmod +x /tmp/fx-bin/swaymsg
 swayfx=0 swayfx_version=
-app() { env G_DEBUG=fatal-criticals SWAYDESK_SWAYFX=$swayfx SWAYDESK_SWAYFX_VERSION=$swayfx_version PATH=/tmp/fx-bin:$PATH SWAY_SYSTEM_ICONS=/tmp/no-system-icons SWAY_DESKTOP_SHARE=/repo/home/.local/share/sway-desktop SWAY_THEME_APP_IMPL=$impl "$HOME/.local/bin/sway-theme-app" >> /tmp/app.log 2>&1 & }
+app() { env G_DEBUG=fatal-criticals SWAYDESK_SWAYFX=$swayfx SWAYDESK_SWAYFX_VERSION=$swayfx_version PATH="/tmp/fx-bin:${APP_PATH:-$PATH}" SWAY_SYSTEM_ICONS=/tmp/no-system-icons SWAY_DESKTOP_SHARE=/repo/home/.local/share/sway-desktop SWAY_THEME_APP_IMPL=$impl "$HOME/.local/bin/sway-theme-app" >> /tmp/app.log 2>&1 & }
 
 app
 for _ in $(seq $ticks); do [ "$(windows)" = 1 ] && break; sleep 0.1; done
@@ -224,6 +226,56 @@ if config | grep -qx 'gtk_theme = "Arc-Dark"' && ! config | grep -q '^accent_aut
   ok "sem papel e sem a chave, o interruptor abre desligado: o Aplicar não grava o modo (nem true nem false)"
 else
   fail "sem papel, o modo ligou: $(config)"
+fi
+# Os apps de fora: com o kitty e o btop falsos no PATH, a seção mostra os dois, e o interruptor do kitty grava
+# enabled.theme_apps.kitty sem o Aplicar. O pgrep acha o processo pelos dois nomes: o binário em Rust roda com o
+# argv[0] do sway-theme-app, e só pelo swaydesk-theme-app o kill não fechava a janela (a reabertura só a ativava)
+kill "$pid" 2>/dev/null
+for _ in $(seq $ticks); do [ "$(windows)" = 0 ] && break; sleep 0.1; done
+mkdir -p /tmp/fake-apps
+printf '#!/bin/sh\nexit 0\n' > /tmp/fake-apps/kitty && chmod +x /tmp/fake-apps/kitty && cp /tmp/fake-apps/kitty /tmp/fake-apps/btop
+APP_PATH=/tmp/fake-apps:$PATH app
+for _ in $(seq $ticks); do [ "$(windows)" = 1 ] && break; sleep 0.1; done
+sleep 1.5
+pid=$(pgrep -n -f "swaydesk-theme-app|sway-theme-app")
+pointer move $((wx + 600)) $((wy + 400)) sleep 100 scroll 20 sleep 500
+shot 16-apps-de-fora
+pointer move $((wx + 288)) $((wy + 559)) sleep 100 click sleep 500  # o interruptor do kitty (a seção no fim, depois de rolar)
+for _ in $(seq $ticks); do config | grep -qx 'kitty = true' && break; sleep 0.1; done
+shot 17-kitty-ligado
+if config | grep -qx '\[enabled.theme_apps\]' && config | grep -qx 'kitty = true' && ! config | grep -q '^btop'; then
+  ok "o interruptor do kitty grava enabled.theme_apps.kitty = true, e o do btop fica sem chave"
+else
+  fail "o interruptor do kitty não gravou: $(config)"
+fi
+# E já pinta o kitty, sem o Aplicar: o swaydesk-theme.conf com as cores e o include no kitty.conf
+for _ in $(seq $ticks); do [ -s "$HOME/.config/kitty/swaydesk-theme.conf" ] && break; sleep 0.1; done
+if grep -q '^background #' "$HOME/.config/kitty/swaydesk-theme.conf" 2>/dev/null \
+    && grep -qx 'include swaydesk-theme.conf' "$HOME/.config/kitty/kitty.conf" 2>/dev/null; then
+  ok "o interruptor do kitty escreve as cores na hora"
+else
+  fail "o interruptor do kitty não escreveu as cores: $(ls -la "$HOME/.config/kitty" 2>&1)"
+fi
+# Um config.toml que não se lê (sem permissão): o clique no btop não grava, e o interruptor volta a desligado
+chmod 000 "$HOME/.config/swaydesk/config.toml"
+pointer move $((wx + 288)) $((wy + 591)) sleep 100 click sleep 800  # o interruptor do btop
+shot 18-btop-sem-leitura
+grim -t ppm /tmp/btop.ppm 2>/dev/null
+chmod 644 "$HOME/.config/swaydesk/config.toml"
+# Ligado, a metade esquerda do interruptor tem o destaque; desligado, é cinza (os três canais perto)
+if ! config | grep -q '^btop' && python3 - /tmp/btop.ppm $((wx + 276)) $((wy + 591)) <<'PY'
+import sys
+data = open(sys.argv[1], "rb").read()
+parts = data.split(maxsplit=4)
+w, pixels = int(parts[1]), parts[4]
+x, y = int(sys.argv[2]), int(sys.argv[3])
+r, g, b = pixels[(y * w + x) * 3:(y * w + x) * 3 + 3]
+raise SystemExit(0 if max(r, g, b) - min(r, g, b) < 24 else 1)
+PY
+then
+  ok "sem ler o config, o interruptor do btop volta a desligado e nada é gravado"
+else
+  fail "o interruptor do btop ficou ligado ou gravou: $(config)"
 fi
 fi
 # Os efeitos do SwayFX, no 0.6 de mentira: a seção aparece abaixo do cursor

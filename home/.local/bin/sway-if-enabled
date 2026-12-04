@@ -27,7 +27,7 @@ shift
 # As chaves que vêm desligadas (o DEFAULT_OFF do desktop_config.py e do swaydesk_common::config): nelas, o erro
 # não liga. Só um 0 sem o aviso de nome desconhecido conta: um sway-desktop-config de antes da chave (um binário
 # velho em ~/.local/bin depois de um git pull) diz 0 com o aviso, e um que quebra sai com 2 ou 127
-DEFAULT_OFF=(input_method)
+DEFAULT_OFF=(input_method theme_apps.kitty theme_apps.herdr theme_apps.alacritty theme_apps.ghostty theme_apps.wezterm theme_apps.foot theme_apps.btop)
 if [[ " ${DEFAULT_OFF[*]} " == *" $name "* ]]; then
   if err=$("$(sibling sway-desktop-config)" enabled "$name" 2>&1 >/dev/null) && [[ $err != *"unknown component"* ]]; then
     exec "$@"

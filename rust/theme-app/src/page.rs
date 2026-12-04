@@ -7,7 +7,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use crate::choice::{Choice, Custom};
-use crate::{choice, cursor, effects, preview};
+use crate::{choice, cursor, effects, outside, preview};
 use gtk4::prelude::*;
 use gtk4::{gdk, gio, glib, pango};
 use swaydesk_common::config::{self, load_config, papirus_color, Config, PAPIRUS_COLORS};
@@ -220,6 +220,7 @@ pub(crate) struct Page {
     icons_dropdown: gtk4::DropDown,
     /// O tamanho do cursor, numa seção própria que aplica ao escolher (cursor.rs)
     cursor_size: Rc<cursor::CursorSize>,
+    outside: Rc<outside::OutsideApps>,
     /// Os efeitos do SwayFX, só no SwayFX, aplicados ao mudar (effects.rs)
     effects: Rc<effects::EffectsSection>,
     /// Os temas de ícones da faixa, um por nome (a busca de cada ícone usa a herança do tema)
@@ -468,6 +469,8 @@ impl Page {
             dim(&note);
             content.append(&note);
         }
+        let outside = outside::OutsideApps::new();
+        content.append(&outside.section);
         let summary = gtk4::Label::new(None);
         summary.set_xalign(0.0);
         summary.set_wrap(true);
@@ -540,6 +543,7 @@ impl Page {
             icons_model,
             icons_dropdown,
             cursor_size,
+            outside,
             effects,
             icon_lookups: RefCell::new(HashMap::new()),
             strip_papirus: RefCell::new(String::new()),
@@ -783,6 +787,7 @@ impl Page {
         *self.current_icons.borrow_mut() = it::entry_of(&dc::installed_icon_theme(&config)).to_string();
         self.accent_provider.load_from_string(&format!("{}{STYLE_TOGGLE_CSS}", config::accent_css(&config::palette(&config))));
         self.cursor_size.load(&config);
+        self.outside.load(&config);
         self.effects.load(&config.effects);
         // Sem a chave no config, o interruptor desligado e intocado não grava o false no Aplicar
         self.choice.borrow_mut().auto_inferred = !config.accent_auto_set;

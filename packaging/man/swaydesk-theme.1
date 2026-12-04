@@ -34,6 +34,9 @@ pick FAMILY light|dark COLOR [\-\-icons ICONS] [\-\-auto | \-\-no\-auto]
 .br
 .B swaydesk\-theme
 accent\-auto [\-\-print]
+.br
+.B swaydesk\-theme
+apps APP on|off
 .SH DESCRIPTION
 Lists the installed GTK themes and changes the theme, the icons and the accent color across the desktop.
 .PP
@@ -105,6 +108,13 @@ With accent_auto = true in the configuration (the default), take the Papirus col
 .B accent\-auto \-\-print
 Only print the name of the wallpaper's Papirus color, or none for a wallpaper without color, whatever accent_auto says; exit 1 when the wallpaper does not open.
 .TP
+.B apps APP on|off
+Turn the Theme's colors on or off for one outside app (kitty, herdr, alacritty, ghostty, wezterm, foot or btop), as
+the Outside apps switches of the Theme app do: save enabled.theme_apps.APP in config.toml and, at once, write the
+colors of the theme in use into that app's files, or take out what the Theme put there, without applying the rest of
+the theme. While its switch is on, each theme or color change paints the app again. An unknown app or an unreadable
+configuration exits 2 and changes nothing; an app file that could not be written exits 1, with the key saved.
+.TP
 .B \-h, \-\-help
 Show the usage and exit.
 .TP
@@ -114,6 +124,15 @@ Exit 0 at once without doing anything: the Python launchers use it to check that
 .TP
 .I ~/.config/swaydesk/config.toml
 The desktop configuration: language, accent color and accent_auto, GTK and icon themes, folder color, cursor size, file manager, weather location and holidays.
+.TP
+.I ~/.local/state/swaydesk/antes\-do\-sway\-theme/kitty\-current\-theme.conf
+kitty's current\-theme.conf as it was before the Theme first wrote it; it comes back when kitty's switch is turned off.
+.TP
+.I ~/.local/state/swaydesk/theme\-apps/herdr\-accent
+herdr's accent line from before the switch was turned on.
+.TP
+.I ~/.local/state/swaydesk/theme\-apps/btop\-color\-theme
+btop's color_theme from before the switch was turned on.
 .TP
 .I ~/.local/state/swaydesk/accent\-auto
 The last wallpaper accent\-auto read (its path and modification time), its color and the version of the method, so the same file is not read again.

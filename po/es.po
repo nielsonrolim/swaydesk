@@ -555,6 +555,23 @@ msgid "%s px"
 msgstr "%s px"
 
 #: home/.local/bin/sway-theme-app
+msgid "Outside apps"
+msgstr "Apps externas"
+
+#: home/.local/bin/sway-theme-app
+msgid "Give these apps the theme's colors. An app is only changed while its switch is on."
+msgstr "Da los colores del tema a estas apps. Una app solo cambia mientras su interruptor está activado."
+
+#: home/.local/bin/sway-theme-app
+#, python-format
+msgid ""
+"Could not save:\n"
+"%(error)s"
+msgstr ""
+"No se pudo guardar:\n"
+"%(error)s"
+
+#: home/.local/bin/sway-theme-app
 msgid "Desktop Theme"
 msgstr "Tema del escritorio"
 
@@ -710,6 +727,30 @@ msgid "unknown icon theme: %(name)s. See them with: %(command)s icons"
 msgstr "tema de iconos desconocido: %(name)s. Consulta los disponibles con: %(command)s icons"
 
 #: home/.local/bin/sway_themes.py
+#, python-format
+msgid "Alacritty: %(file)s has its own import list: add \"%(theme)s\" to it"
+msgstr "Alacritty: %(file)s tiene su propia lista de import: añada \"%(theme)s\" a ella"
+
+#: home/.local/bin/sway_themes.py
+#, python-format
+msgid "WezTerm: to use the theme's colors, add this line to %(file)s: %(line)s"
+msgstr "WezTerm: para usar los colores del tema, añada esta línea a %(file)s: %(line)s"
+
+#: home/.local/bin/sway_themes.py
+msgid "btop is open: choose the swaydesk theme in its options (Esc, Options), or it puts its old theme back when it closes"
+msgstr "btop está abierto: elija el tema swaydesk en sus opciones (Esc, Options), o vuelve a su tema anterior al cerrarse"
+
+#: home/.local/bin/sway_themes.py
+#, python-format
+msgid "unknown app: %(app)s (use %(apps)s)"
+msgstr "app desconocida: %(app)s (use %(apps)s)"
+
+#: home/.local/bin/sway_themes.py
+#, python-format
+msgid "fix the file first: %s"
+msgstr "corrige primero el archivo: %s"
+
+#: home/.local/bin/sway_themes.py
 msgid "volume indicator (log in again)"
 msgstr "indicador de volumen (vuelve a iniciar sesión)"
 
@@ -732,11 +773,6 @@ msgstr "%(family)s no tiene versión %(style)s"
 #, python-format
 msgid "invalid cursor size: %(size)s (use %(min)s to %(max)s)"
 msgstr "tamaño de cursor no válido: %(size)s (use de %(min)s a %(max)s)"
-
-#: home/.local/bin/sway_themes.py
-#, python-format
-msgid "fix the file first: %s"
-msgstr "corrige primero el archivo: %s"
 
 #: home/.local/bin/sway_themes.py
 msgid "cursor size in dconf (gsettings)"
@@ -3470,16 +3506,6 @@ msgstr "Automático (%(app)s)"
 #: rust/settings/src/apps.rs
 msgid "Automatic"
 msgstr "Automático"
-
-#: rust/settings/src/apps.rs rust/settings/src/desktop.rs
-#: rust/settings/src/input.rs rust/settings/src/power.rs
-#: rust/settings/src/region.rs
-msgid ""
-"Could not save:\n"
-"%(error)s"
-msgstr ""
-"No se pudo guardar:\n"
-"%(error)s"
 
 #: rust/settings/src/apps.rs
 msgid "The file manager was saved, but folders opened by other apps may still use the old one"

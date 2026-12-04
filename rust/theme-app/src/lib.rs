@@ -11,6 +11,7 @@
 mod choice;
 mod cursor;
 mod effects;
+mod outside;
 mod page;
 mod preview;
 

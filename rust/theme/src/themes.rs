@@ -15,6 +15,8 @@ use swaydesk_common::resident::own_uid;
 use crate::desktop::{self as dc, ICONS_WRAPPER};
 use crate::families::{self as sf, Style};
 use crate::papirus as sp;
+use crate::terminal_palette::TerminalPalette;
+use crate::theme_apps as ta;
 use crate::{command_name, fill, fill_one, run, run_error, run_timeout, Error};
 
 /// Em ordem: a primeira definição encontrada é a cor do tema
@@ -765,38 +767,373 @@ pub fn refresh_icons(config: &Config) -> bool {
 
 static KITTY_INCLUDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*include\s+current-theme\.conf\s*$").unwrap());
 
-/// None se o kitty não usa este arquivo.
-fn update_kitty(colors: &Palette) -> Result<Option<bool>, std::io::Error> {
+/// Grava só se mudou (no destino de um link). true se gravou.
+fn write_if_changed(file: &Path, old: &str, new: &str) -> std::io::Result<bool> {
+    if new == old {
+        return Ok(false);
+    }
+    dc::write_file(&dc::resolved(file), new)?;
+    Ok(true)
+}
+
+fn read_or_empty(file: &Path) -> std::io::Result<String> {
+    match read_lossy(file) {
+        Ok(text) => Ok(text),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(err) => Err(err),
+    }
+}
+
+/// A lista, um caminho por linha, dos arquivos e pastas de config que o Tema criou para um app de fora.
+fn created_list() -> PathBuf {
+    state_dir().join("theme-apps/created")
+}
+
+fn created() -> std::io::Result<Vec<PathBuf>> {
+    Ok(read_or_empty(&created_list())?.lines().map(PathBuf::from).collect())
+}
+
+fn write_created(paths: &[PathBuf]) -> std::io::Result<()> {
+    if paths.is_empty() {
+        return match std::fs::remove_file(created_list()) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+            _ => Ok(()),
+        };
+    }
+    dc::write_file(&created_list(), &paths.iter().map(|p| format!("{}\n", p.display())).collect::<String>())
+}
+
+/// Antes de escrever: anota o que ainda não existe de cada arquivo (ele e as pastas acima, dentro de ~/.config).
+fn note_missing(files: &[&Path]) -> std::io::Result<()> {
+    let root = dc::config_home();
+    let mut list = created()?;
+    let before = list.len();
+    for file in files {
+        for path in file.ancestors().take_while(|p| p.starts_with(&root) && *p != root) {
+            if path.symlink_metadata().is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound) && !list.iter().any(|p| p == path) {
+                list.push(path.to_path_buf());
+            }
+        }
+    }
+    if list.len() == before { Ok(()) } else { write_created(&list) }
+}
+
+/// Ao desligar: do que o Tema criou em `base`, apaga os arquivos que ficaram vazios e as pastas que ficaram vazias.
+/// Um arquivo com algo dentro, ou que virou link, é do usuário. Um foot.ini vazio que sobrasse valeria no lugar do de
+/// /etc/xdg.
+fn remove_created(base: &Path) -> std::io::Result<()> {
+    let (mut ours, rest): (Vec<PathBuf>, Vec<PathBuf>) = created()?.into_iter().partition(|p| p.starts_with(base));
+    if ours.is_empty() {
+        return Ok(());
+    }
+    ours.sort_by_key(|p| std::cmp::Reverse(p.components().count()));  // os de dentro antes das pastas
+    for path in ours {
+        match path.symlink_metadata() {
+            Ok(meta) if meta.is_file() && meta.len() == 0 => std::fs::remove_file(&path)?,
+            Ok(meta) if meta.is_dir() => {
+                let _ = std::fs::remove_dir(&path);  // só sai vazia
+            }
+            _ => {}
+        }
+    }
+    write_created(&rest)
+}
+
+/// Liga (on) o arquivo de cores no config do app, ou o desliga: tira a linha e o arquivo nossos. true se algo
+/// mudou; o arquivo do app só é gravado quando muda.
+fn link_theme(conf: &Path, theme: &Path, line: &str, text: &str, on: bool, header: Option<&str>) -> std::io::Result<bool> {
+    let old = read_or_empty(conf)?;
+    if on {
+        note_missing(&[conf, theme])?;
+        dc::write_file(&dc::resolved(theme), text)?;
+        write_if_changed(conf, &old, &ta::with_include(&old, line, header))?;
+        return Ok(true);
+    }
+    let mut changed = !old.is_empty() && write_if_changed(conf, &old, &ta::without_include(&old, line, header))?;
+    if theme.exists() {
+        std::fs::remove_file(theme)?;
+        changed = true;
+    }
+    if let Some(base) = conf.parent() {
+        remove_created(base)?;
+    }
+    Ok(changed)
+}
+
+/// O kitty: o current-theme.conf, se o kitty.conf já o inclui (como até a 0.2.0); senão, o swaydesk-theme.conf e a
+/// linha include no fim do kitty.conf. Desligado, o current-theme.conf ainda nosso volta à cópia de antes da primeira
+/// mudança (sem ela, um arquivo sem cores: o include continua achando o arquivo). None: nada mudou.
+fn update_kitty(colors: &Palette, palette: &TerminalPalette, on: bool) -> Result<Option<bool>, std::io::Error> {
     let base = dc::config_home().join("kitty");
-    let Ok(config) = read_lossy(&base.join("kitty.conf")) else { return Ok(None) };
-    if !KITTY_INCLUDE.is_match(&config) {
+    let config = read_or_empty(&base.join("kitty.conf"))?;
+    let legacy = KITTY_INCLUDE.is_match(&config);
+    let text = ta::kitty_theme(palette, &colors.accent, &colors.on_accent);
+    let theme = base.join("current-theme.conf");
+    let changed = if on && legacy {
+        backup_once(&theme, "kitty-current-theme.conf")?;
+        write_if_changed(&theme, &read_or_empty(&theme)?, &text)?
+    } else {
+        let mut changed = link_theme(&base.join("kitty.conf"), &base.join("swaydesk-theme.conf"), "include swaydesk-theme.conf", &text, on, None)?;
+        if !on && legacy && read_or_empty(&theme)?.starts_with(ta::HEAD) {
+            let copy = state_dir().join("antes-do-sway-theme").join("kitty-current-theme.conf");
+            let back = if copy.exists() { read_lossy(&copy)? } else { ta::NEUTRAL.to_string() };
+            dc::write_file(&dc::resolved(&theme), &back)?;
+            changed = true;
+        }
+        changed
+    };
+    if !changed {
         return Ok(None);
     }
-    let theme = base.join("current-theme.conf");
-    backup_once(&theme, "kitty-current-theme.conf")?;
-    dc::write_file(&dc::resolved(&theme), &dc::render_template("kitty-theme.conf", colors)?)?;
     run(&["pkill", "-USR1", "-u", &own_uid(), "-x", "kitty"], None);
     Ok(Some(true))
+}
+
+/// O foot instalado é anterior à 1.26 (a seção [colors])? Sem ele, ou sem a versão, não.
+fn foot_before_126() -> bool {
+    static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"foot version:? (\d+)\.(\d+)").unwrap());
+    let mut command = std::process::Command::new("foot");
+    command.arg("--version");
+    let Some((_, out)) = run_timeout(&mut command, Duration::from_secs(5)) else { return false };
+    VERSION.captures(&out).is_some_and(|c| (c[1].parse::<u32>().unwrap_or(0), c[2].parse::<u32>().unwrap_or(0)) < (1, 26))
+}
+
+/// No login, as cores do foot ligado são gravadas de novo: uma atualização dele pode ter mudado a seção que ele lê
+/// (a 1.28 recusa o [colors], e cada janela abre com o erro).
+pub fn refresh_foot(config: &Config) -> Result<(), std::io::Error> {
+    if config.theme_app("foot") {
+        theme_app_update("foot", config, &config::palette(config), &mut Vec::new())?;
+    }
+    Ok(())
+}
+
+/// O foot: um [main] com o include= no fim do foot.ini (vale nas janelas novas).
+fn update_foot(palette: &TerminalPalette, on: bool) -> Result<Option<bool>, std::io::Error> {
+    let base = dc::config_home().join("foot");
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let line = format!("include={}", ta::home_path(&base.join("swaydesk-theme.ini"), &home));
+    let changed = link_theme(&base.join("foot.ini"), &base.join("swaydesk-theme.ini"), &line, &ta::foot_theme(palette, foot_before_126()), on, Some("[main]"))?;
+    Ok(changed.then_some(true))
+}
+
+/// O Ghostty: o config-file no fim do config (o config.ghostty, se é ele que existe).
+fn update_ghostty(palette: &TerminalPalette, on: bool) -> Result<Option<bool>, std::io::Error> {
+    let base = dc::config_home().join("ghostty");
+    let conf = if base.join("config.ghostty").exists() && !base.join("config").exists() { base.join("config.ghostty") } else { base.join("config") };
+    let changed = link_theme(&conf, &base.join("swaydesk-theme"), "config-file = swaydesk-theme", &ta::ghostty_theme(palette), on, None)?;
+    Ok(changed.then_some(true))
+}
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+}
+
+/// O Alacritty instalado é anterior à 0.14 (o import ainda solto, fora do [general])? Sem ele, não.
+fn alacritty_before_014() -> bool {
+    static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"alacritty (\d+)\.(\d+)").unwrap());
+    let mut command = std::process::Command::new("alacritty");
+    command.arg("--version");
+    let Some((_, out)) = run_timeout(&mut command, Duration::from_secs(5)) else { return false };
+    VERSION.captures(&out).is_some_and(|c| (c[1].parse::<u32>().unwrap_or(0), c[2].parse::<u32>().unwrap_or(0)) < (0, 14))
+}
+
+/// O Alacritty: o import no [general] do alacritty.toml (ele recarrega sozinho). Os imports vêm antes do arquivo: as
+/// cores do próprio alacritty.toml ainda vencem. Com um import do usuário, só a nota com o que acrescentar.
+fn update_alacritty(palette: &TerminalPalette, on: bool, notes: &mut Vec<String>) -> Result<Option<bool>, std::io::Error> {
+    let base = dc::config_home().join("alacritty");
+    let (conf, theme) = (base.join("alacritty.toml"), base.join("swaydesk-theme.toml"));
+    let path = ta::home_path(&theme, &home());
+    let line = format!("import = [\"{path}\"]");
+    let old = read_or_empty(&conf)?;
+    if on {
+        note_missing(&[&conf, &theme])?;
+        dc::write_file(&dc::resolved(&theme), &ta::alacritty_theme(palette))?;
+    }
+    let Some(new) = ta::alacritty_link(&old, &line, on, alacritty_before_014()) else {
+        if !old.contains(&path) {
+            notes.push(fill(&tr("Alacritty: %(file)s has its own import list: add \"%(theme)s\" to it"),
+                            &[("file", &ta::home_path(&conf, &home())), ("theme", &path)]));
+        }
+        return Ok(Some(true));
+    };
+    if new != old {
+        // Nunca grava um alacritty.toml que não seria TOML
+        new.parse::<toml::Table>().map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err.message().to_string()))?;
+        write_if_changed(&conf, &old, &new)?;
+    }
+    if !on {
+        let had_theme = theme.exists();
+        if had_theme {
+            std::fs::remove_file(&theme)?;
+        }
+        remove_created(&base)?;
+        if had_theme {
+            return Ok(Some(true));
+        }
+    }
+    Ok((on || new != old).then_some(true))
+}
+
+fn wezterm_lua() -> PathBuf {
+    let home = home().join(".wezterm.lua");
+    if home.exists() { home } else { dc::config_home().join("wezterm/wezterm.lua") }
+}
+
+/// O WezTerm: só o esquema em colors/ (a pasta que ele já lê). O wezterm.lua é do usuário: a nota diz a linha.
+fn update_wezterm(palette: &TerminalPalette, on: bool, notes: &mut Vec<String>) -> Result<Option<bool>, std::io::Error> {
+    let scheme = dc::config_home().join("wezterm/colors/swaydesk.toml");
+    if !on {
+        let had_scheme = scheme.exists();
+        if had_scheme {
+            std::fs::remove_file(&scheme)?;
+        }
+        remove_created(&dc::config_home().join("wezterm"))?;
+        return Ok(had_scheme.then_some(true));
+    }
+    note_missing(&[&scheme])?;
+    dc::write_file(&dc::resolved(&scheme), &ta::wezterm_theme(palette))?;
+    let lua = wezterm_lua();
+    if !read_or_empty(&lua)?.contains("Swaydesk") {
+        notes.push(fill(&tr("WezTerm: to use the theme's colors, add this line to %(file)s: %(line)s"),
+                        &[("file", &ta::home_path(&lua, &home())), ("line", "config.color_scheme = \"Swaydesk\"")]));
+    }
+    Ok(Some(true))
+}
+
+static BTOP_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?m)^color_theme[ \t]*=[ \t]*"(.*)"[ \t]*$"#).unwrap());
+
+/// O btop: o themes/swaydesk.theme e o color_theme do btop.conf; o valor de antes fica guardado e volta ao desligar.
+/// O btop aberto grava o config dele ao sair: a nota diz como manter o tema.
+fn update_btop(colors: &Palette, palette: &TerminalPalette, on: bool, notes: &mut Vec<String>) -> Result<Option<bool>, std::io::Error> {
+    let base = dc::config_home().join("btop");
+    let (conf, theme) = (base.join("btop.conf"), base.join("themes/swaydesk.theme"));
+    let saved = state_dir().join("theme-apps/btop-color-theme");
+    let old = read_or_empty(&conf)?;
+    let found = BTOP_LINE.captures(&old).map(|c| (c.get(0).unwrap().range(), c[1].to_string()));
+    if on {
+        note_missing(&[&conf, &theme])?;
+        dc::write_file(&dc::resolved(&theme), &ta::btop_theme(palette, &colors.accent))?;
+        if found.as_ref().is_some_and(|(_, value)| value == "swaydesk") {
+            return Ok(Some(true));
+        }
+        if let Some(parent) = saved.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        // Vazio: o btop.conf não tinha a linha, e ela sai de novo ao desligar
+        std::fs::write(&saved, found.as_ref().map_or("", |(_, value)| value.as_str()))?;
+        let line = "color_theme = \"swaydesk\"";
+        let new = match &found {
+            Some((range, _)) => format!("{}{line}{}", &old[..range.start], &old[range.end..]),
+            None => format!("{old}{}{line}\n", if old.is_empty() || old.ends_with('\n') { "" } else { "\n" }),
+        };
+        write_if_changed(&conf, &old, &new)?;
+        if run(&["pgrep", "-u", &own_uid(), "-x", "btop"], None) == 0 {
+            notes.push(tr("btop is open: choose the swaydesk theme in its options (Esc, Options), or it puts its old theme back when it closes"));
+        }
+        return Ok(Some(true));
+    }
+    let mut changed = false;
+    if let Some((range, value)) = &found {
+        if value == "swaydesk" {
+            let back = std::fs::read_to_string(&saved).map(|v| v.trim().to_string()).unwrap_or_else(|_| "Default".into());
+            let new = if back.is_empty() {
+                format!("{}{}", &old[..range.start], old[range.end..].strip_prefix('\n').unwrap_or(&old[range.end..]))
+            } else {
+                format!("{}color_theme = \"{back}\"{}", &old[..range.start], &old[range.end..])
+            };
+            write_if_changed(&conf, &old, &new)?;
+            changed = true;
+        }
+    }
+    let _ = std::fs::remove_file(&saved);
+    if theme.exists() {
+        std::fs::remove_file(&theme)?;
+        changed = true;
+    }
+    remove_created(&base)?;
+    Ok(changed.then_some(true))
+}
+
+/// Os escritores dos apps de fora: os ligados escrevem as cores; os desligados tiram só o que o Tema pôs (um app
+/// sem nada nosso não é tocado). O herdr só muda com o interruptor ligado.
+fn theme_app_updates(config: &Config, colors: &Palette, notes: &mut Vec<String>) -> Vec<(&'static str, Result<Option<bool>, std::io::Error>)> {
+    ta::PROGRAMS.iter().map(|(app, _)| (*app, theme_app_update(app, config, colors, notes))).collect()
+}
+
+/// O escritor de um app de fora (um nome do theme_apps::PROGRAMS).
+fn theme_app_update(app: &str, config: &Config, colors: &Palette, notes: &mut Vec<String>) -> Result<Option<bool>, std::io::Error> {
+    let palette = crate::terminal_palette::for_accent(dc::theme_dark(config), &colors.accent);
+    let on = config.theme_app(app);
+    match app {
+        "kitty" => update_kitty(colors, &palette, on),
+        "herdr" => update_herdr(colors, on),
+        "alacritty" => update_alacritty(&palette, on, notes),
+        "ghostty" => update_ghostty(&palette, on),
+        "wezterm" => update_wezterm(&palette, on, notes),
+        "foot" => update_foot(&palette, on),
+        "btop" => update_btop(colors, &palette, on, notes),
+        _ => Ok(None),
+    }
+}
+
+/// O interruptor de um app de fora (o sway-theme apps, que o app Tema chama): grava a chave e escreve as cores
+/// daquele app na hora, ou tira o que o Tema pôs, sem reaplicar o tema. Erro antes de mudar qualquer coisa. O mesmo
+/// do apply_theme_app do sway_themes.py.
+pub fn apply_theme_app(app: &str, on: bool) -> Result<Applied, Error> {
+    if !ta::PROGRAMS.iter().any(|(a, _)| *a == app) {
+        let apps = ta::PROGRAMS.iter().map(|(a, _)| *a).collect::<Vec<_>>().join(", ");
+        return Err(Error::Value(fill(&tr("unknown app: %(app)s (use %(apps)s)"), &[("app", app), ("apps", &apps)])));
+    }
+    let file = config::path();
+    let problems = load_config(&file).1;
+    if problems.iter().any(|p| p.contains("could not read")) {
+        return Err(Error::Value(fill_one(&tr("fix the file first: %s"), &problems[0])));
+    }
+    ta::set(&file, app, on).map_err(Error::Value)?;
+    let config = load_config(&file).0;
+    let colors = config::palette(&config);
+    let mut applied = Applied { notes: Vec::new(), failures: Vec::new() };
+    match theme_app_update(app, &config, &colors, &mut applied.notes) {
+        Ok(Some(false)) => applied.failures.push(app.to_string()),
+        Ok(_) => {}
+        Err(err) => {
+            applied.notes.push(format!("{app}: {err}"));
+            applied.failures.push(app.to_string());
+        }
+    }
+    Ok(applied)
 }
 
 static HERDR_SECTION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\[theme\.custom\][ \t]*$").unwrap());
 static HERDR_ACCENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^accent\s*=.*$").unwrap());
 
-/// Só a linha accent de [theme.custom]. None: não há o que trocar.
-fn update_herdr(colors: &Palette) -> Result<Option<bool>, std::io::Error> {
+/// Só a linha accent de [theme.custom]. Na primeira vez ligado, a linha do usuário fica guardada (com o comentário
+/// dela), e desligar a devolve; sem a cópia, desligado não muda nada. None: não há o que trocar.
+fn update_herdr(colors: &Palette, on: bool) -> Result<Option<bool>, std::io::Error> {
     let file = dc::config_home().join("herdr/config.toml");
     let Ok(text) = std::fs::read_to_string(&file) else { return Ok(None) };
     let Some(header) = HERDR_SECTION.find(&text) else { return Ok(None) };
     let start = header.end();
     // Até a próxima linha que abre uma seção, ou o fim
     let end = text[start..].find("\n[").map_or(text.len(), |i| start + i + 1);
-    let body = &text[start..end];
-    if !HERDR_ACCENT.is_match(body) {
+    let Some(found) = HERDR_ACCENT.find(&text[start..end]) else { return Ok(None) };
+    let (from, to) = (start + found.start(), start + found.end());
+    let saved = state_dir().join("theme-apps/herdr-accent");
+    let line = if on {
+        if !saved.exists() {
+            std::fs::create_dir_all(saved.parent().unwrap())?;
+            std::fs::write(&saved, found.as_str())?;
+        }
+        format!("accent = \"{}\"", colors.accent)
+    } else if saved.exists() {
+        std::fs::read_to_string(&saved)?.trim_matches('\n').to_string()
+    } else {
         return Ok(None);
+    };
+    dc::write_file(&dc::resolved(&file), &format!("{}{}{}", &text[..from], line, &text[to..]))?;
+    if !on {
+        std::fs::remove_file(&saved)?;
     }
-    let line = format!("accent = \"{}\"", colors.accent);
-    let body = HERDR_ACCENT.replacen(body, 1, regex::NoExpand(&line));
-    dc::write_file(&dc::resolved(&file), &format!("{}{}{}", &text[..start], body, &text[end..]))?;
     // Sem o servidor aberto, o reload-config falha, e o próximo início já lê o arquivo novo: não é erro
     if run(&["pgrep", "-u", &own_uid(), "-x", "herdr"], None) != 0 {
         return Ok(Some(true));
@@ -1181,7 +1518,7 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
     if legacy_session() && sway_profile_in_use() {
         notes.push(tr("This session uses the same dconf database as GNOME and KDE: to separate them, run ./install.sh --system and log in again"));
     }
-    for (name, result) in [("kitty", update_kitty(&colors)), ("herdr", update_herdr(&colors))] {
+    for (name, result) in theme_app_updates(&config, &colors, &mut notes) {
         match result {
             Ok(Some(false)) => failures.push(name.to_string()),
             Ok(_) => {}

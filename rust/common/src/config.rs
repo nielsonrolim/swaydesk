@@ -22,7 +22,13 @@ pub const ENABLED_KEYS: &[&str] = &[
 /// As chaves do [enabled] que vêm desligadas: só um `true` (do usuário ou da camada do sistema) liga. O
 /// input_method (o fcitx5, para o ç no Chromium e no Electron) muda a digitação de todos os apps: num sistema que já
 /// existe, os pacotes não o ligam sozinhos; as ISOs ligam pelo SYSTEM_PATH. O DEFAULT_OFF do Python.
-pub const DEFAULT_OFF: &[&str] = &["input_method"];
+pub const DEFAULT_OFF: &[&str] = &[
+    "input_method", "theme_apps.kitty", "theme_apps.herdr", "theme_apps.alacritty", "theme_apps.ghostty",
+    "theme_apps.wezterm", "theme_apps.foot", "theme_apps.btop",
+];
+/// Os apps de fora que o app Tema pinta ([enabled.theme_apps]): todos vêm desligados (no DEFAULT_OFF), também numa
+/// atualização, e quem usa liga no app Tema (decisão do usuário, 0.2.1). O THEME_APPS do Python.
+pub const THEME_APPS: &[&str] = &["kitty", "herdr", "alacritty", "ghostty", "wezterm", "foot", "btop"];
 /// A camada do sistema: só o [enabled] dela é lido, por baixo do config do usuário (a chave do usuário vence).
 /// Nenhum pacote a traz; as ISOs a trazem com os padrões delas. O SWAYDESK_SYSTEM_CONFIG troca o caminho nos
 /// testes.
@@ -148,6 +154,11 @@ impl Config {
         !DEFAULT_OFF.contains(&name) || self.turned_on.contains(name)
     }
 
+    /// Se o app Tema pinta este app de fora (o [enabled.theme_apps]). Um app que ele não conhece nunca.
+    pub fn theme_app(&self, app: &str) -> bool {
+        THEME_APPS.contains(&app) && self.enabled(&format!("theme_apps.{app}"))
+    }
+
     /// Põe por baixo o [enabled] da camada do sistema: cada chave que o usuário não deu fica com o valor dela.
     pub fn with_system(mut self, system: &Config) -> Config {
         let given = |name: &String| self.disabled.contains(name) || self.turned_on.contains(name);
@@ -159,9 +170,21 @@ impl Config {
     }
 }
 
-/// Se o nome é uma das chaves do [enabled] ("dock") ou do [enabled.bar] ("bar.weather").
+/// Se o nome é uma das chaves do [enabled] ("dock"), do [enabled.bar] ("bar.weather") ou do [enabled.theme_apps]
+/// ("theme_apps.kitty").
 pub fn known_component(name: &str) -> bool {
-    ENABLED_KEYS.contains(&name) || name.strip_prefix("bar.").is_some_and(|m| BAR_MODULES.iter().any(|(k, _)| *k == m))
+    ENABLED_KEYS.contains(&name)
+        || name.strip_prefix("bar.").is_some_and(|m| BAR_MODULES.iter().any(|(k, _)| *k == m))
+        || name.strip_prefix("theme_apps.").is_some_and(|app| THEME_APPS.contains(&app))
+}
+
+/// Os nomes que uma subtabela do [enabled] aceita: os módulos do [enabled.bar] ou os apps do [enabled.theme_apps].
+fn subtable_names(key: &str) -> Option<Vec<&'static str>> {
+    match key {
+        "bar" => Some(BAR_MODULES.iter().map(|(k, _)| *k).collect()),
+        "theme_apps" => Some(THEME_APPS.to_vec()),
+        _ => None,
+    }
 }
 
 /// Os nomes desligados (false) e os ligados (true) do [enabled]. Um valor que não é true nem false, ou um nome
@@ -174,15 +197,15 @@ fn parse_enabled(value: &toml::Value, warnings: &mut Vec<String>) -> (BTreeSet<S
         return (off, on);
     };
     for (key, value) in table {
-        if let (true, Some(bar)) = (key == "bar", value.as_table()) {
-            for (module, shown) in bar {
-                if !BAR_MODULES.iter().any(|(k, _)| k == module) {
-                    warnings.push(format!("config: unknown option: enabled.bar.{module}"));
+        if let (Some(names), Some(sub)) = (subtable_names(key), value.as_table()) {
+            for (name, shown) in sub {
+                if !names.contains(&name.as_str()) {
+                    warnings.push(format!("config: unknown option: enabled.{key}.{name}"));
                 } else if let Some(shown) = shown.as_bool() {
                     // O true também entra: é a chave que o usuário deu, e vence a camada do sistema
-                    if shown { &mut on } else { &mut off }.insert(format!("bar.{module}"));
+                    if shown { &mut on } else { &mut off }.insert(format!("{key}.{name}"));
                 } else {
-                    warnings.push(format!("config: invalid value in enabled.bar.{module} (use true or false)"));
+                    warnings.push(format!("config: invalid value in enabled.{key}.{name} (use true or false)"));
                 }
             }
         } else if !ENABLED_KEYS.contains(&key.as_str()) {
@@ -1113,6 +1136,36 @@ mod tests {
         // Um valor que não é bool não conta: fica o do sistema
         let user = parse_config("[enabled.bar]\nweather = \"yes\"\n").0;
         assert!(!user.with_system(&system).enabled("bar.weather"));
+    }
+
+    /// Os mesmos casos do ThemeAppsTests do tests/test_desktop_config.py.
+    const THEME_APPS_TOML: &str = "[enabled.theme_apps]\nkitty = true\nfoot = false\nzed = true\nbtop = 1\n";
+
+    #[test]
+    fn theme_apps_stay_off_unless_set_true() {
+        // Os apps de fora que o Tema pinta vêm desligados, também numa atualização: só um true liga
+        assert!(THEME_APPS.iter().all(|app| !Config::default().theme_app(app)));
+        let (config, mut warnings) = parse_config(THEME_APPS_TOML);
+        warnings.sort();
+        assert_eq!(
+            warnings,
+            ["config: invalid value in enabled.theme_apps.btop (use true or false)", "config: unknown option: enabled.theme_apps.zed"]
+        );
+        let on: Vec<&str> = THEME_APPS.iter().copied().filter(|app| config.theme_app(app)).collect();
+        assert_eq!(on, ["kitty"]);
+        assert!(!config.theme_app("zed"), "um app que o Tema não conhece nunca está ligado");
+        assert!(THEME_APPS.iter().all(|app| DEFAULT_OFF.contains(&format!("theme_apps.{app}").as_str())));
+        assert!(known_component("theme_apps.wezterm") && !known_component("theme_apps.zed"));
+    }
+
+    #[test]
+    fn the_system_layer_can_turn_a_theme_app_on() {
+        let system = parse_config("[enabled.theme_apps]\nkitty = true\nfoot = true\n").0;
+        let merged = Config::default().with_system(&system);
+        assert!(merged.theme_app("kitty") && merged.theme_app("foot") && !merged.theme_app("btop"));
+        // A chave do usuário vence a do sistema
+        let user = parse_config("[enabled.theme_apps]\nkitty = false\n").0;
+        assert!(!user.with_system(&system).theme_app("kitty"));
     }
 
     #[test]

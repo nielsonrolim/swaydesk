@@ -111,6 +111,17 @@ battery = true
 power = true
 updates = true             # no Arch, o ícone das atualizações do pacman (some sem nenhuma)
 
+# Os apps de fora que o app Tema pinta com as cores do tema, ligados no app Tema. Todos vêm desligados, também
+# numa atualização; sem a linha, vale o padrão do sistema (/etc/swaydesk/config.toml)
+# [enabled.theme_apps]
+# kitty = true
+# herdr = true
+# alacritty = true
+# ghostty = true
+# wezterm = true
+# foot = true
+# btop = true
+
 # Os efeitos do SwayFX, um Sway com cantos arredondados, blur e sombras. No Arch, ele é opcional e vem do
 # AUR (yay -S swayfx; para voltar, sudo pacman -S sway). Com o Sway comum, esta seção não faz nada. Cada
 # efeito liga ou desliga sozinho; sem a chave, vale o padrão. O blur da barra, da dock e dos popups vem

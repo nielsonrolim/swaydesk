@@ -96,6 +96,8 @@ if [[ ${1:-} == --sources ]]; then
   for entry in "${CAPTURE_ENTRIES[@]}" "$THEME_ENTRY" "$HELP_ENTRY" "$DISPLAYS_ENTRY"; do echo "home/.local/share/applications/$entry"; done
   for icon in "${HICOLOR_ICONS[@]}"; do echo "home/.local/share/icons/hicolor/scalable/$icon"; done
   (cd "$root" && printf '%s\n' home/.local/share/sway-desktop/templates/* home/.local/share/sway-desktop/dconf/*)
+  # As paletas prontas do Tema: o swaydesk-theme as embute (include_str!)
+  echo home/.local/share/sway-desktop/terminal-palettes.json
   for file in "${SESSION_CONFIGS[@]}"; do echo "home/.config/$file"; done
   for name in "${KEY_PROFILES[@]}"; do echo "home/.config/sway/keys/$name.conf"; done
   (cd "$root" && find home-copy -type f)

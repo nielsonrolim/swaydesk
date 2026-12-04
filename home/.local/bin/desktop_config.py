@@ -141,6 +141,10 @@ class Config:
     turned_on: frozenset = frozenset()
     effects: Effects = Effects()  # os efeitos do SwayFX ([effects])
 
+    def theme_app(self, app):
+        """Se o app Tema pinta este app de fora (o [enabled.theme_apps]). Um app que ele não conhece nunca."""
+        return app in THEME_APPS and enabled(self, f"theme_apps.{app}")
+
     def accent_auto_for(self, wallpaper_exists):
         """O accent_auto em vigor, com o papel de parede existindo ou não (o accent_auto_for do Rust). Sem a chave,
         desligado sem o arquivo: o interruptor da cor do papel não aparece ligado só para avisar que não há papel.
@@ -179,7 +183,11 @@ ENABLED_KEYS = ("dock", "app_grid", "switcher", "notifications", "osd", "clipboa
 # As que vêm desligadas: só um true (do usuário ou da camada do sistema) liga. O input_method (o fcitx5, para o ç
 # no Chromium e no Electron) muda a digitação de todos os apps: num sistema que já existe, nada o liga sozinho; as
 # ISOs ligam pelo SYSTEM_PATH. O DEFAULT_OFF do swaydesk_common::config
-DEFAULT_OFF = ("input_method",)
+# Os apps de fora que o app Tema pinta ([enabled.theme_apps]): todos vêm desligados, também numa atualização,
+# e quem usa liga no app Tema (decisão do usuário, 0.2.1). O THEME_APPS do swaydesk_common::config
+THEME_APPS = ("kitty", "herdr", "alacritty", "ghostty", "wezterm", "foot", "btop")
+DEFAULT_OFF = ("input_method", "theme_apps.kitty", "theme_apps.herdr", "theme_apps.alacritty", "theme_apps.ghostty",
+               "theme_apps.wezterm", "theme_apps.foot", "theme_apps.btop")
 # A camada do sistema: só o [enabled] dela é lido, por baixo do config do usuário (a chave do usuário vence).
 # Nenhum pacote a traz; as ISOs a trazem. O SWAYDESK_SYSTEM_CONFIG troca o caminho nos testes
 SYSTEM_PATH = "/etc/swaydesk/config.toml"
@@ -200,16 +208,17 @@ def parse_enabled(table, warnings):
     if not isinstance(table, dict):
         warnings.append("config: invalid value in enabled")
         return frozenset(), frozenset()
+    subtables = {"bar": BAR_MODULES, "theme_apps": THEME_APPS}
     for key, value in table.items():
-        if key == "bar" and isinstance(value, dict):
-            for module, shown in value.items():
-                if module not in BAR_MODULES:
-                    warnings.append(f"config: unknown option: enabled.bar.{module}")
+        if key in subtables and isinstance(value, dict):
+            for name, shown in value.items():
+                if name not in subtables[key]:
+                    warnings.append(f"config: unknown option: enabled.{key}.{name}")
                 elif not isinstance(shown, bool):
-                    warnings.append(f"config: invalid value in enabled.bar.{module} (use true or false)")
+                    warnings.append(f"config: invalid value in enabled.{key}.{name} (use true or false)")
                 else:
                     # O true também entra: é a chave que o usuário deu, e vence a camada do sistema
-                    (on if shown else off).add(f"bar.{module}")
+                    (on if shown else off).add(f"{key}.{name}")
         elif key not in ENABLED_KEYS:
             warnings.append(f"config: unknown option: enabled.{key}")
         elif not isinstance(value, bool):
@@ -220,8 +229,10 @@ def parse_enabled(table, warnings):
 
 
 def known_component(name):
-    """Se o nome é uma das chaves do [enabled] ("dock") ou do [enabled.bar] ("bar.weather")."""
-    return name in ENABLED_KEYS or (name.startswith("bar.") and name[4:] in BAR_MODULES)
+    """Se o nome é uma das chaves do [enabled] ("dock"), do [enabled.bar] ("bar.weather") ou do
+    [enabled.theme_apps] ("theme_apps.kitty")."""
+    return (name in ENABLED_KEYS or (name.startswith("bar.") and name[4:] in BAR_MODULES)
+            or (name.startswith("theme_apps.") and name[len("theme_apps."):] in THEME_APPS))
 
 
 def enabled(config, name):

@@ -41,7 +41,7 @@ macro_rules! out {
 
 /// O nome do processo. Nas mensagens vai o command_name, que nos pacotes é o swaydesk-theme
 const PROGRAM: &str = "sway-theme";
-const COMMANDS: &str = "{list,current,init,families,colors,icons,cursor,effects,set,pick,accent-auto}";
+const COMMANDS: &str = "{list,current,init,families,colors,icons,cursor,effects,set,pick,accent-auto,apps}";
 
 fn usage_line() -> String {
     format!("usage: {} [-h] {COMMANDS} ...", command_name())
@@ -186,6 +186,25 @@ fn set_effect(key: &str, value: &str) -> ExitCode {
     }
 }
 
+fn set_theme_app(app: &str, on: bool) -> ExitCode {
+    match st::locked(|| st::apply_theme_app(app, on)).and_then(|r| r) {
+        Ok(applied) => {
+            for note in &applied.notes {
+                println!("{note}");
+            }
+            if !applied.failures.is_empty() {
+                eprintln!("{}", fill_one(&tr("Could not update: %s"), &applied.failures.join(", ")));
+                return ExitCode::from(1);
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::from(2)
+        }
+    }
+}
+
 fn set_cursor_size(value: &str) -> ExitCode {
     // Só algarismos ASCII (o parse aceitaria um "+"); um texto ou um número que não cabe num u32 também é inválido,
     // com a mesma mensagem do tamanho fora da faixa
@@ -283,7 +302,14 @@ fn print_accent() -> ExitCode {
 
 fn init() -> ExitCode {
     // Na trava: o app pode estar aplicando um tema, e os dois gerariam o tema de ícones ao mesmo tempo
-    let result = st::locked(|| st::init_dconf(&load_config(&path()).0));
+    let result = st::locked(|| {
+        let config = load_config(&path()).0;
+        // Uma falha aqui só avisa: o login segue
+        if let Err(err) = st::refresh_foot(&config) {
+            eprintln!("{}: foot: {err}", command_name());
+        }
+        st::init_dconf(&config)
+    });
     // Depois, a cor do papel de parede (o papel pode ter mudado fora do bing-wallpaper). Uma falha aqui só avisa
     if result.is_ok() {
         let _ = accent_auto();
@@ -418,11 +444,17 @@ fn main() -> ExitCode {
             [key, value] => set_effect(key, value),
             _ => usage_error(&format!("unrecognized arguments: {}", rest[2..].join(" "))),
         },
+        "apps" => match rest {
+            [app, state] if state == "on" || state == "off" => set_theme_app(app, state == "on"),
+            [_, state] => usage_error(&format!("argument state: invalid choice: '{state}' (choose from 'on', 'off')")),
+            _ if rest.len() < 2 => usage_error("the following arguments are required: app, state"),
+            _ => usage_error(&format!("unrecognized arguments: {}", rest[2..].join(" "))),
+        },
         "accent-auto" => match rest {
             [] => accent_auto(),
             [print] if print == "--print" => print_accent(),
             _ => usage_error(&format!("unrecognized arguments: {}", rest.join(" "))),
         },
-        other => usage_error(&format!("argument command: invalid choice: '{other}' (choose from 'list', 'current', 'init', 'families', 'colors', 'icons', 'cursor', 'effects', 'set', 'pick', 'accent-auto')")),
+        other => usage_error(&format!("argument command: invalid choice: '{other}' (choose from 'list', 'current', 'init', 'families', 'colors', 'icons', 'cursor', 'effects', 'set', 'pick', 'accent-auto', 'apps')")),
     }
 }
