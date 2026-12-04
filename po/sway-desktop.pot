@@ -3288,6 +3288,10 @@ msgstr ""
 msgid "No network service running"
 msgstr ""
 
+#: rust/session-menu/src/main.rs
+msgid "Log out now"
+msgstr ""
+
 #: rust/settings-logic/src/apps.rs
 msgid "Web browser"
 msgstr ""

@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Log out
+Name[pt_BR]=Sair
+Name[es]=Cerrar sesión
+Comment=End the session, after asking
+Comment[pt_BR]=Encerrar a sessão, depois de confirmar
+Comment[es]=Terminar la sesión, tras confirmar
+Exec=swaydesk-session-menu --confirm logout --wait
+TryExec=swaydesk-session-menu
+Icon=system-log-out
+Terminal=false
+StartupNotify=false
+X-Swaydesk-GridSearchOnly=true
+Categories=System;
+OnlyShowIn=sway;
+Keywords=sair;cerrar sesión;logout;exit;encerrar sessão;salir;cerrar sesion;
+Keywords[pt_BR]=log out;cerrar sesión;logout;exit;encerrar sessão;salir;cerrar sesion;
+Keywords[es]=log out;sair;logout;exit;encerrar sessão;salir;cerrar sesion;

@@ -11,6 +11,10 @@
 //! sway-sessionmgr (o "Reiniciar e atualizar" da GNOME Software), como o diálogo de fim de sessão do GNOME:
 //! contagem de 60 s, "Reiniciar agora" e "Cancelar" (o foco, Esc ou clique fora). Diz se há atualização
 //! offline e a trata ao confirmar (swaydesk_common::offline_updates); cancelar não mexe nela.
+//!
+//! Para as ações de sessão do lançador (os .desktop do pacote): `--confirm logout|reboot|poweroff --wait` abre a
+//! mesma confirmação sem a contagem (só o clique age), e `--run lock|suspend` age direto, sem janela. O suspend
+//! bloqueia antes e só suspende bloqueado. Sair só existe no lançador: nunca tem contagem.
 use std::cell::Cell;
 use std::ffi::CStr;
 use std::process::ExitCode;
@@ -260,17 +264,25 @@ fn confirm_texts(request: Request) -> (String, String, &'static str, &'static st
     match request {
         Request::Reboot => (tr("Restart"), tr("Restart now"), "\u{f0709}", "warn"),
         Request::Shutdown => (tr("Shut down"), tr("Shut down now"), "\u{f0425}", "danger"),
+        Request::Logout => (tr("Log out"), tr("Log out now"), "\u{f0343}", ""),
     }
 }
 
-/// "O sistema vai reiniciar automaticamente em %d segundos", como no GNOME.
-fn countdown_text(request: Request, seconds: u64) -> String {
-    match request {
+/// "O sistema vai reiniciar automaticamente em %d segundos", como no GNOME. None para sair, que não tem contagem.
+fn countdown_text(request: Request, seconds: u64) -> Option<String> {
+    Some(match request {
         Request::Reboot => ntr("The system will restart automatically in %d second",
                                "The system will restart automatically in %d seconds", seconds),
         Request::Shutdown => ntr("The system will power off automatically in %d second",
                                  "The system will power off automatically in %d seconds", seconds),
-    }
+        Request::Logout => return None,
+    })
+}
+
+/// A ação roda sozinha no fim da contagem? Só no pedido de um app (sway-sessionmgr): o do lançador vem com
+/// --wait e espera o clique para sempre.
+fn timed(request: Request, args: &[String]) -> bool {
+    countdown_text(request, CONFIRM_SECONDS).is_some() && !args.iter().any(|a| a == "--wait")
 }
 
 fn note_text(note: Note) -> Option<String> {
@@ -292,7 +304,7 @@ struct Confirm {
     request: Request,
     plan: Plan,
     bus: Option<gtk4::gio::DBusConnection>,
-    countdown: gtk4::Label,
+    countdown: Option<gtk4::Label>,
     started: Instant,
     done: Cell<bool>,
     cancel: gtk4::Button,
@@ -300,7 +312,7 @@ struct Confirm {
 }
 
 impl Confirm {
-    fn new(main_loop: &glib::MainLoop, request: Request) -> Rc<Confirm> {
+    fn new(main_loop: &glib::MainLoop, request: Request, timed: bool) -> Rc<Confirm> {
         let panel = ModalPanel::new(PROGRAM, "session-menu", CSS, 14, main_loop);
         let bus = gtk4::gio::bus_get_sync(gtk4::gio::BusType::Session, gtk4::gio::Cancellable::NONE).ok();
         let plan = offline_updates::plan(request, offline_updates::query(bus.as_ref()));
@@ -312,8 +324,10 @@ impl Confirm {
         let col = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         col.set_valign(gtk4::Align::Center);
         col.append(&label(&title, &["title"], 0.0));
-        let countdown = label(&countdown_text(request, CONFIRM_SECONDS), &["sub"], 0.0);
-        col.append(&countdown);
+        let countdown = countdown_text(request, CONFIRM_SECONDS).filter(|_| timed).map(|text| label(&text, &["sub"], 0.0));
+        if let Some(countdown) = &countdown {
+            col.append(countdown);
+        }
         head.append(&col);
         card.append(&head);
         if let Some(text) = note_text(plan.note) {
@@ -330,7 +344,9 @@ impl Confirm {
         cancel.add_css_class("choice");
         let accept = gtk4::Button::with_label(&button);
         accept.add_css_class("choice");
-        accept.add_css_class(class);
+        if !class.is_empty() {
+            accept.add_css_class(class);
+        }
         row.append(&cancel);
         row.append(&accept);
         card.append(&row);
@@ -373,20 +389,24 @@ impl Confirm {
         });
         confirm.panel.window.add_controller(keys);
 
-        let weak = Rc::downgrade(&confirm);
-        glib::timeout_add_local(Duration::from_millis(250), move || {
-            let Some(c) = weak.upgrade() else { return glib::ControlFlow::Break };
-            if c.panel.is_closing() {
-                return glib::ControlFlow::Break;
-            }
-            let left = seconds_left(c.started.elapsed());
-            if left == 0 {
-                c.run("contagem");
-                return glib::ControlFlow::Break;
-            }
-            c.countdown.set_text(&countdown_text(c.request, left));
-            glib::ControlFlow::Continue
-        });
+        if confirm.countdown.is_some() {
+            let weak = Rc::downgrade(&confirm);
+            glib::timeout_add_local(Duration::from_millis(250), move || {
+                let Some(c) = weak.upgrade() else { return glib::ControlFlow::Break };
+                if c.panel.is_closing() {
+                    return glib::ControlFlow::Break;
+                }
+                let left = seconds_left(c.started.elapsed());
+                if left == 0 {
+                    c.run("contagem");
+                    return glib::ControlFlow::Break;
+                }
+                if let (Some(label), Some(text)) = (&c.countdown, countdown_text(c.request, left)) {
+                    label.set_text(&text);
+                }
+                glib::ControlFlow::Continue
+            });
+        }
 
         confirm.panel.show();
         // O foco no Cancelar: um Enter digitado para outra janela não reinicia a máquina
@@ -407,12 +427,27 @@ impl Confirm {
     }
 }
 
+/// O RUNNER de uma ação do --run: o suspend bloqueia antes (no Sway, o único desktop das entradas do
+/// lançador, o session-action lock é o sway-lock, que só volta com a tela bloqueada) e não suspende se o
+/// bloqueio falhar, mesmo sem o swayidle e o before-sleep dele.
+fn run_script(action: &str) -> String {
+    if action == "suspend" {
+        RUNNER.replace(r#""$0" "$1" >"$3" 2>&1"#, r#"{ "$0" lock && "$0" "$1"; } >"$3" 2>&1"#)
+    } else {
+        RUNNER.to_string()
+    }
+}
+
 /// O session-action à parte, pelo RUNNER: avisa se falhar.
 fn spawn_action(action: &str, text: &str) {
+    spawn_script(RUNNER, action, text)
+}
+
+fn spawn_script(script: &str, action: &str, text: &str) {
     let log = resident::runtime_dir().join("session-action.log");
     let args = [
         "-c".to_string(),
-        RUNNER.to_string(),
+        script.to_string(),
         bin("session-action").to_string_lossy().into_owned(),
         action.to_string(),
         text.to_string(),
@@ -432,8 +467,17 @@ fn confirm_arg(args: &[String]) -> Option<Result<Request, String>> {
     Some(Request::from_action(&action).ok_or(action))
 }
 
-const USAGE: &str = "usage: swaydesk-session-menu [--confirm reboot|poweroff]\n\
-    Opens the session menu (lock, log out, suspend, reboot, power off); with --confirm, only the confirmation.";
+/// A ação do `--run`: Some(Ok) para lock e suspend, Some(Err) para qualquer outra (as que perdem trabalho só
+/// pelo --confirm), None sem o `--run`.
+fn run_arg(args: &[String]) -> Option<Result<&'static str, String>> {
+    let at = args.iter().position(|a| a == "--run")?;
+    let action = args.get(at + 1).cloned().unwrap_or_default();
+    Some(["lock", "suspend"].into_iter().find(|a| *a == action).ok_or(action))
+}
+
+const USAGE: &str = "usage: swaydesk-session-menu [--confirm logout|reboot|poweroff [--wait] | --run lock|suspend]\n\
+    Opens the session menu (lock, log out, suspend, reboot, power off); with --confirm, only the confirmation\n\
+    (--wait: no countdown); with --run, locks or suspends (locking first) without a window.";
 
 fn main() -> ExitCode {
     // O --help/-h só mostra o uso: sem isso, ele abria o menu (visto ao rodar à mão, num Sway comum)
@@ -442,12 +486,24 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS; // o session-menu em Python confere que o binário carrega
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let confirm = match confirm_arg(&args) {
+    match run_arg(&args) {
         Some(Err(action)) => {
-            eprintln!("{PROGRAM}: --confirm takes reboot or poweroff, not '{action}'");
+            eprintln!("{PROGRAM}: --run takes lock or suspend, not '{action}'");
             return ExitCode::from(2);
         }
-        Some(Ok(request)) => Some(request),
+        Some(Ok(action)) => {
+            let title = if action == "lock" { tr("Lock") } else { tr("Suspend") };
+            spawn_script(&run_script(action), action, &title);
+            return ExitCode::SUCCESS;
+        }
+        None => {}
+    }
+    let confirm = match confirm_arg(&args) {
+        Some(Err(action)) => {
+            eprintln!("{PROGRAM}: --confirm takes logout, reboot or poweroff, not '{action}'");
+            return ExitCode::from(2);
+        }
+        Some(Ok(request)) => Some((request, timed(request, &args))),
         None => None,
     };
     // Abrir o menu de novo só fecha; não fecha os popups da barra (o menu fica por cima deles). A
@@ -458,7 +514,7 @@ fn main() -> ExitCode {
     let built = shown.clone();
     let code = swaydesk_ui::run_single(PROGRAM, &[], |open| confirm.is_none() && confirm_arg(open).is_none(), |main_loop| {
         let window: Rc<dyn std::any::Any> = match confirm {
-            Some(request) => Confirm::new(main_loop, request),
+            Some((request, timed)) => Confirm::new(main_loop, request, timed),
             None => Menu::new(main_loop),
         };
         built.set(true);
@@ -491,6 +547,92 @@ mod tests {
     }
 
     #[test]
+    fn confirm_takes_logout_too() {
+        assert_eq!(confirm_arg(&args(&["--confirm", "logout"])), Some(Ok(Request::Logout)));
+        assert_eq!(confirm_texts(Request::Logout).0, "Log out");
+        assert_eq!(confirm_texts(Request::Logout).1, "Log out now");
+        assert_eq!(countdown_text(Request::Logout, 60), None);
+    }
+
+    /// Decisão do usuário (04/12): o que veio do lançador (--wait) espera o clique para sempre. Só o pedido de um
+    /// app, pelo sway-sessionmgr, tem a contagem; sair só existe no lançador
+    #[test]
+    fn the_launcher_confirmations_never_act_on_their_own() {
+        for action in ["reboot", "poweroff", "logout"] {
+            let a = args(&["--confirm", action, "--wait"]);
+            let request = confirm_arg(&a).unwrap().unwrap();
+            assert!(!timed(request, &a), "{action}");
+        }
+        assert!(timed(Request::Reboot, &args(&["--confirm", "reboot"])));
+        assert!(timed(Request::Shutdown, &args(&["--confirm", "poweroff"])));
+        assert!(!timed(Request::Logout, &args(&["--confirm", "logout"])));
+    }
+
+    fn args(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// O --run (o lançador) só aceita o que não perde nada: desligar, reiniciar e sair sempre pelo --confirm
+    #[test]
+    fn run_takes_only_lock_and_suspend() {
+        assert_eq!(run_arg(&args(&["--run", "lock"])), Some(Ok("lock")));
+        assert_eq!(run_arg(&args(&["--run", "suspend"])), Some(Ok("suspend")));
+        for action in ["poweroff", "reboot", "logout", "x", ""] {
+            assert_eq!(run_arg(&args(&["--run", action])), Some(Err(action.to_string())), "{action}");
+        }
+        assert_eq!(run_arg(&args(&["--confirm", "reboot"])), None);
+    }
+
+    /// Suspender pelo lançador bloqueia antes, e só suspende se o bloqueio deu certo
+    #[test]
+    fn suspend_locks_first() {
+        let dir = std::env::temp_dir().join(format!("session-run-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (fake, calls, log) = (dir.join("session-action"), dir.join("calls"), dir.join("log"));
+        for (lock_ok, expected) in [(true, "lock\nsuspend\n"), (false, "lock\n")] {
+            let _ = std::fs::remove_file(&calls);
+            let fail = if lock_ok { "" } else { "[ \"$1\" = lock ] && exit 1\n" };
+            std::fs::write(&fake, format!("echo \"$1\" >> '{}'\n{fail}exit 0\n", calls.display())).unwrap();
+            // O mesmo texto do --run, com o falso rodado pelo sh e um notify-send que não avisa ninguém (o
+            // PATH só tem ele e o sleep e o tail do sistema)
+            std::os::unix::fs::symlink("/bin/true", dir.join("notify-send")).ok();
+            let status = std::process::Command::new("sh")
+                .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
+                .args(["-c", &run_script("suspend").replace("\"$0\"", "sh \"$0\"")])
+                .args([fake.to_str().unwrap(), "suspend", "Suspend", log.to_str().unwrap(), "t", "%s"])
+                .status()
+                .unwrap();
+            assert!(status.success());
+            assert_eq!(std::fs::read_to_string(&calls).unwrap(), expected);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Sem o bloqueio (ou sem o próprio session-action), o --run avisa e não suspende
+    #[test]
+    fn a_run_that_cannot_start_says_so() {
+        let dir = std::env::temp_dir().join(format!("session-run-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (notice, log) = (dir.join("notice"), dir.join("log"));
+        let notify = dir.join("notify-send");
+        std::fs::write(&notify, format!("#!/bin/sh\necho \"$*\" >> '{}'\n", notice.display())).unwrap();
+        std::fs::set_permissions(&notify, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        for action in ["lock", "suspend"] {
+            let _ = std::fs::remove_file(&notice);
+            let status = std::process::Command::new("sh")
+                .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
+                .args(["-c", &run_script(action), "/nonexistent/session-action", action, "Name", log.to_str().unwrap(),
+                       "Session", "Could not run: %s."])
+                .status()
+                .unwrap();
+            assert!(status.success(), "{action}");
+            let said = std::fs::read_to_string(&notice).unwrap_or_default();
+            assert!(said.contains("-u critical Session Could not run: Name."), "{action}: {said}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn only_the_bare_letter_runs_an_action() {
         assert_eq!(action_for_key("p", false), Some(4));
         assert_eq!(action_for_key("p", true), None);
@@ -507,7 +649,6 @@ mod tests {
 
     #[test]
     fn the_confirm_argument() {
-        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(confirm_arg(&args(&["--confirm", "reboot"])), Some(Ok(Request::Reboot)));
         assert_eq!(confirm_arg(&args(&["--confirm", "poweroff"])), Some(Ok(Request::Shutdown)));
         assert_eq!(confirm_arg(&args(&["--confirm", "suspend"])), Some(Err("suspend".into())));
@@ -522,8 +663,8 @@ mod tests {
         assert_eq!(seconds_left(Duration::from_millis(59_001)), 1);
         assert_eq!(seconds_left(Duration::from_secs(60)), 0);
         assert_eq!(seconds_left(Duration::from_secs(90)), 0);
-        assert_eq!(countdown_text(Request::Reboot, 1), "The system will restart automatically in 1 second");
-        assert_eq!(countdown_text(Request::Shutdown, 42), "The system will power off automatically in 42 seconds");
+        assert_eq!(countdown_text(Request::Reboot, 1).as_deref(), Some("The system will restart automatically in 1 second"));
+        assert_eq!(countdown_text(Request::Shutdown, 42).as_deref(), Some("The system will power off automatically in 42 seconds"));
     }
 
     #[test]

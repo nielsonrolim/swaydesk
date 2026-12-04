@@ -14,7 +14,9 @@
 # clicar fora fecha; abrir de novo fecha; clicar num botão fecha o menu e roda a ação, numa sessão
 # própria; um CRITICAL do GTK derruba o menu (G_DEBUG). A confirmação (--confirm, a do sway-sessionmgr):
 # Cancelar e clicar fora não agem; "Reiniciar agora" age; ela abre no lugar do menu e de outra confirmação,
-# e o menu aberto sobre ela a cancela. O teclado (letras, setas, Esc) e a contagem de 60 s ficam para a VM:
+# e o menu aberto sobre ela a cancela. Só no Rust, as ações do lançador: --confirm ... --wait (aberta depois de
+# 63 s, sem agir; sair), e --run lock e suspend (bloqueia antes e não suspende se o bloqueio falhar; recusa as
+# outras ações). O teclado (letras, setas, Esc) e o fim da contagem de 60 s ficam para a VM:
 # o headless não tem teclado virtual. Sai com 1 se algum caso falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
@@ -141,6 +143,57 @@ case $(cat /tmp/actions 2>/dev/null) in
 esac
 grep -q -- "--confirm takes" /tmp/menu.log && fail "pedido inválido no log"
 "$HOME/.local/bin/session-menu" --confirm suspend 2>/dev/null; [ $? -eq 2 ] && ok "--confirm suspend sai com 2" || fail "--confirm suspend não saiu com 2"
+
+if [ "$impl" = rust ]; then
+  bin=$HOME/.local/bin/swaydesk-session-menu
+  actions() { sed 's/ sid=.*//' /tmp/actions 2>/dev/null | tr '\n' ' '; }
+  : > /tmp/actions
+  # A do lançador (--wait) não tem contagem: passados os 60 s, segue aberta e nada rodou
+  : > /tmp/actions
+  menu --confirm reboot --wait
+  pid=$(up)
+  sleep 63
+  [ -n "$pid" ] && [ -d "/proc/$pid" ] && ok "com --wait, segue aberta depois de 60 s" || fail "com --wait, a confirmação sumiu"
+  shot 3-confirmar-espera
+  no_action "--wait depois de 60 s"
+  pointer move $cancel_x $row_y sleep 100 click sleep 300
+  gone "$pid" && ok "Cancelar a que espera fecha" || { fail "Cancelar não fechou a que espera"; kill "$pid"; }
+  : > /tmp/actions
+  menu --confirm logout --wait
+  pid=$(up)
+  [ -n "$pid" ] && ok "a confirmação de sair sobe" || fail "a confirmação de sair não subiu"
+  shot 4-confirmar-sair
+  pointer move $cancel_x $row_y sleep 100 click sleep 300
+  gone "$pid" && ok "Cancelar o sair fecha" || { fail "Cancelar o sair não fechou"; kill "$pid"; }
+  no_action "Cancelar o sair"
+  menu --confirm logout --wait
+  pid=$(up)
+  pointer move $accept_x $row_y sleep 100 click sleep 300
+  gone "$pid" && ok "Sair agora fecha" || { fail "Sair agora não fechou"; kill "$pid"; }
+  wait_for has_action
+  [ "$(actions)" = "logout " ] && ok "Sair agora sai" || fail "Sair agora: '$(actions)'"
+
+  : > /tmp/actions
+  "$bin" --run lock; sleep 1
+  [ "$(actions)" = "lock " ] && ok "--run lock bloqueia" || fail "--run lock: '$(actions)'"
+  : > /tmp/actions
+  "$bin" --run suspend; sleep 1
+  [ "$(actions)" = "lock suspend " ] && ok "--run suspend bloqueia antes" || fail "--run suspend: '$(actions)'"
+  # O bloqueio falha: não suspende
+  cat > "$HOME/.local/bin/session-action" <<'SH'
+#!/bin/sh
+echo "$1 sid=0" >> /tmp/actions
+[ "$1" != lock ]
+SH
+  : > /tmp/actions
+  "$bin" --run suspend; sleep 1
+  [ "$(actions)" = "lock " ] && ok "sem bloqueio, não suspende" || fail "suspendeu sem bloqueio: '$(actions)'"
+  : > /tmp/actions
+  for action in poweroff reboot logout; do
+    "$bin" --run "$action" 2>/dev/null; [ $? -eq 2 ] && ok "--run $action sai com 2" || fail "--run $action não saiu com 2"
+  done
+  no_action "--run recusado"
+fi
 
 grep -q "CRITICAL\|Traceback" /tmp/menu.log && { fail "avisos no log"; cat /tmp/menu.log; }
 exit $failed

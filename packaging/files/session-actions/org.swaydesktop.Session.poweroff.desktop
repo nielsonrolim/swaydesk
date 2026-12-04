@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Shut down
+Name[pt_BR]=Desligar
+Name[es]=Apagar
+Comment=Power off the computer, after asking
+Comment[pt_BR]=Desligar o computador, depois de confirmar
+Comment[es]=Apagar el equipo, tras confirmar
+Exec=swaydesk-session-menu --confirm poweroff --wait
+TryExec=swaydesk-session-menu
+Icon=system-shutdown
+Terminal=false
+StartupNotify=false
+X-Swaydesk-GridSearchOnly=true
+Categories=System;
+OnlyShowIn=sway;
+Keywords=desligar;apagar;shutdown;power off;poweroff;
+Keywords[pt_BR]=shut down;apagar;shutdown;power off;poweroff;
+Keywords[es]=shut down;desligar;shutdown;power off;poweroff;

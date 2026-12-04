@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Restart
+Name[pt_BR]=Reiniciar
+Name[es]=Reiniciar
+Comment=Restart the computer, after asking
+Comment[pt_BR]=Reiniciar o computador, depois de confirmar
+Comment[es]=Reiniciar el equipo, tras confirmar
+Exec=swaydesk-session-menu --confirm reboot --wait
+TryExec=swaydesk-session-menu
+Icon=system-reboot
+Terminal=false
+StartupNotify=false
+X-Swaydesk-GridSearchOnly=true
+Categories=System;
+OnlyShowIn=sway;
+Keywords=reiniciar;reboot;
+Keywords[pt_BR]=restart;reboot;
+Keywords[es]=restart;reboot;

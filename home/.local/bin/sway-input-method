@@ -8,7 +8,8 @@
 #   - sem o fcitx5 instalado, ou com outro método de entrada já configurado (o ibus que o im-config do Mint
 #     exporta), só avisa no sway.log;
 #   - o ~/.config/fcitx5/config (atalhos e complementos desligados) e os arquivos de opções dos navegadores só
-#     são criados quando não existem: os do usuário nunca são mexidos;
+#     são criados quando não existem: os do usuário nunca são mexidos. A exceção sem mexer no arquivo é o ícone da
+#     bandeja, desligado também na linha de comando, que vale sobre o DisabledAddons dele;
 #   - o ~/.config/fcitx5/profile segue o teclado da sessão (o dos ~/.config/sway/config.d), e só é reescrito
 #     enquanto ainda tem os métodos que este script escreveu (o estado guarda quais): uma troca pelo
 #     fcitx5-configtool fica.
@@ -227,4 +228,6 @@ while read -r file; do
 done < <(flag_files | sort -u)
 
 log "starting fcitx5"
-exec fcitx5 -d --replace
+# Sem o ícone da bandeja também com um ~/.config/fcitx5/config que já existia (o create não o toca): a opção vale
+# sobre o arquivo. As configurações abrem pelo fcitx5-configtool
+exec fcitx5 -d --replace --disable notificationitem

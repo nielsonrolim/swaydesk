@@ -38,6 +38,8 @@ pub struct Updates {
 pub enum Request {
     Reboot,
     Shutdown,
+    /// Sair, pedido pelo lançador: só a confirmação, sem nada das atualizações
+    Logout,
 }
 
 impl Request {
@@ -45,6 +47,7 @@ impl Request {
         match action {
             "reboot" => Some(Request::Reboot),
             "poweroff" => Some(Request::Shutdown),
+            "logout" => Some(Request::Logout),
             _ => None,
         }
     }
@@ -80,6 +83,7 @@ pub fn plan(request: Request, updates: Updates) -> Plan {
     let pending = updates.state != State::None;
     let kept_on_cancel = updates.state == State::Scheduled;
     match request {
+        Request::Logout => Plan { action: "logout", set_action: None, action_if_set: "logout", note: Note::None, kept_on_cancel: false },
         Request::Reboot => Plan {
             action: "reboot",
             set_action: (updates.via_software && pending).then_some("reboot"),
@@ -186,6 +190,15 @@ mod tests {
         assert_eq!((p.action, p.set_action, p.note), ("poweroff", None, Note::InstallOnNextBoot));
         assert_eq!(plan(Request::Shutdown, up(State::None, true)).set_action, None);
         assert_eq!(plan(Request::Shutdown, up(State::None, false)).note, Note::None);
+    }
+
+    #[test]
+    fn logging_out_never_touches_the_updates() {
+        assert_eq!(Request::from_action("logout"), Some(Request::Logout));
+        for state in [State::None, State::Prepared, State::Scheduled] {
+            assert_eq!(plan(Request::Logout, up(state, true)), Plan {
+                action: "logout", set_action: None, action_if_set: "logout", note: Note::None, kept_on_cancel: false });
+        }
     }
 
     #[test]

@@ -92,6 +92,7 @@ package_swaydesk-notifd() {
 package_swaydesk-dock() {
   pkgdesc="Sway desktop components - dock"
   depends=("swaydesk-common=$pkgver-$pkgrel" gtk4 gtk4-layer-shell sway glib2 graphene pango glibc libgcc)
+  optdepends=('libnotify: the notice when a pinned app cannot be opened')
   _install swaydesk-dock
 }
 
@@ -265,7 +266,7 @@ package_swaydesk-settings() {
 package_swaydesk-session-menu() {
   pkgdesc="Sway desktop components - session menu"
   depends=("swaydesk-common=$pkgver-$pkgrel" glib2 gtk4 gtk4-layer-shell pango glibc libgcc)
-  optdepends=('swaydesk-lock: the Lock button')
+  optdepends=('swaydesk-lock: the Lock button, and Lock and Suspend in the launcher')
   _install swaydesk-session-menu
 }
 
@@ -339,7 +340,8 @@ package_swaydesk-desktop() {
   # Debian; a ISO o instala e liga
   optdepends=("gnome-text-editor: the Help's Open button, for 50-local.conf"
               'nano: the same in the terminal, without a graphical editor'
-              'fcitx5: dead keys and ç in Chromium and Electron apps, with input_method = true')
+              'fcitx5: dead keys and ç in Chromium and Electron apps, with input_method = true'
+              'fcitx5-configtool: the settings of fcitx5, whose tray icon the session hides')
   # O portal do gtk por um drop-in na unit: o dbus-broker avisa de um segundo .service com o mesmo nome
   # O us-intl.map do console (o kbd, nos depends, tem o us-acentos que ele inclui)
   SWAYDESK_LIBEXEC=/usr/lib SWAYDESK_PORTAL_GTK=systemd SWAYDESK_CONSOLE_KEYMAPS=/usr/share/kbd/keymaps/xkb \

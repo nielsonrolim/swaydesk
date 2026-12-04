@@ -640,11 +640,10 @@ impl Drawer {
         let mut apps = Vec::new();
         for info in gio::AppInfo::all() {
             let Ok(info) = info.downcast::<gio::DesktopAppInfo>() else { continue };
-            // Os NoDisplay com a X-Swaydesk-Searchable entram só na busca
-            let search_only = !info.should_show() && search_only(&info);
-            if !info.should_show() && !search_only {
-                continue;
-            }
+            // Só na busca: os NoDisplay com a X-Swaydesk-Searchable e as visíveis com a X-Swaydesk-GridSearchOnly
+            let shown = info.should_show();
+            let grid_only = shown && info.boolean(logic::GRID_SEARCH_ONLY_KEY);
+            let Some(search_only) = logic::listing(shown, grid_only, || search_only(&info)) else { continue };
             if let Some(fields) = app_fields(&info).map(|f| AppFields { search_only, ..f }) {
                 infos.insert(fields.id.clone(), info);
                 apps.push(App::new(fields));
@@ -1434,7 +1433,18 @@ impl Drawer {
             let terminal = s.index.get(app_id).is_some_and(|&i| s.apps[i].fields.terminal);
             (info, terminal)
         };
+        // O .desktop já não carrega (o programa do TryExec saiu com a grade no ar, ou o arquivo): a grade só relê
+        // quando um .desktop muda. Sem isto, o auxiliar do app_scope saía calado, e quem escolheu "Bloquear" ia
+        // embora com a tela aberta. Avisa e relê (o hide refaz a lista)
+        let stale = info.filename().is_some_and(|file| gio::DesktopAppInfo::from_filename(file).is_none());
+        if stale {
+            self.s.borrow_mut().apps_dirty = true;
+        }
         self.hide();
+        if stale {
+            app_scope::notify_not_run(&info.display_name());
+            return;
+        }
         // O Gio escolhe o terminal de uma lista própria, que pode não ter nenhum instalado: o terminal da config,
         // pelo sway-terminal (o mesmo do Ctrl+Alt+T)
         let program = terminal.then(|| {

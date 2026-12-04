@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Suspend
+Name[pt_BR]=Suspender
+Name[es]=Suspender
+Comment=Lock the screen and suspend
+Comment[pt_BR]=Bloquear a tela e suspender
+Comment[es]=Bloquear la pantalla y suspender
+Exec=swaydesk-session-menu --run suspend
+TryExec=@LIBEXEC@/sway-lock
+Icon=system-suspend
+Terminal=false
+StartupNotify=false
+X-Swaydesk-GridSearchOnly=true
+Categories=System;
+OnlyShowIn=sway;
+Keywords=suspender;sleep;dormir;
+Keywords[pt_BR]=suspend;sleep;dormir;
+Keywords[es]=suspend;sleep;dormir;

@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Lock
+Name[pt_BR]=Bloquear
+Name[es]=Bloquear
+Comment=Lock the screen
+Comment[pt_BR]=Bloquear a tela
+Comment[es]=Bloquear la pantalla
+Exec=swaydesk-session-menu --run lock
+TryExec=@LIBEXEC@/sway-lock
+Icon=system-lock-screen
+Terminal=false
+StartupNotify=false
+X-Swaydesk-GridSearchOnly=true
+Categories=System;
+OnlyShowIn=sway;
+Keywords=bloquear;lock screen;
+Keywords[pt_BR]=lock;lock screen;
+Keywords[es]=lock;lock screen;

@@ -3,6 +3,7 @@
 # seu UID (o pgrep -u da sessão também os acha): uma grade, uma dock ou um lock esquecido confunde a sua sessão.
 # As entradas só da busca da grade de apps (Rust ou Python), num Sway headless: um .desktop NoDisplay com
 # X-Swaydesk-Searchable=true (como os painéis da Central) não aparece na grade nem nos favoritos, e a busca o acha.
+# Só no Rust, o mesmo com um .desktop visível com X-Swaydesk-GridSearchOnly=true (as ações de sessão do lançador).
 # Roda dentro do contêiner swaydesk-smoke:debian13, com o repositório em /repo, o binário da grade em /bin e uma
 # pasta gravável em /out (as capturas):
 #
@@ -18,6 +19,9 @@
 # 4. Entradas sem Exec não derrubam a grade (o snap prompting-client do Ubuntu 26.04: NoDisplay, DBusActivatable,
 #    sem Exec; o g_app_info_get_executable dá NULL, que o gio-rs lia como texto): o caso 1 já não abriria a
 #    grade. Nem elas, nem uma com Exec= vazio, nem uma Hidden aparecem na busca, e a grade segue no ar.
+# 5. Só no Rust: o programa do TryExec sai com a grade no ar (o swaydesk-lock removido, com o Bloquear e o Suspender
+#    do lançador): a grade só relê quando um .desktop muda, e ainda mostra a entrada. Escolhê-la não abre nada e avisa
+#    (um notify-send falso grava o aviso), e depois disso a busca não a acha mais.
 # Sai com 1 se algum caso falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
@@ -38,6 +42,7 @@ entry() {
 entry aaa-painel "Aaa Painel" zzpainel 'NoDisplay=true\nX-Swaydesk-Searchable=true\nTryExec=sh\n'
 entry aab-visivel "Aab Visivel" zzvisivel ''
 entry aaa-oculto "Aaa Oculto" zzoculto 'NoDisplay=true\n'
+[ "$impl" = rust ] && entry aaa-sessao "Aaa Sessao" zzsessao 'X-Swaydesk-GridSearchOnly=true\n'
 entry aaa-semprog "Aaa Sem Programa" zzsemprog 'NoDisplay=true\nX-Swaydesk-Searchable=true\nTryExec=/nonexistent/tool\n'
 # Sem Exec (cada uma com a palavra-chave zzsemexec): o caso do snap, a mesma com a chave, um Exec= vazio, uma
 # Hidden com a chave, e um app visível D-Bus sem Exec (o caminho dos apps visíveis)
@@ -49,6 +54,12 @@ noexec aaa-snapbusca "Aaa Snap Busca" 'NoDisplay=true\nDBusActivatable=true\nX-S
 noexec aaa-execvazio "Aaa Exec Vazio" 'NoDisplay=true\nX-Swaydesk-Searchable=true\nExec=\n'
 noexec aaa-apagada "Aaa Apagada" 'Hidden=true\nX-Swaydesk-Searchable=true\nExec=sh -c "touch /tmp/launched-aaa-apagada"\n'
 noexec aac-dbus "Aac Dbus" 'DBusActivatable=true\n'
+# O programa do TryExec do caso 5, fora das pastas de .desktop, e o notify-send que só grava
+printf '#!/bin/sh\n' > /tmp/alvo && chmod +x /tmp/alvo
+[ "$impl" = rust ] && entry aaa-alvo "Aaa Alvo" zzalvo 'X-Swaydesk-GridSearchOnly=true\nTryExec=/tmp/alvo\n'
+mkdir -p /tmp/fake
+printf '#!/bin/sh\necho "$*" >> /tmp/notices\n' > /tmp/fake/notify-send && chmod +x /tmp/fake/notify-send
+export PATH=/tmp/fake:$PATH
 # O só da busca nos favoritos (um fixado de antes, ou feito à mão): mesmo assim não aparece
 printf 'aaa-painel\n' > "$HOME/.local/share/sway-drawer/pinned"
 
@@ -115,6 +126,16 @@ open_first_result
 got=$(launched)
 [ "$got" = aaa-painel ] && ok "a busca acha a entrada só da busca e a abre" || fail "a busca por zzpainel abriu '$got'"
 
+# 2b. A visível que na grade é só da busca: ficou fora do caso 1, e a busca a acha
+if [ "$impl" = rust ]; then
+  open_grid
+  wtype zzsessao
+  sleep 1
+  open_first_result
+  got=$(launched)
+  [ "$got" = aaa-sessao ] && ok "a busca acha a entrada visível só da busca" || fail "a busca por zzsessao abriu '$got'"
+fi
+
 # 3. Sem a chave, ou sem o programa: nem na busca
 for case in zzoculto:aaa-oculto zzsemprog:aaa-semprog; do
   word=${case%%:*} id=${case#*:}
@@ -137,5 +158,30 @@ got=$(nothing_launched)
 case $got in aaa-*) fail "a busca por zzsemexec abriu a escondida '$got'" ;; *) ok "a busca por zzsemexec não abre nenhuma escondida" ;; esac
 pgrep -u "$(id -u)" -f 'sway-drawer|swaydesk-drawer' > /dev/null && ok "a grade não caiu" || fail "a grade caiu"
 close_grid
+
+# 5. O programa do TryExec saiu com a grade no ar
+if [ "$impl" = rust ]; then
+  rm -f /tmp/alvo /tmp/notices
+  open_grid
+  wtype zzalvo
+  sleep 1
+  grim "/out/$impl-search-only-5-velha.png" 2>/dev/null
+  open_first_result
+  got=$(nothing_launched)
+  [ -z "$got" ] && ok "a entrada velha não abre nada" || fail "a entrada velha abriu '$got'"
+  grep -q "Could not run: Aaa Alvo\." /tmp/notices 2>/dev/null && ok "escolher a entrada velha avisa" \
+    || fail "escolher a entrada velha não avisou: '$(cat /tmp/notices 2>/dev/null)'"
+  hidden && ok "a grade se esconde" || fail "a grade ficou na tela"
+  rm -f /tmp/notices
+  open_grid
+  wtype zzalvo
+  sleep 1
+  grim "/out/$impl-search-only-5-relida.png" 2>/dev/null
+  open_first_result
+  got=$(nothing_launched)
+  [ -z "$got" ] && [ ! -e /tmp/notices ] && ok "depois, a busca não a acha mais" \
+    || fail "a entrada velha continuou na busca: abriu '$got', aviso '$(cat /tmp/notices 2>/dev/null)'"
+  close_grid
+fi
 [ "$failed" = 0 ] || { echo "--- registro da grade"; cat /tmp/drawer.log; }
 exit "$failed"

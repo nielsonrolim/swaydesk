@@ -80,6 +80,21 @@ impl App {
 /// Sem ela, os NoDisplay dos outros pacotes (tratadores de MIME, autostart) ficam de fora.
 pub const SEARCHABLE_KEY: &str = "X-Swaydesk-Searchable";
 
+/// A chave de uma entrada visível (o rofi a lista) que na grade só aparece na busca: as ações de sessão do
+/// lançador (org.swaydesktop.Session.<ação>).
+pub const GRID_SEARCH_ONLY_KEY: &str = "X-Swaydesk-GridSearchOnly";
+
+/// Como uma entrada entra na grade: None fica de fora; Some(true) só na busca. `shown` é o should_show() do
+/// Gio, `grid_search_only` o valor da GRID_SEARCH_ONLY_KEY, e `hidden_search_only` o `search_only` de uma
+/// escondida, só perguntado para ela.
+pub fn listing(shown: bool, grid_search_only: bool, hidden_search_only: impl FnOnce() -> bool) -> Option<bool> {
+    if shown {
+        Some(grid_search_only)
+    } else {
+        hidden_search_only().then_some(true)
+    }
+}
+
 /// O que decide se uma entrada que o Gio esconde (should_show() falso) entra só na busca.
 pub struct HiddenEntry<'a> {
     /// NoDisplay=true
@@ -782,6 +797,18 @@ pub fn find_files(roots: &[PathBuf], query: &str, cancelled: &dyn Fn() -> bool, 
 
 #[cfg(test)]
 mod tests {
+    /// Uma entrada visível com a chave (as ações de sessão do lançador) fica só na busca da grade; sem ela, na
+    /// grade; uma escondida entra só na busca se pediu (hidden), e senão fica de fora
+    #[test]
+    fn the_listing_of_an_entry_in_the_grid() {
+        let never = || -> bool { panic!("only a hidden entry is asked") };
+        assert_eq!(listing(true, false, never), Some(false));
+        assert_eq!(listing(true, true, never), Some(true));
+        assert_eq!(listing(false, false, || true), Some(true));
+        assert_eq!(listing(false, false, || false), None);
+        assert_eq!(listing(false, true, || false), None);
+    }
+
     use super::*;
 
     #[test]

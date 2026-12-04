@@ -51,6 +51,7 @@ Description: Sway desktop components - notification daemon
 Package: swaydesk-dock
 Architecture: any
 Depends: swaydesk-common (= ${source:Version}), ${shlibs:Depends}, ${misc:Depends}, sway
+Recommends: libnotify-bin
 Breaks: swaydesk-desktop (<< 0.1.7~)
 Replaces: swaydesk-desktop (<< 0.1.7~)
 Description: Sway desktop components - dock
@@ -309,7 +310,8 @@ Breaks: swaydesk-desktop (<< 0.1.7~), swaydesk-session (<< 0.1.7~)
 Replaces: swaydesk-desktop (<< 0.1.7~), swaydesk-session (<< 0.1.7~)
 Description: Swaydesk session menu (lock, log out, suspend, restart, shut down)
  Lock, log out, suspend, restart and shut down, full screen. When an app
- asks to restart or shut down, it asks first, with a countdown.
+ asks to restart or shut down, it asks first, with a countdown. The launcher
+ finds each action by name.
 
 # python3, GTK 3 and gtk-session-lock: the Python lock (sway-lock-gtk) is the real lock on Debian 13, whose
 # gtk4-layer-shell has no session lock before 1.2 (install-tree.sh ships it on Debian and Ubuntu only)

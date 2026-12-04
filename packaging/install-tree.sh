@@ -260,6 +260,15 @@ case $pkg in
       exit 1
     }
     ;;
+  swaydesk-session-menu)
+    # Bloquear, sair, suspender, reiniciar e desligar no lançador (o rofi e a busca da grade): um .desktop por
+    # ação, com o binário deste pacote. Só com os pacotes
+    install -d "$dest/usr/share/applications"
+    for entry in "$root"/packaging/files/session-actions/*.desktop; do
+      sed "s|@LIBEXEC@|$libexec|" "$entry" > "$dest/usr/share/applications/${entry##*/}"
+      chmod 644 "$dest/usr/share/applications/${entry##*/}"
+    done
+    ;;
   swaydesk-settings)
     # A Central de Configurações (0.2.0): só existe nos pacotes, e o .desktop (nome = app_id, uma ação por
     # painel) fica no packaging/

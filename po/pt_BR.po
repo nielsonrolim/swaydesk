@@ -3297,6 +3297,10 @@ msgstr "Outro agente de senhas está ativo"
 msgid "No network service running"
 msgstr "Nenhum serviço de rede ativo"
 
+#: rust/session-menu/src/main.rs
+msgid "Log out now"
+msgstr "Sair agora"
+
 #: rust/settings-logic/src/apps.rs
 msgid "Web browser"
 msgstr "Navegador"

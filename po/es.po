@@ -3297,6 +3297,10 @@ msgstr "Otro agente de contraseñas está activo"
 msgid "No network service running"
 msgstr "No hay ningún servicio de red en ejecución"
 
+#: rust/session-menu/src/main.rs
+msgid "Log out now"
+msgstr "Cerrar sesión ahora"
+
 #: rust/settings-logic/src/apps.rs
 msgid "Web browser"
 msgstr "Navegador web"

@@ -153,7 +153,12 @@ fn launch_context() -> Option<gdk::AppLaunchContext> {
 /// Abre o app, ou uma janela nova se o .desktop oferecer essa ação. O GLib solta o app do processo da
 /// dock (ele não fica como filho dela); num serviço do usuário, o app abre já no seu escopo (app_scope::launch).
 fn launch(key: &str) {
-    let Some(info) = desktop_info(key) else { return };
+    let Some(info) = desktop_info(key) else {
+        // Um fixado cujo .desktop o Gio já não carrega (o programa do TryExec saiu): o clique não some calado
+        let name = swaydesk_common::app_scope::find_entry(key).map(|f| swaydesk_common::app_scope::entry_name(&f));
+        swaydesk_common::app_scope::notify_not_run(name.as_deref().unwrap_or(key));
+        return;
+    };
     let context = launch_context();
     let context = context.as_ref().map(|c| c.upcast_ref::<gio::AppLaunchContext>());
     let actions = info.list_actions();

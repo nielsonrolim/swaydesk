@@ -5,17 +5,33 @@ swaydesk\-session\-menu \- session menu: lock, log out, suspend, restart, shut d
 .B swaydesk\-session\-menu
 .br
 .B swaydesk\-session\-menu \-\-confirm
-.BR reboot | poweroff
+.BR logout | reboot | poweroff
+.RB [ \-\-wait ]
+.br
+.B swaydesk\-session\-menu \-\-run
+.BR lock | suspend
 .SH DESCRIPTION
 Opens in the middle of the screen over a dimmed background: Lock, Log out, Suspend, Restart, Shut down. The keys are l, e (exit), s, r (reboot) and p (power off); the arrows and Tab move, Enter activates, Esc or clicking outside closes. The actions go through the session\-action helper. Ctrl+Alt+Delete and the power button of Waybar open it; running it again closes it.
+.PP
+The package also installs one application entry for each of the five actions (org.swaydesktop.Session.*.desktop), so that the launcher finds them by name, in English, Portuguese or Spanish; the app grid shows them only in its search. Log out, Restart and Shut down use
+.BR "\-\-confirm" " with " \-\-wait ;
+Lock and Suspend use
+.BR \-\-run ,
+and are hidden without
+.BR swaydesk\-lock (1).
 .PP
 The session runs it under the name session\-menu (a link in the package's helper directory to /usr/bin/swaydesk\-session\-menu); the process name is session\-menu too.
 .SH OPTIONS
 .TP
-.BR "\-\-confirm reboot" | poweroff
-Ask before a restart or shutdown that an application requested through
-.BR swaydesk\-sessionmgr (1),
-as the GNOME end\-of\-session dialog does: the action runs after 60 seconds or on "Restart now" ("Shut down now"). Cancel, Esc or clicking outside cancels; the menu keys do nothing here. With an offline update from GNOME Software pending, the dialog says it will be installed. A shutdown then restarts to install it and powers off afterwards, when GNOME Software accepts that action (org.gnome.Software.OfflineUpdates); canceling installs nothing now, and the update stays downloaded.
+.BR "\-\-confirm logout" | reboot | poweroff
+Ask before logging out, restarting or shutting down (from the launcher entries, or a restart or shutdown that an application requested through
+.BR swaydesk\-sessionmgr (1)),
+A restart or shutdown that an application requested is confirmed as in the GNOME end\-of\-session dialog: the action runs after 60 seconds or on "Restart now" ("Shut down now"). With
+.BR \-\-wait ,
+which the launcher entries pass, and for a log out, there is no countdown: only "Log out now" ("Restart now", "Shut down now") runs the action. The focus starts on Cancel. Cancel, Esc or clicking outside cancels; the menu keys do nothing here. With an offline update from GNOME Software pending, the dialog says it will be installed. A shutdown then restarts to install it and powers off afterwards, when GNOME Software accepts that action (org.gnome.Software.OfflineUpdates); canceling installs nothing now, and the update stays downloaded.
+.TP
+.BR "\-\-run lock" | suspend
+Lock or suspend at once, without a window. Suspending locks the screen first, and does not suspend if the lock fails. Any other action is refused (exit status 2).
 .TP
 .B \-\-check
 Exit 0 at once without doing anything: the Python launchers use it to check that the binary and its libraries load.

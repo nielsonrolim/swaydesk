@@ -368,15 +368,60 @@ fn spawn_launcher(
     Ok(())
 }
 
+/// O Name de um .desktop lido do arquivo, também quando o Gio o recusa (o programa do TryExec saiu); sem ele, o
+/// nome do arquivo.
+pub fn entry_name(file: &std::path::Path) -> String {
+    let keys = glib::KeyFile::new();
+    let name = keys.load_from_file(file, glib::KeyFileFlags::NONE).ok().and_then(|()| keys.locale_string("Desktop Entry", "Name", None).ok());
+    match name {
+        Some(name) => name.to_string(),
+        None => file.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+    }
+}
+
+/// O .desktop de um id (sem o sufixo) nas pastas do XDG, a do usuário primeiro: o que o Gio já não carrega
+/// ainda está lá.
+pub fn find_entry(id: &str) -> Option<std::path::PathBuf> {
+    let file = format!("{id}.desktop");
+    std::iter::once(glib::user_data_dir())
+        .chain(glib::system_data_dirs())
+        .map(|dir| dir.join("applications").join(&file))
+        .find(|path| path.is_file())
+}
+
+/// Avisa que o app escolhido não abriu: o clique não pode sumir calado (quem escolheu "Bloquear" iria embora com
+/// a tela aberta).
+pub fn notify_not_run(name: &str) {
+    let body = crate::i18n::tr("Could not run: %s.").replace("%s", name);
+    match std::process::Command::new("notify-send").args(["-u", "critical", name, &body]).spawn() {
+        Ok(mut child) => {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+        }
+        Err(err) => eprintln!("could not run {name}, nor send the notice: {err}"),
+    }
+}
+
 /// O lado do auxiliar, no começo do `main` da dock e da grade: com o [`LAUNCH_ARG`], abre o app pelo Gio (já
 /// dentro do escopo) e devolve o código de saída; sem ele, `None`.
 pub fn launcher_main(args: &[std::ffi::OsString]) -> Option<i32> {
+    launcher_main_with(args, |file| {
+        // O auxiliar sai antes de o componente carregar as traduções
+        crate::i18n::init(&crate::config::load());
+        notify_not_run(&entry_name(file));
+    })
+}
+
+/// O [`launcher_main`] com o aviso de que o app não abriu dado (para os testes).
+fn launcher_main_with(args: &[std::ffi::OsString], failed: impl Fn(&std::path::Path)) -> Option<i32> {
     let [flag, file, action, uris @ ..] = args else { return None };
     if flag != LAUNCH_ARG {
         return None;
     }
     let Some(info) = gio::DesktopAppInfo::from_filename(file) else {
         eprintln!("app scope: cannot read {}", file.to_string_lossy());
+        failed(std::path::Path::new(file));
         return Some(1);
     };
     let context = gio::AppLaunchContext::new();
@@ -393,6 +438,7 @@ pub fn launcher_main(args: &[std::ffi::OsString]) -> Option<i32> {
         Ok(()) => Some(0),
         Err(err) => {
             eprintln!("app scope: could not open {}: {}", file.to_string_lossy(), err.message());
+            failed(std::path::Path::new(file));
             Some(1)
         }
     }
@@ -499,7 +545,23 @@ mod tests {
         let args = |v: &[&str]| v.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
         assert_eq!(launcher_main(&args(&["start"])), None);
         assert_eq!(launcher_main(&args(&[])), None);
-        assert_eq!(launcher_main(&args(&[LAUNCH_ARG, "/nonexistent/x.desktop", ""])), Some(1));
+        assert_eq!(launcher_main_with(&args(&[LAUNCH_ARG, "/nonexistent/x.desktop", ""]), |_| {}), Some(1));
+    }
+
+    /// Sem o programa do TryExec, o Gio recusa o .desktop: o auxiliar avisa, com o Name do arquivo, e sai com erro
+    #[test]
+    fn an_entry_that_no_longer_loads_says_so() {
+        let dir = std::env::temp_dir().join(format!("app-scope-stale-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("stale.desktop");
+        std::fs::write(&file, "[Desktop Entry]\nType=Application\nName=Stale Lock\nExec=true\nTryExec=/nonexistent/tool\n").unwrap();
+        let said = std::cell::RefCell::new(Vec::new());
+        let args = [LAUNCH_ARG.into(), file.clone().into_os_string(), std::ffi::OsString::new()];
+        let code = launcher_main_with(&args, |f| said.borrow_mut().push(entry_name(f)));
+        assert_eq!(code, Some(1));
+        assert_eq!(*said.borrow(), ["Stale Lock"]);
+        assert_eq!(entry_name(&dir.join("gone.desktop")), "gone");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
