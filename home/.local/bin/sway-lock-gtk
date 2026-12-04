@@ -84,6 +84,11 @@ entry.password {
   box-shadow: none; caret-color: #ffffff;
 }
 entry.password:focus { border-color: @accent; }
+button.unlock {
+  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: none; box-shadow: none;
+  background: @accent; color: @on_accent; text-shadow: none;
+}
+button.unlock:disabled { opacity: 0.5; }
 entry.password.shake { animation: shake 0.4s linear; }
 @keyframes shake {
   0% { margin-left: 0; margin-right: 0; }
@@ -161,6 +166,11 @@ def round_photo(src, size):
     return Gdk.pixbuf_get_from_surface(surface, 0, 0, size, size)
 
 
+# Os Enters que submetem, sem Ctrl, Alt ou Super
+ENTERS = (Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_ISO_Enter)
+MODIFIERS = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.SUPER_MASK
+
+
 class LockWindow(Gtk.Window):
     """A tela de um monitor: fundo, hora, data, foto, nome, campo de senha e a linha de aviso."""
 
@@ -199,7 +209,16 @@ class LockWindow(Gtk.Window):
         self.entry.get_style_context().add_class("password")
         self.entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
         self.entry.connect("activate", lambda entry: app.submit(entry))
+        # O Enter de um teclado virtual (o wtype): o GTK 3 traduz a tecla, mas o "activate" procura o Return no mapa
+        # e não o acha. O connect_after só roda com uma tecla que o campo não tratou, então o Enter comum não
+        # submete duas vezes
+        self.entry.connect_after("key-press-event", self.on_unhandled_key)
         center.pack_start(self.entry, False, False, 0)
+        # Para quem não tem um Enter (mouse, toque, teclado de tela): a mesma submissão, com a mesma conferência
+        self.unlock = Gtk.Button(label=_("Unlock"), halign=Gtk.Align.CENTER, can_focus=False)
+        self.unlock.get_style_context().add_class("unlock")
+        self.unlock.connect("clicked", lambda _b: app.submit_from(self))
+        center.pack_start(self.unlock, False, False, 0)
         self.status = self.label("status")
         center.pack_start(self.status, False, False, 0)
         overlay.add_overlay(center)
@@ -210,6 +229,12 @@ class LockWindow(Gtk.Window):
         self.build_media(overlay)
         self.add(overlay)
         self.refresh_clock()
+
+    def on_unhandled_key(self, entry, event):
+        if event.keyval in ENTERS and not event.state & MODIFIERS:
+            self.app.submit(entry)
+            return True
+        return False
 
     def build_corner(self, overlay):
         """No canto superior direito: bateria, rede e o layout do teclado, que troca com um clique."""
@@ -580,6 +605,7 @@ class LockApp:
     def set_sensitive(self, sensitive):
         for window in self.windows.values():
             window.entry.set_sensitive(sensitive)
+            window.unlock.set_sensitive(sensitive)
             if sensitive:
                 window.entry.grab_focus()
 
@@ -592,6 +618,12 @@ class LockApp:
             return
         caps = self.keymap.get_caps_lock_state()
         self.set_status(_("Caps Lock is on") if caps else "")
+
+    def submit_from(self, window):
+        """O botão de uma tela: o campo dela ou, vazio, o de outra tela que tenha texto (o submit limpa todos). Pelo
+        tamanho, sem mais uma cópia da senha."""
+        entries = [window.entry, *(w.entry for w in self.windows.values() if w is not window)]
+        self.submit(next((e for e in entries if e.get_text_length()), window.entry))
 
     def submit(self, entry):
         if self.busy or self.wait_until or not self.locked:

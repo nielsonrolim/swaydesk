@@ -68,6 +68,11 @@ entry.lock-password {
   box-shadow: none; outline: none; caret-color: #ffffff;
 }
 entry.lock-password:focus-within { border-color: @accent; }
+button.unlock {
+  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: none; box-shadow: none;
+  background: @accent; color: @on_accent; text-shadow: none;
+}
+button.unlock:disabled { opacity: 0.5; }
 .status { color: #f2c94c; font-size: 13px; min-height: 18px; }
 .status.error { color: #ff8a80; }
 .corner { color: #ffffff; font-size: 14px; }
@@ -139,6 +144,7 @@ struct LockWindow {
     photo: gtk4::Picture,
     letters: gtk4::Label,
     entry: gtk4::PasswordEntry,
+    unlock: gtk4::Button,
     status: gtk4::Label,
     corner: gtk4::Box,
     battery: gtk4::Label,
@@ -205,6 +211,21 @@ impl LockWindow {
             });
         }
         center.append(&entry);
+        // Para quem não tem um Enter (mouse, toque, teclado de tela): a mesma submissão, com a mesma conferência
+        let unlock = gtk4::Button::with_label(&tr("Unlock"));
+        unlock.add_css_class("unlock");
+        unlock.set_halign(gtk4::Align::Center);
+        unlock.set_focusable(false);
+        unlock.set_focus_on_click(false);
+        {
+            let (app, entry) = (Rc::downgrade(app), entry.downgrade());
+            unlock.connect_clicked(move |_| {
+                if let (Some(app), Some(entry)) = (app.upgrade(), entry.upgrade()) {
+                    app.submit_from(&entry);
+                }
+            });
+        }
+        center.append(&unlock);
         let status = label("status");
         center.append(&status);
         overlay.add_overlay(&center);
@@ -283,6 +304,7 @@ impl LockWindow {
             photo,
             letters,
             entry,
+            unlock,
             status,
             corner,
             battery,
@@ -723,6 +745,7 @@ impl App {
     fn set_sensitive(&self, sensitive: bool) {
         for window in self.windows.borrow().iter() {
             window.entry.set_sensitive(sensitive);
+            window.unlock.set_sensitive(sensitive);
             if sensitive {
                 window.entry.grab_focus();
             }
@@ -753,6 +776,17 @@ impl App {
             return;
         }
         self.set_status(&if self.caps_lock() { tr("Caps Lock is on") } else { String::new() }, false);
+    }
+
+    /// O botão de uma tela: o campo dela ou, vazio, o de outra tela que tenha texto (o submit limpa todos). Pelo
+    /// tamanho, sem mais uma cópia da senha.
+    fn submit_from(self: &Rc<Self>, own: &gtk4::PasswordEntry) {
+        let has_text = |entry: &gtk4::PasswordEntry| {
+            entry.delegate().and_downcast::<gtk4::Text>().is_some_and(|text| text.text_length() > 0)
+        };
+        let other = self.windows.borrow().iter().map(|window| window.entry.clone()).find(has_text);
+        let entry = if has_text(own) { own.clone() } else { other.unwrap_or_else(|| own.clone()) };
+        self.submit(&entry);
     }
 
     fn submit(self: &Rc<Self>, entry: &gtk4::PasswordEntry) {
