@@ -2,6 +2,31 @@
 
 O que muda em cada versão do Swaydesk, em português a partir da 0.1.4. As versões anteriores estão no [CHANGELOG.md](CHANGELOG.md), em inglês. Cada versão sai primeiro em pacotes e, logo depois, em imagens de instalação. As atualizações chegam pelo `apt upgrade` ou pelo `pacman -Syu`.
 
+## 0.2.0.1 — 2026-12-04
+
+Correções sobre a 0.2.0: os campos de senha da tela de bloqueio e do popup de rede, a tela que ficava preta depois da inatividade no Arch, a tela de bloqueio por mouse, toque e teclado virtual, e um ícone próprio para o Telas.
+
+### Como atualizar
+
+- **Da 0.2.0:** `sudo apt upgrade` ou `pacman -Syu`. De uma versão anterior, leia as notas da 0.2.0 abaixo.
+
+### Segurança
+
+- **A tela de bloqueio e o popup de rede abrem sem o barramento de acessibilidade,** e os campos de senha ficam fora dele. Por enquanto, o leitor de tela não funciona nessas janelas.
+
+### Novo
+
+- **Tela de bloqueio: um botão "Desbloquear"** para mouse e toque.
+
+### Mudou
+
+- **O Telas ganhou um ícone próprio,** um monitor aceso, mais fácil de ver na dock e na grade de apps.
+
+### Corrigido
+
+- **A tela volta a acender depois de apagar por inatividade** no Arch com o Sway 1.12: o primeiro "power on" podia se perder, então o Swaydesk agora confere as telas e o manda de novo, também com a sessão bloqueada (testado em máquinas virtuais, não em hardware real).
+- **No Debian 13, o Enter de um teclado virtual agora envia a senha** na tela de bloqueio (testado com o wtype).
+
 ## 0.2.0 — 2026-11-28
 
 O Swaydesk agora tem uma Central de Configurações: uma janela só, com um painel para cada parte do desktop, do teclado e do mouse aos tempos de inatividade, aos apps padrão e ao idioma. O Tema do Desktop e o Telas viram dois dos painéis dela e continuam também como apps separados.
@@ -49,8 +74,8 @@ O Swaydesk agora tem uma Central de Configurações: uma janela só, com um pain
 
 ### Limitações conhecidas
 
-- **No Ubuntu, trocar o tema pode pedir sua senha**, para que os apps em snap recebam o tema correspondente. Você pode cancelar, e o tema vale para todo o resto.
-- **No Arch com o Sway 1.12, a tela pode ficar preta depois de desligar por inatividade**, porque o primeiro "power on" não pega (visto numa VM QEMU; não confirmado em hardware real). Rode `swaymsg "output * power on"` num terminal ou pelo SSH para trazê-la de volta.
+- No Ubuntu, trocar o tema pode mostrar uma notificação do sistema que oferece instalar os temas dos apps em snap. A senha só é pedida se você aceitar ou clicar na notificação, e o tema vale para todo o resto sem isso.
+- **No Arch com o Sway 1.12, a tela pode ficar preta depois de desligar por inatividade**, porque o primeiro "power on" não pega (visto numa VM QEMU; não confirmado em hardware real). Rode `swaymsg "output * power on"` num terminal ou pelo SSH para trazê-la de volta. Corrigido na 0.2.0.1.
 
 ## 0.1.10 — 2026-11-27
 
