@@ -25,6 +25,11 @@ fn before() -> Option<&'static Option<OsString>> {
     BEFORE.get()
 }
 
+/// Se este processo desligou o AT-SPI ([`off_for_secret_fields`]).
+pub fn is_off() -> bool {
+    before().is_some()
+}
+
 /// Um `Command` com o GTK_A11Y de antes.
 pub fn restore_in_command(command: &mut Command) -> &mut Command {
     match before() {
@@ -62,10 +67,12 @@ mod tests {
         let mut command = Command::new("true");
         restore_in_command(&mut command);
         assert!(command.get_envs().next().is_none(), "sem o off, nada muda");
+        assert!(!is_off());
 
         std::env::remove_var(VAR);
         off_for_secret_fields();
         assert_eq!(std::env::var(VAR).as_deref(), Ok("none"));
+        assert!(is_off());
         let mut command = Command::new("true");
         crate::renderer::clean_command(&mut command);
         assert!(command.get_envs().any(|(k, v)| k == VAR && v.is_none()), "o filho volta a não ter a variável");

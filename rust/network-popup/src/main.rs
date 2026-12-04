@@ -15,7 +15,9 @@
 //! módulo `agent`): o iwd pede a senha de uma rede nova, o campo aparece no popup e o texto vai só na
 //! resposta do D-Bus ao iwd. Nada de argv, log ou disco. Com o popup fechado não há agente: as redes
 //! conhecidas o iwd conecta sozinho, e uma nova só pelo popup aberto. Outro agente já registrado (o iwctl, o
-//! iwgtk) vale mais: o popup segue sem o campo.
+//! iwgtk) vale mais: o popup segue sem o campo. O agente só existe num popup aberto sem o NM no barramento,
+//! que abre sem a acessibilidade (o AT-SPI lia o campo de senha); aberto com o NM, ele mantém o leitor de tela
+//! e não vira agente nem se o NM sair no meio (`agent::wanted`).
 //!
 //! Tamanho constante: redimensionar a superfície faz o Sway tirar o foco, o que fecharia o popup. A lista
 //! rola dentro de uma área de altura fixa.
@@ -374,7 +376,8 @@ impl Popup {
             self.set_status(&tr("Could not connect to %s").replace("%s", &self.activation_name.borrow()));
         }
         self.sync_switches(&snap);
-        self.agent.want(snap.backend == Backend::Standalone && !nm::wifi_devices(&snap).is_empty());
+        let wifi = !nm::wifi_devices(&snap).is_empty();
+        self.agent.want(agent::wanted(snap.backend == Backend::Standalone, wifi, swaydesk_common::a11y::is_off()));
         self.fill_list(&snap);
         if self.detail.borrow().is_some() {
             self.fill_details();
@@ -956,10 +959,14 @@ fn main() -> ExitCode {
     if std::env::args().nth(1).as_deref() == Some("--check") {
         return ExitCode::SUCCESS; // o waybar-network-popup em Python confere que o binário carrega
     }
-    // O popup é o agente de senhas do iwd: sem o AT-SPI, o campo de senha fica fora da acessibilidade
-    // (swaydesk_common::a11y). Depois do reexec com o nome do programa (o run_popup o faria
-    // de novo, sem efeito): no processo novo, o valor de antes fica guardado para os programas abertos
+    // Sem o NM, o popup pode ser o agente de senhas do iwd: sem o AT-SPI, o campo de senha fica fora da
+    // acessibilidade (swaydesk_common::a11y). Com o NM, o campo é do nm-applet e o leitor de tela continua.
+    // Depois do reexec com o nome do programa (o run_popup o faria de novo, sem efeito): no processo novo, o
+    // valor de antes fica guardado para os programas abertos. Antes do GTK, que lê a variável ao subir
     resident::run_as(PROGRAM);
-    swaydesk_common::a11y::off_for_secret_fields();
+    let nm_on_bus = nm::system_bus().ok().map(|bus| nm::has_owner(&bus, nm::NM));
+    if agent::accessibility_off_at_start(nm_on_bus) {
+        swaydesk_common::a11y::off_for_secret_fields();
+    }
     run_popup(PROGRAM, |main_loop| Some(Popup::new(main_loop)), notify_icon)
 }

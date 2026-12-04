@@ -327,6 +327,19 @@ impl Agent {
     }
 }
 
+/// Se o popup desliga o AT-SPI ao abrir: só sem o NetworkManager no barramento do sistema (`nm_on_bus`, ou
+/// `None` sem o barramento), quando ele pode virar o agente de senhas do iwd. Com o NM, o campo de senha é do
+/// nm-applet e o popup não tem nenhum: o leitor de tela continua.
+pub fn accessibility_off_at_start(nm_on_bus: Option<bool>) -> bool {
+    nm_on_bus != Some(true)
+}
+
+/// Se o popup registra o agente agora: no backend iwd, com Wi-Fi, e só num processo que abriu com o AT-SPI
+/// desligado. Aberto com o NM, ele segue sem o campo de senha mesmo que o NM saia no meio.
+pub fn wanted(standalone: bool, wifi: bool, accessibility_off: bool) -> bool {
+    standalone && wifi && accessibility_off
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,6 +350,21 @@ mod tests {
         assert_eq!(shown_ssid("a\nb\u{1b}[31mc"), "ab[31mc");
         assert_eq!(shown_ssid(&"x".repeat(80)).chars().count(), 32);
         assert_eq!(shown_ssid("<b>&amp;</b>"), "<b>&amp;</b>", "o rótulo é texto puro: nada a escapar");
+    }
+
+    #[test]
+    fn accessibility_goes_off_unless_networkmanager_is_on_the_bus() {
+        assert!(!accessibility_off_at_start(Some(true)), "com o NM, o campo de senha é do nm-applet");
+        assert!(accessibility_off_at_start(Some(false)), "sem o NM, o popup pode ser o agente do iwd");
+        assert!(accessibility_off_at_start(None), "sem o barramento do sistema, o lado seguro");
+    }
+
+    #[test]
+    fn the_agent_is_wanted_only_on_iwd_with_wifi_and_accessibility_off() {
+        assert!(wanted(true, true, true));
+        assert!(!wanted(true, true, false), "aberto com o NM e o AT-SPI ligado: nunca o campo de senha");
+        assert!(!wanted(false, true, true), "com o NM, o agente é o nm-applet");
+        assert!(!wanted(true, false, true), "sem placa de Wi-Fi, nada a pedir");
     }
 
     #[test]

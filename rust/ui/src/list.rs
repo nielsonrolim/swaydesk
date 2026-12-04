@@ -121,6 +121,8 @@ pub fn switch(row: &gtk4::Box, title: &str) -> gtk4::Switch {
     label.add_css_class("toggle");
     let sw = gtk4::Switch::new();
     sw.set_valign(gtk4::Align::Center);
+    // O nome para o leitor de tela é o do rótulo ao lado: sem ele, o interruptor é lido só como "interruptor"
+    sw.update_relation(&[gtk4::accessible::Relation::LabelledBy(&[label.upcast_ref()])]);
     row.append(&label);
     row.append(&sw);
     sw
