@@ -285,6 +285,7 @@ msgid "New window"
 msgstr "Nova janela"
 
 #: home/.local/bin/sway-dock home/.local/bin/sway-theme-app
+#: home/.local/bin/waybar_notifications_gtk.py
 msgid "Close"
 msgstr "Fechar"
 
@@ -411,6 +412,28 @@ msgstr "Senha"
 #: home/.local/bin/sway-lock-gtk
 msgid "Unlock"
 msgstr "Desbloquear"
+
+#: home/.local/bin/sway-lock-gtk
+msgid "Keyboard layout"
+msgstr "Layout do teclado"
+
+#: home/.local/bin/sway-lock-gtk home/.local/bin/waybar-calendar
+#: home/.local/bin/waybar-media-popup
+msgid "Previous"
+msgstr "Anterior"
+
+#: home/.local/bin/sway-lock-gtk home/.local/bin/waybar-media-popup
+msgid "Play"
+msgstr "Tocar"
+
+#: home/.local/bin/sway-lock-gtk home/.local/bin/waybar-calendar
+#: home/.local/bin/waybar-media-popup
+msgid "Next"
+msgstr "Próxima"
+
+#: home/.local/bin/sway-lock-gtk home/.local/bin/waybar-media-popup
+msgid "Pause"
+msgstr "Pausar"
 
 #: home/.local/bin/sway-lock-gtk
 #, python-format
@@ -847,6 +870,10 @@ msgstr "As notificações mudam no próximo login. Alguns apps abertos podem pre
 #: home/.local/bin/waybar-audio
 msgid "Mute"
 msgstr "Mudo"
+
+#: home/.local/bin/waybar-audio
+msgid "Volume"
+msgstr "Volume"
 
 #: home/.local/bin/waybar-audio
 msgid "No device"
@@ -1575,20 +1602,8 @@ msgid "Nothing playing"
 msgstr "Nada tocando"
 
 #: home/.local/bin/waybar-media-popup
-msgid "Previous"
-msgstr "Anterior"
-
-#: home/.local/bin/waybar-media-popup
-msgid "Play"
-msgstr "Tocar"
-
-#: home/.local/bin/waybar-media-popup
-msgid "Next"
-msgstr "Próxima"
-
-#: home/.local/bin/waybar-media-popup
-msgid "Pause"
-msgstr "Pausar"
+msgid "Playback position"
+msgstr "Posição da reprodução"
 
 #: home/.local/bin/waybar-network home/.local/bin/waybar-network-popup
 msgid "NetworkManager is not running"
@@ -1752,6 +1767,10 @@ msgid "On until %s. Only critical ones show up"
 msgstr "Ligado até %s. Só as críticas aparecem"
 
 #: home/.local/bin/waybar-notifications-popup
+msgid "No name"
+msgstr "Sem nome"
+
+#: home/.local/bin/waybar-notifications-popup
 msgid "Dismiss"
 msgstr "Dispensar"
 
@@ -1779,10 +1798,6 @@ msgstr "Central de notificações indisponível: %s"
 #: home/.local/bin/waybar-notifications-popup
 msgid "No notifications"
 msgstr "Nenhuma notificação"
-
-#: home/.local/bin/waybar-notifications-popup
-msgid "No name"
-msgstr "Sem nome"
 
 #: home/.local/bin/waybar-notifications-popup
 msgid "Clear"
@@ -2981,6 +2996,10 @@ msgid "No session is installed"
 msgstr "Nenhuma sessão instalada"
 
 #: rust/greeter/src/main.rs
+msgid "Answer"
+msgstr "Resposta"
+
+#: rust/greeter/src/main.rs
 msgid "Could not log in:"
 msgstr "Não foi possível entrar:"
 
@@ -2999,10 +3018,6 @@ msgstr "Nome de usuário"
 #: rust/greeter/src/main.rs
 msgid "Log in"
 msgstr "Entrar"
-
-#: rust/greeter/src/main.rs rust/settings-logic/src/desktop.rs
-msgid "Keyboard layout"
-msgstr "Layout do teclado"
 
 #: rust/help-logic/src/keys.rs
 msgid "Super"
@@ -3392,10 +3407,6 @@ msgstr "Mídia"
 #: rust/settings-logic/src/desktop.rs rust/settings-logic/src/lib.rs
 msgid "Bluetooth"
 msgstr "Bluetooth"
-
-#: rust/settings-logic/src/desktop.rs
-msgid "Volume"
-msgstr "Volume"
 
 #: rust/settings-logic/src/desktop.rs
 msgid "Power menu"

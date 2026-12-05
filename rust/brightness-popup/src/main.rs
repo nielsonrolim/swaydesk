@@ -169,6 +169,7 @@ impl Popup {
             );
             let scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 1.0, 100.0, 1.0);
             scale.set_draw_value(false);
+            scale.update_property(&[gtk4::accessible::Property::Label(&tr("Brightness"))]);
             scale.set_hexpand(true);
             Popup {
                 popup: popup.clone(),

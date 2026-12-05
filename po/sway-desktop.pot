@@ -278,6 +278,7 @@ msgid "New window"
 msgstr ""
 
 #: home/.local/bin/sway-dock home/.local/bin/sway-theme-app
+#: home/.local/bin/waybar_notifications_gtk.py
 msgid "Close"
 msgstr ""
 
@@ -403,6 +404,28 @@ msgstr ""
 
 #: home/.local/bin/sway-lock-gtk
 msgid "Unlock"
+msgstr ""
+
+#: home/.local/bin/sway-lock-gtk
+msgid "Keyboard layout"
+msgstr ""
+
+#: home/.local/bin/sway-lock-gtk home/.local/bin/waybar-calendar
+#: home/.local/bin/waybar-media-popup
+msgid "Previous"
+msgstr ""
+
+#: home/.local/bin/sway-lock-gtk home/.local/bin/waybar-media-popup
+msgid "Play"
+msgstr ""
+
+#: home/.local/bin/sway-lock-gtk home/.local/bin/waybar-calendar
+#: home/.local/bin/waybar-media-popup
+msgid "Next"
+msgstr ""
+
+#: home/.local/bin/sway-lock-gtk home/.local/bin/waybar-media-popup
+msgid "Pause"
 msgstr ""
 
 #: home/.local/bin/sway-lock-gtk
@@ -837,6 +860,10 @@ msgstr ""
 
 #: home/.local/bin/waybar-audio
 msgid "Mute"
+msgstr ""
+
+#: home/.local/bin/waybar-audio
+msgid "Volume"
 msgstr ""
 
 #: home/.local/bin/waybar-audio
@@ -1566,19 +1593,7 @@ msgid "Nothing playing"
 msgstr ""
 
 #: home/.local/bin/waybar-media-popup
-msgid "Previous"
-msgstr ""
-
-#: home/.local/bin/waybar-media-popup
-msgid "Play"
-msgstr ""
-
-#: home/.local/bin/waybar-media-popup
-msgid "Next"
-msgstr ""
-
-#: home/.local/bin/waybar-media-popup
-msgid "Pause"
+msgid "Playback position"
 msgstr ""
 
 #: home/.local/bin/waybar-network home/.local/bin/waybar-network-popup
@@ -1743,6 +1758,10 @@ msgid "On until %s. Only critical ones show up"
 msgstr ""
 
 #: home/.local/bin/waybar-notifications-popup
+msgid "No name"
+msgstr ""
+
+#: home/.local/bin/waybar-notifications-popup
 msgid "Dismiss"
 msgstr ""
 
@@ -1769,10 +1788,6 @@ msgstr ""
 
 #: home/.local/bin/waybar-notifications-popup
 msgid "No notifications"
-msgstr ""
-
-#: home/.local/bin/waybar-notifications-popup
-msgid "No name"
 msgstr ""
 
 #: home/.local/bin/waybar-notifications-popup
@@ -2970,6 +2985,10 @@ msgid "No session is installed"
 msgstr ""
 
 #: rust/greeter/src/main.rs
+msgid "Answer"
+msgstr ""
+
+#: rust/greeter/src/main.rs
 msgid "Could not log in:"
 msgstr ""
 
@@ -2987,10 +3006,6 @@ msgstr ""
 
 #: rust/greeter/src/main.rs
 msgid "Log in"
-msgstr ""
-
-#: rust/greeter/src/main.rs rust/settings-logic/src/desktop.rs
-msgid "Keyboard layout"
 msgstr ""
 
 #: rust/help-logic/src/keys.rs
@@ -3380,10 +3395,6 @@ msgstr ""
 
 #: rust/settings-logic/src/desktop.rs rust/settings-logic/src/lib.rs
 msgid "Bluetooth"
-msgstr ""
-
-#: rust/settings-logic/src/desktop.rs
-msgid "Volume"
 msgstr ""
 
 #: rust/settings-logic/src/desktop.rs

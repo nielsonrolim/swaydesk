@@ -154,7 +154,7 @@ fn main() -> ExitCode {
 
 fn run_dock(holder: &Rc<RefCell<Option<Rc<dock::App>>>>, main_loop: &glib::MainLoop) -> ExitCode {
     swaydesk_common::theme_resources::register_theme_resources();
-    if let Err(err) = gtk4::init() {
+    if let Err(err) = swaydesk_ui::gtk_init() {
         warn(&format!("could not start GTK: {err}"));
         return ExitCode::FAILURE;
     }

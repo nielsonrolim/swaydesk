@@ -78,6 +78,15 @@ fn parse_response(value: &serde_json::Value) -> Option<Response> {
     }
 }
 
+/// O nome acessível dos campos numa pergunta do PAM: a própria pergunta; se ela vem vazia, o `fallback`,
+/// para um campo nunca ficar sem nome.
+pub fn field_name<'a>(prompt: &'a str, fallback: &'a str) -> &'a str {
+    match prompt.trim() {
+        "" => fallback,
+        text => text,
+    }
+}
+
 /// Onde a conversa parou.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -272,5 +281,12 @@ mod tests {
         let greetd = fake(theirs, vec![serde_json::json!({"type": "error", "error_type": "error", "description": "no session"})]);
         assert_eq!(Client::new(ours).start(&["sway".into()], &[]), Err("no session".into()));
         greetd.join().unwrap();
+    }
+
+    #[test]
+    fn an_empty_prompt_never_leaves_a_field_without_a_name() {
+        assert_eq!(field_name("Password: ", "reserva"), "Password:");
+        assert_eq!(field_name("", "reserva"), "reserva");
+        assert_eq!(field_name(" \n", "reserva"), "reserva");
     }
 }

@@ -794,7 +794,7 @@ fn main() -> ExitCode {
         *service.view.borrow_mut() = Some(Box::new(NoToasts));
     } else {
         swaydesk_common::theme_resources::register_theme_resources();
-        if let Err(err) = gtk4::init() {
+        if let Err(err) = swaydesk_ui::gtk_init() {
             eprintln!("{PROGRAM}: could not start GTK: {err}");
             return ExitCode::FAILURE;
         }

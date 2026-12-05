@@ -424,6 +424,8 @@ impl Popup {
         }
         inner.append(&col);
         b.set_child(Some(&inner));
+        // O nome para o leitor de tela: o glifo e os textos ficam em rótulos dentro do botão
+        b.update_property(&[gtk4::accessible::Property::Label(title), gtk4::accessible::Property::Description(sub)]);
         match handler {
             Some(handler) => {
                 let me = Rc::downgrade(self);
@@ -441,6 +443,10 @@ impl Popup {
             let e = gtk4::Button::with_label(glyph);
             e.add_css_class("off");
             e.set_tooltip_text(Some(&extra_tip));
+            // O rótulo é só o glifo: o nome para o leitor de tela é o da dica
+            // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+            e.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+            e.update_property(&[gtk4::accessible::Property::Label(&extra_tip)]);
             let me = Rc::downgrade(self);
             e.connect_clicked(move |_| {
                 if let Some(p) = me.upgrade() {

@@ -222,7 +222,7 @@ fn main() -> ExitCode {
     };
     swaydesk_ui::use_cairo_renderer(); // residente: a menor memória; o cartão aparece por 1 s, sem animação
     swaydesk_common::theme_resources::register_theme_resources();
-    if let Err(err) = gtk4::init() {
+    if let Err(err) = swaydesk_ui::gtk_init() {
         eprintln!("{PROGRAM}: could not start GTK: {err}");
         return ExitCode::FAILURE;
     }

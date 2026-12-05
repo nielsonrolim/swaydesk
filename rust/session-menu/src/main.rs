@@ -200,6 +200,8 @@ impl Menu {
             k.set_halign(gtk4::Align::Center);
             content.append(&k);
             button.set_child(Some(&content));
+            // O nome para o leitor de tela: o glifo, o texto e a tecla ficam em rótulos dentro do botão
+            button.update_property(&[gtk4::accessible::Property::Label(&tr(text))]);
             row.append(&button);
             buttons.push(button);
         }

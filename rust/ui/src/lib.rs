@@ -604,7 +604,7 @@ pub fn run_single<T>(
     }
     let code = (|| {
         swaydesk_common::theme_resources::register_theme_resources();
-        if let Err(err) = gtk4::init() {
+        if let Err(err) = gtk_init() {
             eprintln!("{program}: could not start GTK: {err}");
             return ExitCode::FAILURE;
         }
@@ -879,4 +879,17 @@ pub fn icon_button(icon: &str, label: &str) -> gtk4::Button {
     button.set_tooltip_text(Some(label));
     button.update_property(&[gtk4::accessible::Property::Label(label)]);
     button
+}
+
+/// O nome do processo para o leitor de tela: a marca, sem tradução. O AT-SPI usa o prgname (sem ele, "Unnamed"), e
+/// o gtk4::init não o põe sozinho. Ele vira também o app_id no Wayland, que nenhuma regra dos popups usa (são
+/// superfícies layer-shell).
+pub const APP_NAME: &str = "Swaydesk";
+
+/// O gtk4::init dos componentes sem Application (os popups, a gaveta, a dock, as notificações...), com o nome do
+/// app antes.
+pub fn gtk_init() -> Result<(), glib::BoolError> {
+    glib::set_prgname(Some(APP_NAME));
+    glib::set_application_name(APP_NAME);
+    gtk4::init()
 }

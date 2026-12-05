@@ -180,13 +180,25 @@ impl ClipRow {
         let title = label(&make_title(&kind, &title_source(&preview, full_text.as_deref())), &["dev-name"], 0.0);
         title.set_ellipsize(pango::EllipsizeMode::End);
         col.append(&title);
+        // O nome da linha é o do item (sem ele, o leitor lia a dica, igual em todas)
+        row.update_property(&[
+            gtk4::accessible::Property::Label(&title.text()),
+            gtk4::accessible::Property::Description(&tr("Click to copy")),
+        ]);
         let sub = label(&make_sub(&kind, label_text.as_deref().or(mime.as_deref())), &["dev-sub"], 0.0);
         sub.set_ellipsize(pango::EllipsizeMode::End);
         col.append(&sub);
         content.append(&col);
         let pinned = pin.is_some();
         let pin_button = gtk4::Button::with_label(if pinned { ICON_PIN_ON } else { ICON_PIN });
+        // Os rótulos são só glifos: o nome para o leitor de tela é o da dica
+        // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+        pin_button.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+        pin_button.update_property(&[gtk4::accessible::Property::Label(&if pinned { tr("Unpin") } else { tr("Pin") })]);
         let trash_button = gtk4::Button::with_label(ICON_TRASH);
+        // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+        trash_button.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+        trash_button.update_property(&[gtk4::accessible::Property::Label(&if pinned { tr("Remove from pinned") } else { tr("Delete from history") })]);
         for (b, extra) in [(&pin_button, if pinned { Some("on") } else { None }), (&trash_button, Some("trash"))] {
             b.set_valign(gtk4::Align::Center);
             b.set_focusable(false);

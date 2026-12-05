@@ -320,6 +320,9 @@ impl Popup {
         let btn = gtk4::Button::with_label("⟳");
         btn.add_css_class("refresh");
         btn.set_tooltip_text(Some(&tr("Refresh")));
+        // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+        btn.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+        btn.update_property(&[gtk4::accessible::Property::Label(&tr("Refresh"))]);
         let me = Rc::downgrade(self);
         btn.connect_clicked(move |_| {
             if let Some(p) = me.upgrade() {

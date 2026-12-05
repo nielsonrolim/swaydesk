@@ -168,6 +168,7 @@ impl Popup {
         media.append(&text);
         let scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 0.0, 1.0, 1.0);
         scale.set_draw_value(false);
+        scale.update_property(&[gtk4::accessible::Property::Label(&tr("Playback position"))]);
         media.append(&scale);
         let times = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         let (elapsed, total) = (label("0:00", &["media-time"], 0.0), label("0:00", &["media-time"], 1.0));
@@ -181,6 +182,10 @@ impl Popup {
             let b = gtk4::Button::with_label(glyph);
             b.add_css_class("ctl");
             b.set_tooltip_text(Some(tip));
+            // O rótulo é só o glifo: o nome para o leitor de tela é o da dica
+            // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+            b.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+            b.update_property(&[gtk4::accessible::Property::Label(tip)]);
             b.set_focusable(false);
             controls.append(&b);
             b
@@ -412,6 +417,7 @@ impl Popup {
                 l.set_ellipsize(pango::EllipsizeMode::End);
                 l.set_max_width_chars(1); // o botão segue a largura da linha, e não a do nome
                 button.set_child(Some(&l));
+                button.update_property(&[gtk4::accessible::Property::Label(text)]);
                 button.set_tooltip_text(Some(text));
                 button.set_widget_name(name);
                 button.add_css_class("opt");
@@ -455,7 +461,12 @@ impl Popup {
         self.album.set_text(&state.album);
         let playing = state.status == wm::PLAYING;
         self.play.set_label(if playing { ICON_PAUSE } else { ICON_PLAY });
-        self.play.set_tooltip_text(Some(&if playing { tr("Pause") } else { tr("Play") }));
+        self.play.reset_relation(gtk4::AccessibleRelation::LabelledBy); // o set_label pôs o LabelledBy de volta
+        let tip = if playing { tr("Pause") } else { tr("Play") };
+        self.play.set_tooltip_text(Some(&tip));
+        // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+        self.play.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+        self.play.update_property(&[gtk4::accessible::Property::Label(&tip)]);
         self.play.set_sensitive(if playing { state.can_pause } else { state.can_play });
         self.previous.set_sensitive(state.can_previous);
         self.next.set_sensitive(state.can_next);

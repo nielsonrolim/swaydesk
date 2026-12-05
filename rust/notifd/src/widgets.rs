@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use gtk4::prelude::*;
 use gtk4::{gdk, gdk_pixbuf, pango};
+use swaydesk_common::i18n::tr;
 use swaydesk_ui::label;
 use swaydesk_ui::list::{CSS_DEV, CSS_LIST, CSS_OPT};
 
@@ -118,6 +119,10 @@ pub fn make_close(on_click: impl Fn() + 'static, tooltip: Option<&str>) -> gtk4:
     button.set_can_focus(false);
     button.set_valign(gtk4::Align::Start);
     button.set_tooltip_text(tooltip);
+    // O rótulo é só o glifo: sem a dica (os toasts), o nome é o Fechar
+    // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+    button.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+    button.update_property(&[gtk4::accessible::Property::Label(&tooltip.map_or_else(|| tr("Close"), str::to_string))]);
     button.connect_clicked(move |_| on_click());
     button
 }

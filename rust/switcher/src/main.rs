@@ -483,7 +483,7 @@ fn daemon() -> ExitCode {
         return resident::another_instance("swaydesk-switcher", PROGRAM, Some(&resident::pidfile(PROGRAM)));
     };
     swaydesk_common::theme_resources::register_theme_resources();
-    if let Err(err) = gtk4::init() {
+    if let Err(err) = swaydesk_ui::gtk_init() {
         warn(&format!("could not start GTK: {err}"));
         return ExitCode::FAILURE;
     }

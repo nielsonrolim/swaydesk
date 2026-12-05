@@ -113,8 +113,12 @@ fn label(class: &str) -> gtk4::Label {
     label
 }
 
-fn flat_button(text: &str, glyph: bool) -> gtk4::Button {
+/// `name` é o nome para o leitor de tela: o texto é um glifo ou o código do layout ("br").
+fn flat_button(text: &str, glyph: bool, name: &str) -> gtk4::Button {
     let button = gtk4::Button::with_label(text);
+    // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+    button.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+    button.update_property(&[gtk4::accessible::Property::Label(name)]);
     button.add_css_class("flat-btn");
     if glyph {
         button.add_css_class("glyph");
@@ -199,6 +203,7 @@ impl LockWindow {
         center.append(&name);
         let entry = gtk4::PasswordEntry::new();
         entry.set_property("placeholder-text", tr("Password"));
+        entry.update_property(&[gtk4::accessible::Property::Label(&tr("Password"))]);  // o placeholder não é nome
         entry.add_css_class("lock-password");
         entry.set_halign(gtk4::Align::Center);
         entry.set_margin_top(8);
@@ -241,7 +246,7 @@ impl LockWindow {
         let battery = label("glyph");
         let battery_text = gtk4::Label::new(None);
         let net = label("glyph");
-        let layout = flat_button("", false);
+        let layout = flat_button("", false, &tr("Keyboard layout"));
         {
             let app = Rc::downgrade(app);
             layout.connect_clicked(move |_| {
@@ -279,8 +284,8 @@ impl LockWindow {
             text.append(l);
         }
         let buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-        let media_buttons = [("Previous", MEDIA_PREV), ("PlayPause", MEDIA_PLAY), ("Next", MEDIA_NEXT)].map(|(method, glyph)| {
-            let button = flat_button(glyph, true);
+        let media_buttons = [("Previous", MEDIA_PREV, tr("Previous")), ("PlayPause", MEDIA_PLAY, tr("Play")), ("Next", MEDIA_NEXT, tr("Next"))].map(|(method, glyph, name)| {
+            let button = flat_button(glyph, true, &name);
             let app = Rc::downgrade(app);
             button.connect_clicked(move |_| {
                 if let Some(app) = app.upgrade() {
@@ -338,6 +343,7 @@ impl LockWindow {
         self.net.set_text(sl::network_icon(state.net.unwrap_or(sl::Net::Offline)));
         let (name, many) = &state.layout;
         self.layout.set_label(name);
+        self.layout.reset_relation(gtk4::AccessibleRelation::LabelledBy); // o set_label pôs o LabelledBy de volta
         self.layout.set_visible(!name.is_empty());
         self.layout.set_sensitive(*many);
     }
@@ -350,7 +356,10 @@ impl LockWindow {
         self.title.set_text(if media.title.is_empty() { media.label() } else { media.title.clone() }.as_str());
         self.artist.set_text(&media.artist);
         self.artist.set_visible(!media.artist.is_empty());
-        self.media_buttons[1].set_label(if media.status == media::PLAYING { MEDIA_PAUSE } else { MEDIA_PLAY });
+        let playing = media.status == media::PLAYING;
+        self.media_buttons[1].set_label(if playing { MEDIA_PAUSE } else { MEDIA_PLAY });
+        self.media_buttons[1].reset_relation(gtk4::AccessibleRelation::LabelledBy); // o set_label pôs o LabelledBy de volta
+        self.media_buttons[1].update_property(&[gtk4::accessible::Property::Label(&if playing { tr("Pause") } else { tr("Play") })]);
         self.media_buttons[0].set_sensitive(media.can_previous);
         self.media_buttons[2].set_sensitive(media.can_next);
         self.art.set_paintable(art);
@@ -999,6 +1008,9 @@ fn main() -> ExitCode {
     // (o im-config do Debian) ou ibus mandaria as teclas da senha para o daemon do método de entrada.
     // Antes de qualquer linha, como o do renderizador
     std::env::set_var("GTK_IM_MODULE", "simple");
+    // O nome do processo para o leitor de tela (o AT-SPI mostra "Unnamed" sem ele), como o swaydesk_ui::gtk_init
+    glib::set_prgname(Some("Swaydesk"));
+    glib::set_application_name("Swaydesk");
     // Sem o AT-SPI: o campo de senha fica fora da acessibilidade (swaydesk_common::a11y). Sem leitor de tela no
     // bloqueio, por ora
     swaydesk_common::a11y::off_for_secret_fields();

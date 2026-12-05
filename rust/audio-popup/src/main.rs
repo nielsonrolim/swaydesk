@@ -114,7 +114,12 @@ impl Section {
         let mute = gtk4::Button::with_label(icon(kind, false));
         mute.add_css_class("mute");
         mute.set_tooltip_text(Some(&tr("Mute")));
+        // O rótulo é só o glifo: o nome para o leitor de tela é o da dica, e muda com ela
+        // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+        mute.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+        mute.update_property(&[gtk4::accessible::Property::Label(&tr("Mute"))]);
         let scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 0.0, 100.0, 1.0);
+        scale.update_property(&[gtk4::accessible::Property::Label(&tr("Volume")), gtk4::accessible::Property::Description(title)]);
         scale.set_draw_value(false);
         // O clique põe a escala num valor contínuo (73,6); arredondado já no clique, a leitura do
         // PipeWire (73) não a puxa de volta
@@ -233,6 +238,7 @@ impl Section {
                 self.pct.set_text(&format!("{}%", current.vol));
             }
             self.mute.set_label(icon(self.kind, current.mute));
+            self.mute.reset_relation(gtk4::AccessibleRelation::LabelledBy); // o set_label pôs o LabelledBy de volta
             for w in [self.mute.upcast_ref::<gtk4::Widget>(), self.scale.upcast_ref()] {
                 if current.mute {
                     w.add_css_class("muted");
@@ -240,7 +246,9 @@ impl Section {
                     w.remove_css_class("muted");
                 }
             }
-            self.mute.set_tooltip_text(Some(&if current.mute { tr("Unmute") } else { tr("Mute") }));
+            let tip = if current.mute { tr("Unmute") } else { tr("Mute") };
+            self.mute.set_tooltip_text(Some(&tip));
+            self.mute.update_property(&[gtk4::accessible::Property::Label(&tip)]);
         }
         self.scale.set_sensitive(current.is_some());
         self.mute.set_sensitive(current.is_some());
@@ -282,6 +290,8 @@ impl Section {
                 col.append(&sub);
             }
             b.set_child(Some(&col));
+            // O nome para o leitor de tela: o texto fica em rótulos dentro do botão
+            b.update_property(&[gtk4::accessible::Property::Label(&e.title), gtk4::accessible::Property::Description(&e.sub)]);
             let (s, e) = (Rc::downgrade(self), e.clone());
             b.connect_clicked(move |_| {
                 if let Some(s) = s.upgrade() {

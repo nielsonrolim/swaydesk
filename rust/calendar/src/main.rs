@@ -160,8 +160,15 @@ impl Calendar {
         let head = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
         let prev = gtk4::Button::with_label("‹");
         prev.add_css_class("nav");
+        // As setas não dizem nada ao leitor de tela: o mês anterior e o próximo
+        // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+        prev.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+        prev.update_property(&[gtk4::accessible::Property::Label(&tr("Previous"))]);
         let next = gtk4::Button::with_label("›");
         next.add_css_class("nav");
+        // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+        next.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+        next.update_property(&[gtk4::accessible::Property::Label(&tr("Next"))]);
         let title = label("", &["title"], 0.5);
         title.set_hexpand(true);
         head.append(&prev);

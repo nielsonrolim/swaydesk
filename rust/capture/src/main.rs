@@ -192,6 +192,8 @@ impl Segmented {
             }
             content.append(&label(text, &[], 0.5));
             button.set_child(Some(&content));
+            // O nome para o leitor de tela: o glifo do ícone e o texto ficam em rótulos dentro do botão
+            button.update_property(&[gtk4::accessible::Property::Label(text)]);
             root.append(&button);
             buttons.push((key.clone(), button));
         }
@@ -275,6 +277,7 @@ impl Panel {
             key.set_halign(gtk4::Align::Center);
             column.append(&key);
             button.set_child(Some(&column));
+            button.update_property(&[gtk4::accessible::Property::Label(&tr(name))]);
             targets.append(&button);
             target_buttons.push(button);
         }
@@ -317,6 +320,7 @@ impl Panel {
         content.append(&label(I_FOLDER, &["link-icon"], 0.5));
         content.append(&label(&tr("Open folder"), &[], 0.0));
         folder.set_child(Some(&content));
+        folder.update_property(&[gtk4::accessible::Property::Label(&tr("Open folder"))]);
         let weak = Rc::downgrade(&me);
         folder.connect_clicked(move |_| {
             if let Some(p) = weak.upgrade() {
@@ -344,13 +348,19 @@ impl Panel {
             let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
             row.append(&label(I_EDIT, &["row-icon"], 0.5));
             let column = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-            column.append(&label(&tr("Open in Gradia"), &[], 0.0));
-            column.append(&label(&tr("to annotate, crop and decorate · g"), &["hint"], 0.0));
+            let title = label(&tr("Open in Gradia"), &[], 0.0);
+            let hint = label(&tr("to annotate, crop and decorate · g"), &["hint"], 0.0);
+            column.append(&title);
+            column.append(&hint);
             column.set_hexpand(true);
             row.append(&column);
             let switch = gtk4::Switch::new();
             switch.set_valign(gtk4::Align::Center);
             switch.set_active(self.prefs.borrow().gradia.unwrap_or(true));
+            switch.update_relation(&[
+                gtk4::accessible::Relation::LabelledBy(&[title.upcast_ref()]),
+                gtk4::accessible::Relation::DescribedBy(&[hint.upcast_ref()]),
+            ]);
             let weak = Rc::downgrade(self);
             switch.connect_active_notify(move |s| {
                 if let Some(p) = weak.upgrade() {

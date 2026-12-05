@@ -211,6 +211,7 @@ class LockWindow(Gtk.Window):
                                placeholder_text=_("Password"))
         self.entry.get_style_context().add_class("password")
         self.entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        self.entry.get_accessible().set_name(_("Password"))  # o placeholder não é nome
         self.entry.connect("activate", lambda entry: app.submit(entry))
         # O Enter de um teclado virtual (o wtype): o GTK 3 traduz a tecla, mas o "activate" procura o Return no mapa
         # e não o acha. O connect_after só roda com uma tecla que o campo não tratou, então o Enter comum não
@@ -251,6 +252,7 @@ class LockWindow(Gtk.Window):
         self.net.get_style_context().add_class("glyph")
         self.layout = Gtk.Button(relief=Gtk.ReliefStyle.NONE, can_focus=False)
         self.layout.get_style_context().add_class("flat-btn")
+        self.layout.get_accessible().set_name(_("Keyboard layout"))  # o texto é o código do layout ("br")
         self.layout.connect("clicked", lambda _b: self.app.switch_layout())
         for widget in (self.battery, self.battery_text, self.net, self.layout):
             box.pack_start(widget, False, False, 0)
@@ -272,8 +274,10 @@ class LockWindow(Gtk.Window):
         self.artist.get_style_context().add_class("media-artist")
         buttons = Gtk.Box(spacing=4)
         self.media_buttons = {}
-        for method, glyph in (("Previous", MEDIA_PREV), ("PlayPause", MEDIA_PLAY), ("Next", MEDIA_NEXT)):
+        for method, glyph, name in (("Previous", MEDIA_PREV, _("Previous")), ("PlayPause", MEDIA_PLAY, _("Play")),
+                                    ("Next", MEDIA_NEXT, _("Next"))):
             button = Gtk.Button(label=glyph, relief=Gtk.ReliefStyle.NONE, can_focus=False)
+            button.get_accessible().set_name(name)  # o rótulo é só um glifo
             button.get_style_context().add_class("flat-btn")
             button.get_style_context().add_class("glyph")
             button.connect("clicked", lambda _b, m=method: self.app.media_command(m))
@@ -314,7 +318,9 @@ class LockWindow(Gtk.Window):
         self.title.set_text(media.title or media.label)
         self.artist.set_text(media.artist)
         self.artist.set_visible(bool(media.artist))
-        self.media_buttons["PlayPause"].set_label(MEDIA_PAUSE if media.status == "Playing" else MEDIA_PLAY)
+        playing = media.status == "Playing"
+        self.media_buttons["PlayPause"].set_label(MEDIA_PAUSE if playing else MEDIA_PLAY)
+        self.media_buttons["PlayPause"].get_accessible().set_name(_("Pause") if playing else _("Play"))
         self.media_buttons["Previous"].set_sensitive(media.can_previous)
         self.media_buttons["Next"].set_sensitive(media.can_next)
         if art is None:

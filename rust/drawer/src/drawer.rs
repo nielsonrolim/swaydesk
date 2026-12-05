@@ -703,6 +703,8 @@ impl Drawer {
         text.set_max_width_chars(12);
         column.append(&text);
         button.set_child(Some(&column));
+        // O nome para o leitor de tela: o texto fica num rótulo dentro do botão
+        button.update_property(&[gtk4::accessible::Property::Label(&name)]);
 
         let d = self.clone();
         let launch_id = id.clone();
@@ -767,6 +769,7 @@ impl Drawer {
         name.set_max_width_chars(14);
         column.append(&name);
         button.set_child(Some(&column));
+        button.update_property(&[gtk4::accessible::Property::Label(text)]);
         button
     }
 
@@ -1378,6 +1381,7 @@ impl Drawer {
             text.set_max_width_chars(60); // sem isso, um caminho longo alarga a caixa além da busca
             row.append(&text);
             button.set_child(Some(&row));
+            button.update_property(&[gtk4::accessible::Property::Label(&shown)]);
             let d = self.clone();
             let (path, is_dir) = (path.clone(), *is_dir);
             button.connect_clicked(move |_| d.open_file(&path, is_dir));

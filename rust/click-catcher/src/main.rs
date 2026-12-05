@@ -59,7 +59,7 @@ fn main() -> ExitCode {
         _ => return usage(),
     };
     let Some(pidfd) = pidfd_open(pid) else { return ExitCode::SUCCESS }; // já terminou: nada a pegar
-    if gtk4::init().is_err() {
+    if swaydesk_ui::gtk_init().is_err() {
         return ExitCode::from(1);
     }
     let provider = gtk4::CssProvider::new();

@@ -30,7 +30,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use swaydesk_common::config;
 use swaydesk_common::i18n::tr;
 use swaydesk_common::keyboard;
-use swaydesk_greeter_logic::ipc::{Client, Step};
+use swaydesk_greeter_logic::ipc::{field_name, Client, Step};
 use swaydesk_greeter_logic::sessions::{self, Session};
 use swaydesk_greeter_logic::state::{State, STATE_FILE};
 use swaydesk_greeter_logic::system;
@@ -520,6 +520,7 @@ impl App {
         form.answer.set_visible(false);
         form.answer.set_text("");
         form.password.set_visible(true);
+        form.password.update_property(&[gtk4::accessible::Property::Label(&tr("Password"))]);
         form.password.set_text("");
     }
 
@@ -635,6 +636,11 @@ impl App {
                 self.prompt_secret.set(secret);
                 form.prompt.set_text(text.trim());
                 form.prompt.set_visible(true);
+                // O nome dos campos é a pergunta do PAM (ou o reserva, se ela vem vazia)
+                let fallback = if secret { tr("Password") } else { tr("Answer") };
+                let name = field_name(&text, &fallback);
+                form.password.update_property(&[gtk4::accessible::Property::Label(name)]);
+                form.answer.update_property(&[gtk4::accessible::Property::Label(name)]);
                 form.password.set_visible(secret);
                 form.answer.set_visible(!secret);
                 self.set_busy(&form, false);
@@ -680,6 +686,7 @@ impl App {
             let form = app.form.borrow().clone();
             if let Some(form) = form {
                 form.layout.set_label(&name);
+                form.layout.reset_relation(gtk4::AccessibleRelation::LabelledBy); // o set_label pôs o LabelledBy de volta
                 form.layout.set_visible(!name.is_empty());
                 form.layout.set_sensitive(many);
             }
@@ -795,6 +802,7 @@ impl App {
         let other = gtk4::Entry::new();
         other.add_css_class("field");
         other.set_placeholder_text(Some(&tr("User name")));
+        other.update_property(&[gtk4::accessible::Property::Label(&tr("User name"))]);  // o placeholder não é nome
         other.set_max_length(256);
         card.append(&other);
 
@@ -808,6 +816,7 @@ impl App {
         password.add_css_class("field");
         password.set_show_peek_icon(true);
         password.set_property("placeholder-text", tr("Password"));
+        password.update_property(&[gtk4::accessible::Property::Label(&tr("Password"))]);
         card.append(&password);
         let answer = gtk4::Entry::new();
         answer.add_css_class("field");
@@ -838,6 +847,10 @@ impl App {
         corner.set_margin_end(24);
         let layout = gtk4::Button::with_label("");
         layout.add_css_class("flat-btn");
+        // O texto é o layout em uso ("br", "us"): o nome diz o que o botão troca
+        // O rótulo liga o nome a ele mesmo (LabelledBy), e a relação venceria o nome abaixo
+        layout.reset_relation(gtk4::AccessibleRelation::LabelledBy);
+        layout.update_property(&[gtk4::accessible::Property::Label(&tr("Keyboard layout"))]);
         layout.set_focus_on_click(false);
         layout.set_tooltip_text(Some(&tr("Keyboard layout")));
         layout.set_visible(false);
@@ -975,6 +988,9 @@ fn main() -> ExitCode {
         apply_cursor();
     });
     swaydesk_common::renderer::use_cairo_renderer();
+    // O nome do processo para o leitor de tela (o AT-SPI mostra "Unnamed" sem ele), como o swaydesk_ui::gtk_init
+    glib::set_prgname(Some("Swaydesk"));
+    glib::set_application_name("Swaydesk");
     if let Err(err) = gtk4::init() {
         log(&format!("could not open the display: {err}"));
         return ExitCode::FAILURE;
