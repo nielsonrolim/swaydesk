@@ -2,6 +2,24 @@
 
 Each release is published as packages and, shortly after, as install images. Updates arrive through `apt upgrade` or `pacman -Syu`.
 
+## 0.2.0.2 — 2026-12-05
+
+Fixes on top of 0.2.0.1 for machines that also have KDE or JACK: the KDE wallet opens with the login password, KDE no longer shows a second Bluetooth icon, and on Arch an installed jack2 stays.
+
+### Upgrading
+
+- **From 0.2.0 or 0.2.0.1:** `sudo apt upgrade` or `pacman -Syu`. From an older version, read the 0.2.0 notes below.
+
+### Changed
+
+- **On Arch, the install command now also names `pipewire-pulse`,** which recording with sound needs.
+
+### Fixed
+
+- **The KDE wallet opens with the login password in the Swaydesk session,** without asking again, as in Plasma (with kwallet-pam installed).
+- **KDE no longer shows a second Bluetooth icon:** blueman's applet is skipped there when KDE's own Bluetooth (bluedevil) is installed. To keep blueman in KDE, copy `/etc/xdg/autostart/blueman.desktop` to `~/.config/autostart/`. GNOME is unchanged.
+- **On Arch, an installed jack2 stays with Swaydesk:** `swaydesk-desktop` now depends on any JACK provider instead of `pipewire-jack`, and on `pipewire-audio`. New installs from the ISO or the install command still get `pipewire-jack`.
+
 ## 0.2.0.1 — 2026-12-04
 
 Fixes on top of 0.2.0: the password fields of the lock screen and the network popup, the screen that stayed black after idle on Arch, the lock screen by mouse, touch and virtual keyboard, and an icon of its own for Displays.
