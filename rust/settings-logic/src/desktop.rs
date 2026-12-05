@@ -2,6 +2,8 @@
 //! módulos do [enabled.bar], o programa que cada interruptor liga (para dizer quando não está instalado) e como
 //! cada mudança passa a valer.
 
+use swaydesk_common::config::SHORTCUT_PROFILES;
+
 use crate::n_;
 
 /// O programa por trás de um interruptor.
@@ -59,6 +61,27 @@ pub const BAR_LABELS: &[(&str, &str)] = &[
     ("updates", n_("Updates")),
 ];
 
+/// Os itens do seletor de perfil de atalhos.
+#[derive(Debug)]
+pub struct ProfileChoices {
+    /// (o id do `shortcuts`, o nome na tela), na ordem do SHORTCUT_PROFILES
+    pub items: Vec<(&'static str, &'static str)>,
+    pub selected: usize,
+    /// O nome do perfil em uso, quando o arquivo de atalhos dele não está instalado
+    pub missing: Option<&'static str>,
+}
+
+/// Só os perfis instalados (como na Ajuda), mais o em uso: sem o arquivo dele (uma atualização pela metade), ele
+/// continua na lista e marcado, em vez de a Central mostrar outro. Um valor desconhecido mostra o padrão, que é o
+/// que a sessão usa.
+pub fn profile_choices(current: &str, installed: impl Fn(&str) -> bool) -> ProfileChoices {
+    let current = if SHORTCUT_PROFILES.iter().any(|(id, _)| *id == current) { current } else { SHORTCUT_PROFILES[0].0 };
+    let items: Vec<_> = SHORTCUT_PROFILES.iter().copied().filter(|(id, _)| *id == current || installed(id)).collect();
+    let selected = items.iter().position(|(id, _)| *id == current).unwrap_or(0);
+    let missing = (!installed(current)).then(|| items[selected].1);
+    ProfileChoices { items, selected, missing }
+}
+
 /// Como uma mudança passa a valer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Apply {
@@ -113,6 +136,34 @@ impl Serial {
 
 #[cfg(test)]
 mod tests {
+    use super::profile_choices;
+
+    fn ids(choices: &super::ProfileChoices) -> Vec<&str> {
+        choices.items.iter().map(|(id, _)| *id).collect()
+    }
+
+    #[test]
+    fn the_selector_lists_only_the_installed_profiles() {
+        let choices = profile_choices("i3", |id| id != "niri" && id != "dwm");
+        assert_eq!(ids(&choices), ["swaydesk", "i3", "sway", "hyprland"]);
+        assert_eq!((choices.selected, choices.missing), (1, None));
+    }
+
+    #[test]
+    fn the_profile_in_use_stays_listed_and_marked_when_its_file_is_missing() {
+        let choices = profile_choices("niri", |id| id == "swaydesk" || id == "dwm");
+        assert_eq!(ids(&choices), ["swaydesk", "niri", "dwm"]);
+        assert_eq!((choices.selected, choices.missing), (1, Some("niri")));
+        let alone = profile_choices("swaydesk", |_| false);
+        assert_eq!((ids(&alone), alone.missing), (vec!["swaydesk"], Some("Swaydesk")));
+    }
+
+    #[test]
+    fn an_unknown_profile_shows_the_default_as_the_session_does() {
+        let choices = profile_choices("emacs", |_| true);
+        assert_eq!((choices.selected, choices.missing), (0, None));
+    }
+
     #[test]
     fn one_apply_at_a_time_and_one_more_for_the_requests_meanwhile() {
         let mut serial = super::Serial::default();

@@ -3558,6 +3558,14 @@ msgstr "Usar o padrão"
 
 #: rust/settings/src/desktop.rs
 msgid ""
+"The %(profile)s profile isn't installed.\n"
+"It comes with the swaydesk-desktop package."
+msgstr ""
+"O perfil %(profile)s não está instalado.\n"
+"Ele vem no pacote swaydesk-desktop."
+
+#: rust/settings/src/desktop.rs
+msgid ""
 "The system's config.toml has an error:\n"
 "%(error)s"
 msgstr ""

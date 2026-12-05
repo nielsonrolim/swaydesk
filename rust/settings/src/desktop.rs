@@ -9,11 +9,11 @@ use std::rc::Rc;
 
 use gtk4::prelude::*;
 use gtk4::{gio, glib};
-use swaydesk_common::config::{self, SHORTCUT_PROFILES};
+use swaydesk_common::config;
 use swaydesk_common::config_edit::{self, Edit, Value};
 use swaydesk_common::i18n::tr;
 use swaydesk_common::paths;
-use swaydesk_settings_logic::desktop::{apply_for, Apply, Program, Serial, BAR_LABELS, SWITCHES};
+use swaydesk_settings_logic::desktop::{apply_for, profile_choices, Apply, Program, Serial, BAR_LABELS, SWITCHES};
 use swaydesk_settings_logic::layers::{Layers, Source};
 
 /// O texto (já traduzido) com o %(name)s trocado.
@@ -112,6 +112,10 @@ struct Panel {
     switches: gtk4::ListBox,
     bar: gtk4::ListBox,
     shortcuts: gtk4::DropDown,
+    /// Os ids dos itens do seletor, na ordem dele
+    profile_ids: RefCell<Vec<&'static str>>,
+    /// O aviso de que o arquivo do perfil em uso não está instalado
+    profile_missing: gtk4::Label,
     filling: std::cell::Cell<bool>,
     /// Uma aplicação por vez: a da barra (sway-waybar restart) e a dos atalhos (desktop-config keys + reload)
     waybar_serial: RefCell<Serial>,
@@ -263,6 +267,29 @@ impl Panel {
         row
     }
 
+    /// O seletor de perfil e o aviso dele. Refeito também quando a página reaparece: os pacotes mudam com a janela
+    /// aberta
+    fn fill_profiles(&self) {
+        let filling = self.filling.replace(true);
+        let current = self.layers.borrow().value("shortcuts").unwrap_or_else(|| "swaydesk".to_string());
+        let choices = profile_choices(&current, |id| config::shortcut_keys_file(id).is_some());
+        let ids: Vec<&'static str> = choices.items.iter().map(|(id, _)| *id).collect();
+        // O modelo só é trocado quando os itens mudam: isto também roda de dentro do aviso do próprio seletor
+        if *self.profile_ids.borrow() != ids {
+            let names: Vec<&str> = choices.items.iter().map(|(_, name)| *name).collect();
+            *self.profile_ids.borrow_mut() = ids;
+            self.shortcuts.set_model(Some(&gtk4::StringList::new(&names)));
+        }
+        self.shortcuts.set_selected(choices.selected as u32);
+        if let Some(name) = choices.missing {
+            // Duas linhas: um rótulo com uma linha longa alarga a página
+            let text = tr("The %(profile)s profile isn't installed.\nIt comes with the swaydesk-desktop package.");
+            self.profile_missing.set_text(&with(text, "profile", name));
+        }
+        self.profile_missing.set_visible(choices.missing.is_some() && desktop_config().is_some());
+        self.filling.set(filling);
+    }
+
     fn fill(self: &Rc<Self>) {
         self.filling.set(true);
         let (user_error, system_error) = {
@@ -293,9 +320,7 @@ impl Panel {
         for (module, label) in BAR_LABELS {
             self.bar.append(&self.row(&format!("bar.{module}"), &tr(label), None, editable));
         }
-        let current = self.layers.borrow().value("shortcuts").unwrap_or_else(|| "swaydesk".to_string());
-        let index = SHORTCUT_PROFILES.iter().position(|(id, _)| *id == current).unwrap_or(0);
-        self.shortcuts.set_selected(index as u32);
+        self.fill_profiles();
         self.shortcuts.set_sensitive(editable);
         self.filling.set(false);
     }
@@ -318,13 +343,14 @@ pub fn page() -> gtk4::Widget {
     message.set_visible(false);
     content.append(&message);
 
-    let names: Vec<&str> = SHORTCUT_PROFILES.iter().map(|(_, name)| *name).collect();
     let panel = Rc::new(Panel {
         layers: RefCell::new(Layers::default()),
         message,
         switches: list(),
         bar: list(),
-        shortcuts: gtk4::DropDown::from_strings(&names),
+        shortcuts: gtk4::DropDown::from_strings(&[]),
+        profile_ids: RefCell::default(),
+        profile_missing: gtk4::Label::new(None),
         filling: std::cell::Cell::new(false),
         waybar_serial: RefCell::default(),
         keys_serial: RefCell::default(),
@@ -344,6 +370,10 @@ pub fn page() -> gtk4::Widget {
     line.append(&label);
     line.append(&panel.shortcuts);
     content.append(&line);
+    panel.profile_missing.add_css_class("dim-label");
+    panel.profile_missing.set_xalign(0.0);
+    panel.profile_missing.set_visible(false);
+    content.append(&panel.profile_missing);
     // Sem o desktop-config (do swaydesk-theme-tool), ninguém grava o 00-keys.conf do perfil, nem no login: a seção
     // diz o que falta, em vez de uma escolha que não vale. Refeito a cada vez que a página aparece (o pacote pode
     // ter sido instalado ou tirado com a janela aberta)
@@ -351,8 +381,12 @@ pub fn page() -> gtk4::Widget {
     keys_missing.add_css_class("dim-label");
     keys_missing.set_xalign(0.0);
     content.append(&keys_missing);
+    let weak = Rc::downgrade(&panel);
     let keys_state = move || {
         let installed = desktop_config().is_some();
+        if let Some(panel) = weak.upgrade() {
+            panel.fill_profiles();
+        }
         line.set_visible(installed);
         keys_missing.set_visible(!installed);
         keys_note.set_text(&when_text(Apply::Keys));
@@ -362,8 +396,11 @@ pub fn page() -> gtk4::Widget {
     let weak = Rc::downgrade(&panel);
     panel.shortcuts.connect_selected_notify(move |dropdown| {
         let Some(panel) = weak.upgrade().filter(|p| !p.filling.get()) else { return };
-        if let Some((id, _)) = SHORTCUT_PROFILES.get(dropdown.selected() as usize) {
-            panel.save("shortcuts", Edit::Set("shortcuts".into(), Value::Str((*id).into())));
+        let id = panel.profile_ids.borrow().get(dropdown.selected() as usize).copied();
+        if let Some(id) = id {
+            // Só depois deste aviso: o save remonta o seletor, e trocar o modelo de dentro do notify::selected do
+            // próprio DropDown derruba o GTK (segfault)
+            glib::idle_add_local_once(move || panel.save("shortcuts", Edit::Set("shortcuts".into(), Value::Str(id.into()))));
         }
     });
 

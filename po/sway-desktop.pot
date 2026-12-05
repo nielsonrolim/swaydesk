@@ -3545,6 +3545,12 @@ msgstr ""
 
 #: rust/settings/src/desktop.rs
 msgid ""
+"The %(profile)s profile isn't installed.\n"
+"It comes with the swaydesk-desktop package."
+msgstr ""
+
+#: rust/settings/src/desktop.rs
+msgid ""
 "The system's config.toml has an error:\n"
 "%(error)s"
 msgstr ""

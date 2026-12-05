@@ -64,7 +64,10 @@ export G_DEBUG=fatal-criticals
 # config.toml do usuário (com comentários), a camada do sistema e os programas que os interruptores ligam, falsos
 # no ~/.local/bin (o paths::component e o find_helper os acham ali), que só anotam a chamada
 config_toml=$HOME/.config/swaydesk/config.toml
-mkdir -p "${config_toml%/*}" /tmp/etc "$HOME/.local/bin"
+keys_dir=$HOME/.config/sway/keys
+mkdir -p "${config_toml%/*}" /tmp/etc "$HOME/.local/bin" "$keys_dir"
+# O seletor de perfil só lista os que têm arquivo: os do repositório, um link por arquivo (um caso tira um deles)
+ln -sf /repo/home/.config/sway/keys/*.conf "$keys_dir/"
 printf '# mine\n[enabled]\ndock = false  # no dock\n' > "$config_toml"
 printf '[enabled]\nosd = false\n' > /tmp/etc/system.toml
 export SWAYDESK_SYSTEM_CONFIG=/tmp/etc/system.toml
@@ -283,6 +286,7 @@ done
 # página tira um grim e mede de novo (os prints settings-4-* ficam no /out)
 DOCK_SWITCH="989 130" DOCK_RESET="934 130" OSD_SWITCH="989 281" WEATHER_SWITCH="989 541"
 PROFILE_DROPDOWN="976 757" PROFILE_I3="948 573" PROFILE_SWAYDESK="981 538"  # com a página rolada até o fim
+PROFILE_MISSING="1002 707" MISSING_SWAYDESK="1020 490"  # com o aviso do arquivo em falta abaixo do seletor
 toml() { python3 -c 'import sys, tomllib; print(eval(sys.argv[1], {"t": tomllib.load(open(sys.argv[2], "rb"))}))' "$1" "$config_toml" 2>&1; }
 waited() { for _ in $(seq $ticks); do grep -qxF "$1" /tmp/calls && return 0; sleep 0.1; done; return 1; }
 /bin/swaydesk-vpointer sleep 3600000 & keeper=$!
@@ -351,6 +355,25 @@ pointer move 750 400 sleep 100 scroll 40 sleep 600 move $PROFILE_DROPDOWN sleep 
 grim /out/settings-4-desktop-bottom.png 2>/dev/null
 [ "$(toml 't["shortcuts"]')" = i3 ] && ok "o perfil i3 grava shortcuts = \"i3\"" || fail "shortcuts: $(cat "$config_toml")"
 waited "sway-desktop-config keys" && ok "os atalhos são regravados (desktop-config keys)" || fail "sem o desktop-config keys: $(cat /tmp/calls)"
+# O arquivo do perfil em uso some (uma atualização pela metade): ao voltar à página, o i3 segue escolhido, com o
+# aviso; escolher outro grava e troca a lista de dentro do aviso do próprio seletor
+rm "$keys_dir/i3.conf"
+timeout 10 "$bin" --panel region >> /tmp/app.log 2>&1; wait_title "Region — Settings"
+timeout 10 "$bin" --panel desktop >> /tmp/app.log 2>&1; wait_title "Desktop — Settings"; sleep 0.5
+pointer move 750 400 sleep 100 scroll 40 sleep 800
+grim /out/settings-4-desktop-missing-profile.png 2>/dev/null
+pointer move $PROFILE_MISSING sleep 100 click sleep 700
+grim /out/settings-4-desktop-missing-list.png 2>/dev/null
+pointer move $MISSING_SWAYDESK sleep 100 click sleep 700
+grim /out/settings-4-desktop-missing-picked.png 2>/dev/null
+[ "$(toml 't["shortcuts"]')" = swaydesk ] && ok "sem o arquivo do i3, escolher outro perfil grava shortcuts = \"swaydesk\"" \
+  || fail "perfil em falta: $(cat "$config_toml")"
+# O arquivo volta: o i3 reaparece na lista ao voltar à página, e é escolhido de novo para os casos seguintes
+ln -s /repo/home/.config/sway/keys/i3.conf "$keys_dir/i3.conf"
+timeout 10 "$bin" --panel region >> /tmp/app.log 2>&1; wait_title "Region — Settings"
+timeout 10 "$bin" --panel desktop >> /tmp/app.log 2>&1; wait_title "Desktop — Settings"; sleep 0.5
+pointer move 750 400 sleep 100 scroll 40 sleep 600 move $PROFILE_DROPDOWN sleep 100 click sleep 700 move $PROFILE_I3 sleep 100 click sleep 500
+[ "$(toml 't["shortcuts"]')" = i3 ] && ok "com o arquivo de volta, o i3 está na lista outra vez" || fail "i3 de volta: $(cat "$config_toml")"
 # Sem o desktop-config (sem o swaydesk-theme-tool), ninguém grava o 00-keys.conf: a seção diz o que falta e não
 # oferece a escolha (a página é conferida de novo ao voltar a ela). O perfil fica o i3 de antes, sem o keys
 rm "$HOME/.local/bin/sway-desktop-config"; : > /tmp/calls
