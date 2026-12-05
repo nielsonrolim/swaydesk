@@ -62,6 +62,7 @@ mod tests {
             scale: 1.0,
             transform: Transform::Normal,
             adaptive_sync: false,
+            tearing: None,
         }
     }
 

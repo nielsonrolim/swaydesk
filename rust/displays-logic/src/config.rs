@@ -62,6 +62,8 @@ pub struct OutputConfig {
     pub scale: f64,
     pub transform: Transform,
     pub adaptive_sync: bool,
+    /// `allow_tearing`. `None` (perfil de antes, ou Sway que não informa): não mexer
+    pub tearing: Option<bool>,
 }
 
 /// A menor e a maior escala que o app aceita
@@ -104,6 +106,9 @@ impl OutputConfig {
         parts.push(format!("scale {}", scale_text(self.scale)));
         parts.push(format!("transform {}", self.transform.sway()));
         parts.push(format!("adaptive_sync {}", if self.adaptive_sync { "on" } else { "off" }));
+        if let Some(tearing) = self.tearing {
+            parts.push(format!("allow_tearing {}", if tearing { "yes" } else { "no" }));
+        }
         parts.join(" ")
     }
 
@@ -130,6 +135,7 @@ impl OutputConfig {
             && (self.scale - other.scale).abs() <= SCALE_TOLERANCE
             && self.transform == other.transform
             && self.adaptive_sync == other.adaptive_sync
+            && (self.tearing.is_none() || other.tearing.is_none() || self.tearing == other.tearing)
     }
 }
 
@@ -160,6 +166,7 @@ mod tests {
             scale: 1.0,
             transform: Transform::Normal,
             adaptive_sync: false,
+            tearing: None,
         }
     }
 
@@ -238,5 +245,31 @@ mod tests {
         b.enabled = false;
         assert!(a.matches(&b));
         assert!(!a.matches(&wanted));
+    }
+
+    #[test]
+    fn tearing_goes_in_the_command_only_when_known() {
+        let mut config = on(1920, 1080, 60000);
+        assert!(!config.sway_args().contains("allow_tearing"));
+        config.tearing = Some(true);
+        assert!(config.sway_args().ends_with("adaptive_sync off allow_tearing yes"), "{}", config.sway_args());
+        config.tearing = Some(false);
+        assert!(config.sway_args().ends_with(" allow_tearing no"));
+        config.enabled = false;
+        assert_eq!(config.sway_args(), "disable");
+    }
+
+    #[test]
+    fn tearing_is_compared_only_when_both_sides_know_it() {
+        let mut wanted = on(1920, 1080, 60000);
+        let mut got = on(1920, 1080, 60000);
+        got.tearing = Some(true);
+        // Um perfil de antes não diz nada: não mexe no que o usuário pôs no config
+        assert!(wanted.matches(&got));
+        wanted.tearing = Some(false);
+        assert!(!wanted.matches(&got));
+        // Sway que não informa: nada de reaplicar em laço
+        got.tearing = None;
+        assert!(wanted.matches(&got));
     }
 }

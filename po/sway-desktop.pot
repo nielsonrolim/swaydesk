@@ -2909,6 +2909,18 @@ msgid "Rotation"
 msgstr ""
 
 #: rust/displays/src/window.rs
+msgid "Adaptive sync (VRR)"
+msgstr ""
+
+#: rust/displays/src/window.rs
+msgid "Tearing"
+msgstr ""
+
+#: rust/displays/src/window.rs
+msgid "Less lag in full screen games that ask for it; the picture may tear."
+msgstr ""
+
+#: rust/displays/src/window.rs
 msgid "Identify"
 msgstr ""
 
@@ -2933,6 +2945,14 @@ msgid "Effective size: %s"
 msgstr ""
 
 #: rust/displays/src/window.rs
+msgid "Smoother in full screen games and video."
+msgstr ""
+
+#: rust/displays/src/window.rs
+msgid "Sway cannot tell whether this monitor supports it."
+msgstr ""
+
+#: rust/displays/src/window.rs
 msgid "At least one screen must stay on."
 msgstr ""
 
@@ -2954,6 +2974,10 @@ msgstr ""
 
 #: rust/displays/src/window.rs
 msgid "Could not save the layout"
+msgstr ""
+
+#: rust/displays/src/window.rs
+msgid "Could not turn VRR on for this monitor: %s"
 msgstr ""
 
 #: rust/displays/src/window.rs

@@ -2920,6 +2920,18 @@ msgid "Rotation"
 msgstr "Rotación"
 
 #: rust/displays/src/window.rs
+msgid "Adaptive sync (VRR)"
+msgstr "Sincronización adaptativa (VRR)"
+
+#: rust/displays/src/window.rs
+msgid "Tearing"
+msgstr "Cortes en la imagen (tearing)"
+
+#: rust/displays/src/window.rs
+msgid "Less lag in full screen games that ask for it; the picture may tear."
+msgstr "Menos retardo en juegos a pantalla completa que lo piden; la imagen puede mostrar cortes."
+
+#: rust/displays/src/window.rs
 msgid "Identify"
 msgstr "Identificar"
 
@@ -2944,6 +2956,14 @@ msgid "Effective size: %s"
 msgstr "Tamaño efectivo: %s"
 
 #: rust/displays/src/window.rs
+msgid "Smoother in full screen games and video."
+msgstr "Más fluidez en juegos y vídeos a pantalla completa."
+
+#: rust/displays/src/window.rs
+msgid "Sway cannot tell whether this monitor supports it."
+msgstr "Sway no informa si este monitor es compatible."
+
+#: rust/displays/src/window.rs
 msgid "At least one screen must stay on."
 msgstr "Al menos una pantalla debe permanecer encendida."
 
@@ -2966,6 +2986,10 @@ msgstr "Guardado. Esta disposición vuelve cada vez que se conecten estas pantal
 #: rust/displays/src/window.rs
 msgid "Could not save the layout"
 msgstr "No se pudo guardar la disposición"
+
+#: rust/displays/src/window.rs
+msgid "Could not turn VRR on for this monitor: %s"
+msgstr "No se pudo activar el VRR en este monitor: %s"
 
 #: rust/displays/src/window.rs
 msgid "Keep these display settings?"

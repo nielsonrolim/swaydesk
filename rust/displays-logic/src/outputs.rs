@@ -46,6 +46,10 @@ pub struct Output {
     pub scale: f64,
     pub transform: Transform,
     pub adaptive_sync: bool,
+    /// O monitor aceita VRR? Só o Sway 1.12+ diz (`features.adaptive_sync`); antes disso, `None`
+    pub vrr_supported: Option<bool>,
+    /// O `allow_tearing` da saída; `None` num Sway que não o informa
+    pub tearing: Option<bool>,
     /// O tamanho físico em mm, para o modo preferido no rótulo
     pub physical: (i32, i32),
     /// A saída com o foco do Sway (onde a pessoa está)
@@ -84,6 +88,11 @@ impl Output {
         parts.join(" ")
     }
 
+    /// Mostrar o interruptor do VRR? Só não quando o Sway (1.12+) diz que o monitor não aceita
+    pub fn offers_vrr(&self) -> bool {
+        self.vrr_supported != Some(false)
+    }
+
     /// A configuração em uso, como o perfil a guardaria. Desligada, guarda o modo preferido.
     pub fn config(&self) -> OutputConfig {
         let mode = self.current.or_else(|| self.modes.iter().max().copied());
@@ -95,6 +104,7 @@ impl Output {
             scale: if self.scale > 0.0 { self.scale } else { 1.0 },
             transform: self.transform,
             adaptive_sync: self.adaptive_sync,
+            tearing: self.tearing,
         }
     }
 }
@@ -125,11 +135,42 @@ pub fn parse(outputs: &Value) -> Vec<Output> {
             scale: item.get("scale").and_then(Value::as_f64).filter(|s| *s > 0.0).unwrap_or(1.0),
             transform: Transform::parse(&text(item, "transform")),
             adaptive_sync: text(item, "adaptive_sync_status") == "enabled",
+            vrr_supported: item.get("features").and_then(|f| f.get("adaptive_sync")).and_then(Value::as_bool),
+            tearing: item.get("allow_tearing").and_then(Value::as_bool),
             physical: (number(item, "width"), number(item, "height")),
             focused: item.get("focused").and_then(Value::as_bool).unwrap_or(false),
         })
     }
     list
+}
+
+/// As portas em que o VRR foi pedido e o Sway não o ligou (o monitor, a placa ou o driver não aceitam)
+pub fn vrr_refused(wanted: &[(String, OutputConfig)], now: &[Output]) -> Vec<String> {
+    wanted
+        .iter()
+        .filter(|(_, config)| config.enabled && config.adaptive_sync)
+        .filter(|(name, _)| now.iter().any(|o| &o.name == name && o.active && !o.adaptive_sync))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
+/// [`vrr_refused`] com paciência: num monitor de verdade o `adaptive_sync_status` pode demorar depois do comando.
+/// Relê após cada pausa (ms) e só recusa o que continuar desligado no fim. Sem resposta do Sway, não recusa
+pub fn vrr_refused_after(
+    wanted: &[(String, OutputConfig)],
+    pauses: &[u64],
+    mut read: impl FnMut() -> Option<Vec<Output>>,
+    mut sleep: impl FnMut(u64),
+) -> Vec<String> {
+    let mut pauses = pauses.iter();
+    loop {
+        let Some(now) = read() else { return Vec::new() };
+        let refused = vrr_refused(wanted, &now);
+        match pauses.next() {
+            Some(&pause) if !refused.is_empty() => sleep(pause),
+            _ => return refused,
+        }
+    }
 }
 
 /// A chave de cada saída no perfil: a identidade do monitor. Só quando dois monitores do conjunto têm a mesma
@@ -211,5 +252,69 @@ mod tests {
         ]);
         let list = parse(&value);
         assert_eq!(keys(&list), vec!["AOC 24B2W Unknown#DP-1", "AOC 24B2W Unknown#DP-2", "BOE X 1"]);
+    }
+
+    #[test]
+    fn reads_vrr_support_and_tearing_when_sway_reports_them() {
+        // Sway 1.12+: features.adaptive_sync; allow_tearing em todas as versões com a Central
+        let value = serde_json::json!([
+            {"name": "DP-1", "active": true, "features": {"adaptive_sync": true}, "allow_tearing": true},
+            {"name": "DP-2", "active": true, "features": {"adaptive_sync": false}, "allow_tearing": false},
+            {"name": "DP-3", "active": true}
+        ]);
+        let list = parse(&value);
+        assert_eq!(list.iter().map(|o| o.vrr_supported).collect::<Vec<_>>(), vec![Some(true), Some(false), None]);
+        assert_eq!(list.iter().map(|o| o.tearing).collect::<Vec<_>>(), vec![Some(true), Some(false), None]);
+        assert_eq!(list[0].config().tearing, Some(true));
+        assert_eq!(list[2].config().tearing, None);
+    }
+
+    #[test]
+    fn vrr_is_offered_unless_sway_says_the_monitor_cannot() {
+        let list = parse(&serde_json::json!([
+            {"name": "DP-1", "active": true, "features": {"adaptive_sync": true}},
+            {"name": "DP-2", "active": true, "features": {"adaptive_sync": false}},
+            {"name": "DP-3", "active": true}
+        ]));
+        // O Sway 1.10 não diz: o interruptor aparece, com a nota, e o Aplicar confere
+        assert_eq!(list.iter().map(Output::offers_vrr).collect::<Vec<_>>(), vec![true, false, true]);
+    }
+
+    #[test]
+    fn vrr_asked_and_not_enabled_is_refused() {
+        let now = parse(&serde_json::json!([
+            {"name": "DP-1", "active": true, "adaptive_sync_status": "enabled"},
+            {"name": "DP-2", "active": true, "adaptive_sync_status": "disabled"},
+            {"name": "DP-3", "active": false, "adaptive_sync_status": "disabled"}
+        ]));
+        let ask = |name: &str, on: bool, vrr: bool| {
+            let mut config = now[0].config();
+            config.enabled = on;
+            config.adaptive_sync = vrr;
+            (name.to_string(), config)
+        };
+        let wanted = [ask("DP-1", true, true), ask("DP-2", true, true), ask("DP-3", false, true), ask("DP-9", true, true)];
+        // Só a ligada em que foi pedido e que não ficou; desligada ou sumida não conta
+        assert_eq!(vrr_refused(&wanted, &now), vec!["DP-2".to_string()]);
+        assert!(vrr_refused(&[ask("DP-2", true, false)], &now).is_empty());
+    }
+
+    #[test]
+    fn a_status_that_lags_is_read_again_before_refusing() {
+        let status = |on: &str| parse(&serde_json::json!([{"name": "DP-1", "active": true, "adaptive_sync_status": on}]));
+        let mut config = status("disabled")[0].config();
+        config.adaptive_sync = true;
+        let wanted = [("DP-1".to_string(), config)];
+        // Liga na terceira leitura: não é recusa, e para de esperar ali
+        let mut reads = vec![status("disabled"), status("disabled"), status("enabled")].into_iter();
+        let mut slept = Vec::new();
+        assert!(vrr_refused_after(&wanted, &[200, 500, 1000], || reads.next(), |ms| slept.push(ms)).is_empty());
+        assert_eq!(slept, vec![200, 500]);
+        // Nunca liga: recusa, só depois de todas as pausas
+        let mut slept = Vec::new();
+        let refused = vrr_refused_after(&wanted, &[200, 500, 1000], || Some(status("disabled")), |ms| slept.push(ms));
+        assert_eq!((refused, slept), (vec!["DP-1".to_string()], vec![200, 500, 1000]));
+        // O Sway não responde: não dá para dizer que recusou
+        assert!(vrr_refused_after(&wanted, &[200], || None, |_| {}).is_empty());
     }
 }

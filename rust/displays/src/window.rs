@@ -9,7 +9,7 @@ use gtk4::{gdk, gio, glib};
 use swaydesk_common::config;
 use swaydesk_common::i18n::tr;
 use swaydesk_displays_logic::conf;
-use swaydesk_displays_logic::config::{commands, OutputConfig, Transform, SCALE_MAX, SCALE_MIN};
+use swaydesk_displays_logic::config::{commands, safe_name, OutputConfig, Transform, SCALE_MAX, SCALE_MIN};
 use swaydesk_displays_logic::geometry::{self, Rect};
 use swaydesk_displays_logic::outputs::{self, Mode, Output};
 use swaydesk_displays_logic::pending;
@@ -104,6 +104,46 @@ struct Drag {
     view: View,
 }
 
+/// Uma linha da grade com um interruptor e uma explicação ao lado
+struct SwitchRow {
+    label: gtk4::Label,
+    line: gtk4::Box,
+    switch: gtk4::Switch,
+    note: gtk4::Label,
+}
+
+impl SwitchRow {
+    fn new(grid: &gtk4::Grid, row: i32, text: &str) -> SwitchRow {
+        let label = gtk4::Label::new(Some(text));
+        label.set_xalign(0.0);
+        let switch = gtk4::Switch::new();
+        switch.set_valign(gtk4::Align::Center);
+        let note = gtk4::Label::new(None);
+        note.set_wrap(true);
+        note.set_xalign(0.0);
+        note.add_css_class("dim-label");
+        switch.update_relation(&[
+            gtk4::accessible::Relation::LabelledBy(&[label.upcast_ref()]),
+            gtk4::accessible::Relation::DescribedBy(&[note.upcast_ref()]),
+        ]);
+        let line = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+        line.append(&switch);
+        line.append(&note);
+        grid.attach(&label, 0, row, 1, 1);
+        grid.attach(&line, 1, row, 2, 1);
+        SwitchRow { label, line, switch, note }
+    }
+
+    fn show(&self, visible: bool, active: bool, sensitive: bool) {
+        self.label.set_visible(visible);
+        self.line.set_visible(visible);
+        if self.switch.is_active() != active {
+            self.switch.set_active(active);
+        }
+        self.switch.set_sensitive(sensitive);
+    }
+}
+
 pub(crate) struct Page {
     /// O conteúdo inteiro (rola numa tela pequena): o filho da janela do app, ou o painel da Central
     pub(crate) root: gtk4::ScrolledWindow,
@@ -120,6 +160,8 @@ pub(crate) struct Page {
     scale: gtk4::SpinButton,
     scale_info: gtk4::Label,
     rotation: gtk4::DropDown,
+    vrr: SwitchRow,
+    tearing: SwitchRow,
     info: gtk4::Label,
     apply_button: gtk4::Button,
     reset_button: gtk4::Button,
@@ -200,6 +242,10 @@ impl Page {
             grid.attach(*widget, 1, row as i32, 1, 1);
         }
         grid.attach(&scale_info, 2, 2, 1, 1);
+        // Depois da Rotação, e escondidas quando a tela não as oferece
+        let vrr = SwitchRow::new(&grid, rows.len() as i32, &tr("Adaptive sync (VRR)"));
+        let tearing = SwitchRow::new(&grid, rows.len() as i32 + 1, &tr("Tearing"));
+        tearing.note.set_text(&tr("Less lag in full screen games that ask for it; the picture may tear."));
 
         // O aviso fica por cima do mapa, embaixo: aparecer e sumir não empurra os controles (um clique já mirado
         // não cai no lugar errado)
@@ -271,6 +317,8 @@ impl Page {
             scale,
             scale_info,
             rotation,
+            vrr,
+            tearing,
             info,
             apply_button,
             reset_button: reset_button.clone(),
@@ -419,6 +467,10 @@ impl Page {
             w.set_transform(Transform::ALL.get(w.rotation.selected() as usize).copied().unwrap_or_default())
         });
         self.rotation.connect_selected_notify(move |_| f());
+        let f = later(&self.me, |w| w.set_vrr(w.vrr.switch.is_active()));
+        self.vrr.switch.connect_active_notify(move |_| f());
+        let f = later(&self.me, |w| w.set_tearing(w.tearing.switch.is_active()));
+        self.tearing.switch.connect_active_notify(move |_| f());
         let f = self.with(|w, ()| w.reset());
         self.reset_button.connect_clicked(move |_| f(()));
         let f = self.with(|w, ()| w.apply());
@@ -537,6 +589,13 @@ impl Page {
             self.rate.set_sensitive(edit.enabled && has_modes);
             self.scale.set_sensitive(edit.enabled);
             self.rotation.set_sensitive(edit.enabled);
+            self.vrr.show(output.offers_vrr(), edit.adaptive_sync, edit.enabled);
+            let mut note = tr("Smoother in full screen games and video.");
+            if output.vrr_supported.is_none() {
+                note = format!("{note} {}", tr("Sway cannot tell whether this monitor supports it."));
+            }
+            self.vrr.note.set_text(&note);
+            self.tearing.show(edit.tearing.is_some(), edit.tearing == Some(true), edit.enabled);
         }
         drop(edits);
         drop(outputs);
@@ -675,6 +734,14 @@ impl Page {
         self.change(|edit| edit.transform = transform);
     }
 
+    fn set_vrr(&self, on: bool) {
+        self.change(|edit| edit.adaptive_sync = on);
+    }
+
+    fn set_tearing(&self, on: bool) {
+        self.change(|edit| edit.tearing = edit.tearing.map(|_| on));
+    }
+
     fn reset(&self) {
         self.show_info("");
         let current: Vec<OutputConfig> = self.outputs.borrow().iter().map(Output::config).collect();
@@ -804,18 +871,24 @@ impl Page {
         glib::MainContext::default().spawn_local(async move {
             let text = commands(&wanted);
             let states = switches(&wanted);
-            let result = gio::spawn_blocking(move || (sway::focused_workspace(), sway::run_checked(&text, &states)))
-                .await
-                .map(|(home, result)| {
-                    if let Some(w) = me.upgrade() {
-                        *w.home.borrow_mut() = home;
-                    }
-                    result
-                })
-                .unwrap_or_else(|_| Err("?".into()));
+            let asked = wanted.clone();
+            let result = gio::spawn_blocking(move || {
+                let home = sway::focused_workspace();
+                let result = sway::run_checked(&text, &states).map(|()| turn_vrr_back_off(&asked));
+                (home, result)
+            })
+            .await
+            .map(|(home, result)| {
+                if let Some(w) = me.upgrade() {
+                    *w.home.borrow_mut() = home;
+                }
+                result
+            })
+            .unwrap_or_else(|_| Err("?".into()));
             let Some(w) = me.upgrade() else { return };
             match result {
-                Ok(()) => w.confirm(previous),
+                Ok(refused) if refused.is_empty() => w.confirm(previous, None),
+                Ok(refused) => w.vrr_was_refused(previous, wanted, &refused),
                 Err(err) => {
                     warn(&format!("could not apply: {err}"));
                     w.restore(previous, Some(format!("{}: {err}", tr("Sway did not accept the change"))));
@@ -928,8 +1001,36 @@ impl Page {
         self.show_info(&message);
     }
 
+    /// O Sway não ligou o VRR pedido: o interruptor volta, com o aviso. Se era a única mudança, não há o que
+    /// perguntar
+    fn vrr_was_refused(
+        self: &Rc<Self>,
+        previous: Vec<(String, OutputConfig)>,
+        mut wanted: Vec<(String, OutputConfig)>,
+        refused: &[String],
+    ) {
+        let message = fill_one(&tr("Could not turn VRR on for this monitor: %s"), &refused.join(", "));
+        warn(&message);
+        for ((name, config), edit) in wanted.iter_mut().zip(self.edits.borrow_mut().iter_mut()) {
+            if refused.contains(name) {
+                config.adaptive_sync = false;
+                edit.adaptive_sync = false;
+            }
+        }
+        self.refresh();
+        if wanted.iter().zip(&previous).all(|((_, a), (_, b))| a.matches(b)) {
+            self.set_pending(None);
+            self.preview.borrow_mut().take();
+            self.home.borrow_mut().take();
+            self.reload();
+            self.show_info(&message);
+            return;
+        }
+        self.confirm(previous, Some(message));
+    }
+
     /// A pergunta "Manter ou desfazer", que desfaz sozinha em 15 s
-    fn confirm(self: &Rc<Self>, previous: Vec<(String, OutputConfig)>) {
+    fn confirm(self: &Rc<Self>, previous: Vec<(String, OutputConfig)>, note: Option<String>) {
         self.show_info("");
         // Por cima da janela do app, ou da janela da Central em que o painel está
         let dialog = gtk4::Window::builder().modal(true).resizable(false).build();
@@ -951,6 +1052,11 @@ impl Page {
         content.set_margin_start(20);
         content.set_margin_end(20);
         content.append(&question);
+        if let Some(note) = note {
+            let label = gtk4::Label::new(Some(&note));
+            label.set_wrap(true);
+            content.append(&label);
+        }
         content.append(&countdown);
         content.append(&buttons);
         dialog.set_child(Some(&content));
@@ -1085,6 +1191,23 @@ impl Page {
         }
         self.reload();
     }
+}
+
+/// Depois do Aplicar: as portas em que o VRR pedido não ficou ligado, já com o pedido desfeito no Sway
+fn turn_vrr_back_off(wanted: &[(String, OutputConfig)]) -> Vec<String> {
+    if !wanted.iter().any(|(_, config)| config.enabled && config.adaptive_sync) {
+        return Vec::new();
+    }
+    // Até 1,7 s além das conferências do run_checked: um monitor lento não é um monitor sem VRR
+    let refused = outputs::vrr_refused_after(wanted, &[200, 500, 1000], sway::get_outputs, |ms| {
+        std::thread::sleep(std::time::Duration::from_millis(ms))
+    });
+    let off: Vec<String> =
+        refused.iter().filter(|name| safe_name(name)).map(|name| format!("output {name} adaptive_sync off")).collect();
+    if let Err(err) = sway::run(&off.join("; ")) {
+        warn(&format!("could not turn VRR back off: {err}"));
+    }
+    refused
 }
 
 /// O `%s` do texto traduzido trocado pelo valor

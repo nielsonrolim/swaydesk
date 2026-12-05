@@ -10,7 +10,8 @@ swaydesk\-displays \- Displays application and screen profile service
 .SH DESCRIPTION
 Without arguments, a window to arrange the screens of the Sway session: drag them on the map (their edges
 snap to each other), and choose, for each one, whether it is on, its resolution, refresh rate, scale
-(fractional scales included) and rotation. Identify shows the name of each screen on it. Apply changes the
+(fractional scales included), rotation, adaptive sync (VRR) and tearing. Adaptive sync is offered when Sway says the monitor supports it, or always on Sway older than 1.12, which does not say; if Sway cannot turn it on, it goes back off with a notice. Tearing only lets the output accept it: the window has to ask too (see allow_tearing in
+\fBsway\fR(5)). Identify shows the name of each screen on it. Apply changes the
 screens at once and asks whether to keep the change; with no answer in 15 seconds, the previous settings come
 back. Keep saves the layout as the profile of the connected set of monitors and writes the Sway file read at
 login. Opening it again raises the open window. Its menu entry is org.swaydesktop.Displays.

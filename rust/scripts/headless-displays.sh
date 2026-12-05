@@ -191,6 +191,44 @@ k='$k1' if '$first'=='HEADLESS-1' else '$k2'
 print([x for x in p if sorted(x['outputs'])==sorted(['$k1','$k2'])][0]['outputs'][k]['scale'])")"
 conf=$HOME/.config/sway/config.d/90-displays.conf
 expect "Manter grava o 90-displays.conf" "1" "$(grep -c "output $first enable .* scale 1.5 " "$conf")"
+# VRR e tearing: os interruptores depois da Rotação. Da lista das telas: Ligada, Escala, Rotação, VRR, Tearing
+tearing_of() { swaymsg -r -t get_outputs | python3 -c "import json,sys; print([o['allow_tearing'] for o in json.load(sys.stdin) if o['name']=='$1'][0])"; }
+pkill -u "$(id -u)" -f '/bin/swaydesk-displays$'; app_gone
+toggle_tearing() { keys -k Tab -k Tab -k Tab -k Tab -k Tab; sleep 0.3; keys -k space; sleep 0.5; }
+app; for _ in $(seq $ticks); do [ "$(windows)" = 1 ] && break; sleep 0.1; done; sleep 1.5
+expect "o perfil de antes não tem tearing: desligado" "False" "$(tearing_of $first)"
+toggle_tearing; grim /out/displays-5b-tearing.png
+apply; sleep 1.5
+expect "Aplicar liga o tearing" "True" "$(tearing_of $first)"
+keys -k Escape; sleep 1.5
+expect "Esc desfaz o tearing" "False" "$(tearing_of $first)"
+apply; sleep 1.5
+keys -k Tab -k Return; sleep 1.5
+expect "Manter fica com o tearing" "True" "$(tearing_of $first)"
+expect "Manter grava o tearing no 90-displays.conf" "1" "$(grep -c "output $first enable .* allow_tearing yes" "$conf")"
+expect "e no perfil" "1" "$(grep -c '"allow_tearing": true' "$profiles")"
+# VRR: antes do 1.12 o Sway não diz se o monitor aceita (o interruptor aparece), e a saída headless não o liga: volta a
+# desligado, com o aviso e sem a pergunta
+pkill -u "$(id -u)" -f '/bin/swaydesk-displays$'; app_gone
+app; for _ in $(seq $ticks); do [ "$(windows)" = 1 ] && break; sleep 0.1; done; sleep 1.5
+keys -k Tab -k Tab -k Tab -k Tab; sleep 0.3; keys -k space; sleep 0.5
+grim /out/displays-5c-vrr.png
+apply; sleep 2.5
+grim /out/displays-5d-vrr-refused.png
+expect "VRR que o Sway não liga: sem a pergunta, a janela é uma só" "1" "$(windows)"
+expect "e nada fica pendente" "no" "$([ -e "$pending" ] && echo yes || echo no)"
+expect "o log diz que não ligou" "1" "$(grep -c 'Could not turn VRR on for this monitor' /out/app.log)"
+# VRR junto com outra mudança (a escala): a pergunta vem, com o aviso, e o Esc desfaz a escala
+pkill -u "$(id -u)" -f '/bin/swaydesk-displays$'; app_gone
+app; for _ in $(seq $ticks); do [ "$(windows)" = 1 ] && break; sleep 0.1; done; sleep 1.5
+set_scale_up; keys -k Tab -k Tab; sleep 0.3; keys -k space; sleep 0.5
+apply; sleep 3.5
+grim /out/displays-5e-vrr-and-scale.png
+expect "VRR recusado com outra mudança: a pergunta vem" "2" "$(windows)"
+expect "com a outra mudança aplicada" "2.0" "$(scale_of $first)"
+expect "e o VRR desligado" "disabled" "$(swaymsg -r -t get_outputs | python3 -c "import json,sys; print([o['adaptive_sync_status'] for o in json.load(sys.stdin) if o['name']=='$first'][0])")"
+keys -k Escape; sleep 1.5
+expect "Esc desfaz a escala" "1.5" "$(scale_of $first)"
 # Um modo e uma escala postos à mão ficam até o reload (o app Tema faz um ao aplicar); aí o perfil volta
 mode_of() { swaymsg -r -t get_outputs | python3 -c "import json,sys; m=[o['current_mode'] for o in json.load(sys.stdin) if o['name']=='$1'][0]; print(f\"{m['width']}x{m['height']}\")"; }
 kept_mode=$(mode_of $first)

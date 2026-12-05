@@ -51,6 +51,9 @@ pub(crate) fn config_to_json(config: &OutputConfig) -> Value {
     map.insert("scale".into(), json!(config.scale));
     map.insert("transform".into(), json!(config.transform.sway()));
     map.insert("adaptive_sync".into(), json!(config.adaptive_sync));
+    if let Some(tearing) = config.tearing {
+        map.insert("allow_tearing".into(), json!(tearing));
+    }
     Value::Object(map)
 }
 
@@ -79,7 +82,8 @@ pub(crate) fn config_from_json(value: &Value) -> Option<OutputConfig> {
         return None;
     }
     let adaptive_sync = value.get("adaptive_sync").and_then(Value::as_bool).unwrap_or(false);
-    Some(OutputConfig { enabled, mode, x, y, scale, transform, adaptive_sync })
+    let tearing = value.get("allow_tearing").and_then(Value::as_bool);
+    Some(OutputConfig { enabled, mode, x, y, scale, transform, adaptive_sync, tearing })
 }
 
 impl Profiles {
@@ -165,6 +169,7 @@ mod tests {
             scale: 1.25,
             transform: Transform::R90,
             adaptive_sync: false,
+            tearing: None,
         }
     }
 
@@ -220,5 +225,15 @@ mod tests {
         assert_eq!(loaded.list.len(), 1);
         assert_eq!(loaded.list[0].set(), vec!["A"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tearing_round_trips_and_an_old_profile_leaves_it_alone() {
+        let mut with = config(0);
+        with.tearing = Some(true);
+        assert_eq!(config_from_json(&config_to_json(&with)), Some(with));
+        let without = config_to_json(&config(0));
+        assert!(without.get("allow_tearing").is_none());
+        assert_eq!(config_from_json(&without).unwrap().tearing, None);
     }
 }
