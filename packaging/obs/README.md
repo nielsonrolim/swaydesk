@@ -281,10 +281,10 @@ key=$(mktemp) && curl -fsSL https://download.opensuse.org/repositories/home:/nie
 [ "$(gpg --show-keys --with-colons "$key" | grep -E '^(pub|sub|fpr):' | cut -d: -f1,10 | tr '\n' ' ')" = 'pub: fpr:71A5E6CB39B9844E42CE42D35815F0B65BE1CFB9 ' ] &&
 sudo pacman-key --add "$key" && rm -f "$key" &&
 sudo pacman-key --lsign-key 71A5E6CB39B9844E42CE42D35815F0B65BE1CFB9 &&
-sudo pacman -Syu swaydesk-desktop
+sudo pacman -Syu swaydesk-desktop pipewire-jack
 ```
 
-O `pacman` não pergunta nada: o `swaydesk-common` e o `swaydesk-desktop` já pedem a fonte (`noto-fonts`) e o JACK do PipeWire (`pipewire-jack`) antes do que dependeria deles. Se você já tem o `jack2`, o `pacman` pergunta se pode trocá-lo pelo `pipewire-jack`: responda que sim.
+O `pacman` não pergunta nada: o `swaydesk-common` já pede a fonte (`noto-fonts`) antes do que dependeria dela, e o comando nomeia o JACK do PipeWire (`pipewire-jack`). O `swaydesk-desktop` só pede o virtual `jack`: se você já tem o `jack2` e quer ficar com ele, tire o `pipewire-jack` do comando.
 
 ## A chave
 

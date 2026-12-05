@@ -255,15 +255,15 @@ The Swaydesk session reminds you once, with the command for your language, when 
    rm ~/swaydesk.key
    ```
 
-5. Install Swaydesk. If you already have `jack2`, pacman asks whether to replace it with `pipewire-jack`, the JACK of PipeWire, which Swaydesk uses: answer y.
+5. Install Swaydesk, together with `pipewire-jack`, the JACK of PipeWire. If you already have `jack2` and want to keep it, leave `pipewire-jack` out of the command: Swaydesk works with it.
 
    ```bash
-   sudo pacman -Syu swaydesk-desktop
+   sudo pacman -Syu swaydesk-desktop pipewire-jack
    ```
 
 #### All in one command
 
-The same steps, chained: if the downloaded key doesn't have the right fingerprint, nothing gets added or installed.
+The same steps, chained: if the downloaded key doesn't have the right fingerprint, nothing gets added or installed. With `jack2` installed, remove `pipewire-jack` from the last line to keep it.
 
 ```bash
 key=$(mktemp) && curl -fsSL https://download.opensuse.org/repositories/home:/nielsonrolim/Arch/x86_64/home_nielsonrolim_Arch.key -o "$key" &&
@@ -271,7 +271,7 @@ key=$(mktemp) && curl -fsSL https://download.opensuse.org/repositories/home:/nie
 sudo pacman-key --add "$key" && rm -f "$key" &&
 sudo pacman-key --lsign-key 71A5E6CB39B9844E42CE42D35815F0B65BE1CFB9 &&
 printf '\n[home_nielsonrolim_Arch]\nServer = https://download.opensuse.org/repositories/home:/nielsonrolim/Arch/$arch\n' | sudo tee -a /etc/pacman.conf >/dev/null &&
-sudo pacman -Syu swaydesk-desktop
+sudo pacman -Syu swaydesk-desktop pipewire-jack
 ```
 
 
