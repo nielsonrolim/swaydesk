@@ -255,15 +255,18 @@ A sessão do Swaydesk avisa uma vez, com o comando da sua língua, quando elas f
    rm ~/swaydesk.key
    ```
 
-5. Instale o Swaydesk junto com o `pipewire-jack`, o JACK do PipeWire. Se você já tem o `jack2` e quer ficar com ele, tire o `pipewire-jack` do comando: o Swaydesk funciona com ele.
+5. Instale o Swaydesk junto com duas partes do PipeWire:
+
+   - `pipewire-jack`: a Waybar e o gravador de tela precisam de uma biblioteca JACK, e esta leva o JACK pelo PipeWire. Se você já usa o `jack2`, fique com ele e tire este do comando.
+   - `pipewire-pulse`: o popup de áudio, a gravação de tela com som e a maioria dos apps falam PulseAudio, e este leva isso pelo PipeWire. Se você usa o PulseAudio de verdade, tire este do comando.
 
    ```bash
-   sudo pacman -Syu swaydesk-desktop pipewire-jack
+   sudo pacman -Syu swaydesk-desktop pipewire-jack pipewire-pulse
    ```
 
 #### Tudo num comando só
 
-Os mesmos passos, encadeados: se a chave baixada não tiver a impressão digital certa, nada é adicionado nem instalado. Com o `jack2` instalado, tire o `pipewire-jack` da última linha para ficar com ele.
+Os mesmos passos, encadeados: se a chave baixada não tiver a impressão digital certa, nada é adicionado nem instalado. Na última linha, tire o `pipewire-jack` se você usa o `jack2`, e o `pipewire-pulse` se usa o PulseAudio.
 
 ```bash
 key=$(mktemp) && curl -fsSL https://download.opensuse.org/repositories/home:/nielsonrolim/Arch/x86_64/home_nielsonrolim_Arch.key -o "$key" &&
@@ -271,7 +274,7 @@ key=$(mktemp) && curl -fsSL https://download.opensuse.org/repositories/home:/nie
 sudo pacman-key --add "$key" && rm -f "$key" &&
 sudo pacman-key --lsign-key 71A5E6CB39B9844E42CE42D35815F0B65BE1CFB9 &&
 printf '\n[home_nielsonrolim_Arch]\nServer = https://download.opensuse.org/repositories/home:/nielsonrolim/Arch/$arch\n' | sudo tee -a /etc/pacman.conf >/dev/null &&
-sudo pacman -Syu swaydesk-desktop pipewire-jack
+sudo pacman -Syu swaydesk-desktop pipewire-jack pipewire-pulse
 ```
 
 
