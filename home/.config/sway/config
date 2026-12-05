@@ -137,7 +137,7 @@ for_window [app_id="^be\.alexandervanhee\.gradia$"] floating enable, resize set 
 for_window [app_id="^org\.swaydesktop\.Help$"] floating enable, resize set 960 680, move position center
 
 # Atalhos: o keys/base.conf (os de todos os perfis) e o keys/<perfil>.conf do shortcuts do
-# ~/.config/swaydesk/config.toml (swaydesk, i3, hyprland, niri ou dwm), na pasta keys ao lado deste config
+# ~/.config/swaydesk/config.toml (swaydesk, i3, sway, hyprland, niri ou dwm), na pasta keys ao lado deste config
 # (no repositório, nos dotfiles; em /usr/share/swaydesk-desktop/sway, no pacote). O config.d/00-keys.conf tem os
 # dois include, lido no include do config.d abaixo; o 50-local.conf vem depois e vale mais. O exec_always o
 # regrava para esta sessão (sway-desktop-config keys) a cada início e reload, e recarrega se ele mudou: um config

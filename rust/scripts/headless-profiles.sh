@@ -16,7 +16,7 @@ mkdir -p "$HOME/.config/sway/config.d" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 # O wallpaper que o config usa (o bing-wallpaper o baixa na sessão)
 mkdir -p "$HOME/.local/share/wallpaper" && : > "$HOME/.local/share/wallpaper/current.jpg"
 failed=0
-for profile in swaydesk i3 hyprland niri dwm; do
+for profile in swaydesk i3 sway hyprland niri dwm; do
   printf 'include "/repo/home/.config/sway/keys/base.conf"\ninclude "/repo/home/.config/sway/keys/%s.conf"\n' "$profile" \
     > "$HOME/.config/sway/config.d/00-keys.conf"
   # -d: o aviso de uma tecla que troca outra ("Overwriting binding") só sai no modo de depuração

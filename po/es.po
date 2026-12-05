@@ -4301,6 +4301,10 @@ msgstr "Abrir la próxima ventana al lado de esta"
 msgid "Open the next window below this one"
 msgstr "Abrir la próxima ventana debajo de esta"
 
+#: home/.config/sway/keys/sway.conf
+msgid "Resize mode: H/J/K/L or the arrows, Enter or Esc to leave"
+msgstr "Modo de redimensionar: H/J/K/L o las flechas, Enter o Esc para salir"
+
 #: home/.config/sway/keys/niri.conf
 msgid "Turn the screens off"
 msgstr "Apagar las pantallas"

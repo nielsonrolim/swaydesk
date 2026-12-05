@@ -176,7 +176,7 @@ COMPONENTS = ("auto", "python", "rust")
 POWER_IN_SYSTEM = ("auto", "always", "never")
 # Os perfis de atalhos do shortcuts (o SHORTCUT_PROFILES do swaydesk_common::config): o nome no config e o
 # mostrado, o da marca. Cada um é um sway/keys/<nome>.conf, incluído depois do keys/base.conf
-SHORTCUT_PROFILES = {"swaydesk": "Swaydesk", "i3": "i3", "hyprland": "Hyprland", "niri": "niri", "dwm": "dwm"}
+SHORTCUT_PROFILES = {"swaydesk": "Swaydesk", "i3": "i3", "sway": "Sway", "hyprland": "Hyprland", "niri": "niri", "dwm": "dwm"}
 # As chaves do [enabled]: os componentes da sessão que podem ser desligados (o enabled() do Rust tem as mesmas)
 ENABLED_KEYS = ("dock", "app_grid", "switcher", "notifications", "osd", "clipboard_history", "nightlight",
                 "bing_wallpaper", "polkit_agent", "update_notifier", "displays", "autostart", "input_method")
@@ -296,7 +296,7 @@ def parse_config(data):
         elif key == "components" and value not in COMPONENTS:
             warnings.append(f"config: invalid components: {value} (use auto, python or rust)")
         elif key == "shortcuts" and value not in SHORTCUT_PROFILES:
-            warnings.append(f"config: invalid shortcuts: {value} (use swaydesk, i3, hyprland, niri or dwm)")
+            warnings.append(f"config: invalid shortcuts: {value} (use swaydesk, i3, sway, hyprland, niri or dwm)")
         elif key == "power_profiles_in_system" and value not in POWER_IN_SYSTEM:
             warnings.append(f"config: invalid power_profiles_in_system: {value} (use auto, always or never)")
         elif key == "file_manager" and value and not COMMAND_NAME.fullmatch(value):

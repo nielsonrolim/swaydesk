@@ -4264,6 +4264,10 @@ msgstr ""
 msgid "Open the next window below this one"
 msgstr ""
 
+#: home/.config/sway/keys/sway.conf
+msgid "Resize mode: H/J/K/L or the arrows, Enter or Esc to leave"
+msgstr ""
+
 #: home/.config/sway/keys/niri.conf
 msgid "Turn the screens off"
 msgstr ""

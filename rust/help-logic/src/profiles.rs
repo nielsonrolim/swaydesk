@@ -68,8 +68,8 @@ mod tests {
     fn only_profiles_with_a_file_in_table_order() {
         let got = available(SHORTCUT_PROFILES, |id| id != "niri");
         let ids: Vec<&str> = got.iter().map(|p| p.id.as_str()).collect();
-        assert_eq!(ids, ["swaydesk", "i3", "hyprland", "dwm"]);
-        assert_eq!(got[2].name, "Hyprland");
+        assert_eq!(ids, ["swaydesk", "i3", "sway", "hyprland", "dwm"]);
+        assert_eq!(got[3].name, "Hyprland");
         assert!(available(SHORTCUT_PROFILES, |_| false).is_empty());
     }
 

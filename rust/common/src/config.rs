@@ -68,7 +68,7 @@ pub const COMPONENTS: &[&str] = &["auto", "python", "rust"];
 /// Os perfis de atalhos do shortcuts (o SHORTCUT_PROFILES do Python): o nome no config e o nome mostrado, o da
 /// marca, sem tradução. Cada um é um sway/keys/<nome>.conf, incluído depois do keys/base.conf.
 pub const SHORTCUT_PROFILES: &[(&str, &str)] =
-    &[("swaydesk", "Swaydesk"), ("i3", "i3"), ("hyprland", "Hyprland"), ("niri", "niri"), ("dwm", "dwm")];
+    &[("swaydesk", "Swaydesk"), ("i3", "i3"), ("sway", "Sway"), ("hyprland", "Hyprland"), ("niri", "niri"), ("dwm", "dwm")];
 /// A pasta dos perfis no pacote swaydesk-desktop (a do config do Sway da sessão do pacote)
 pub const PACKAGE_KEYS_DIR: &str = "/usr/share/swaydesk-desktop/sway/keys";
 
@@ -535,7 +535,7 @@ pub fn parse_config(text: &str) -> (Config, Vec<String>) {
             }
             "components" => config.components = value.to_string(),
             "shortcuts" if !SHORTCUT_PROFILES.iter().any(|(id, _)| *id == value) => warnings.push(format!(
-                "config: invalid shortcuts: {value} (use swaydesk, i3, hyprland, niri or dwm)"
+                "config: invalid shortcuts: {value} (use swaydesk, i3, sway, hyprland, niri or dwm)"
             )),
             "shortcuts" => config.shortcuts = value.to_string(),
             "power_profiles_in_system" if !crate::power::IN_SYSTEM.contains(&value) => warnings.push(format!(
@@ -1384,9 +1384,9 @@ mod tests {
         assert_eq!(parse_config("").0.shortcuts, "swaydesk");
         let (config, warnings) = parse_config("shortcuts = \"niri\"");
         assert_eq!((config.shortcuts.as_str(), warnings.len()), ("niri", 0));
-        let (config, warnings) = parse_config("shortcuts = \"sway\"");
+        let (config, warnings) = parse_config("shortcuts = \"emacs\"");
         assert_eq!(config.shortcuts, "swaydesk");
-        assert_eq!(warnings, ["config: invalid shortcuts: sway (use swaydesk, i3, hyprland, niri or dwm)"]);
+        assert_eq!(warnings, ["config: invalid shortcuts: emacs (use swaydesk, i3, sway, hyprland, niri or dwm)"]);
         assert_eq!(parse_config("shortcuts = 1").1, ["config: invalid value in shortcuts"]);
         assert!(shortcut_keys_file("../etc/passwd").is_none());
     }

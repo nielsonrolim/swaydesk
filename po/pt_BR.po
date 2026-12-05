@@ -4300,6 +4300,10 @@ msgstr "Abrir a próxima janela ao lado desta"
 msgid "Open the next window below this one"
 msgstr "Abrir a próxima janela abaixo desta"
 
+#: home/.config/sway/keys/sway.conf
+msgid "Resize mode: H/J/K/L or the arrows, Enter or Esc to leave"
+msgstr "Modo de redimensionar: H/J/K/L ou as setas, Enter ou Esc para sair"
+
 #: home/.config/sway/keys/niri.conf
 msgid "Turn the screens off"
 msgstr "Desligar as telas"

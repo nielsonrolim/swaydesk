@@ -282,7 +282,7 @@ done
 # perde o "Definido pelo sistema" ao ser clicada e encolhe: ela vem depois das que estão abaixo dela). Quem mudar a
 # página tira um grim e mede de novo (os prints settings-4-* ficam no /out)
 DOCK_SWITCH="989 130" DOCK_RESET="934 130" OSD_SWITCH="989 281" WEATHER_SWITCH="989 541"
-PROFILE_DROPDOWN="976 757" PROFILE_I3="948 608" PROFILE_SWAYDESK="1020 573"  # com a página rolada até o fim
+PROFILE_DROPDOWN="976 757" PROFILE_I3="948 573" PROFILE_SWAYDESK="981 538"  # com a página rolada até o fim
 toml() { python3 -c 'import sys, tomllib; print(eval(sys.argv[1], {"t": tomllib.load(open(sys.argv[2], "rb"))}))' "$1" "$config_toml" 2>&1; }
 waited() { for _ in $(seq $ticks); do grep -qxF "$1" /tmp/calls && return 0; sleep 0.1; done; return 1; }
 /bin/swaydesk-vpointer sleep 3600000 & keeper=$!

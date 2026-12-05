@@ -81,7 +81,7 @@ HICOLOR_ICONS=(apps/swaydesk-screenshot.svg apps/swaydesk-screen-record.svg apps
   apps/org.swaydesktop.Displays.svg status/system-software-update-symbolic.svg)
 SESSION_CONFIGS=(sway/config waybar/config.jsonc waybar/style.css xdg-desktop-portal/sway-portals.conf)  # de home/.config
 # Os atalhos: o base.conf e um arquivo por perfil do shortcuts (sway/keys, ao lado do sway/config)
-KEY_PROFILES=(base swaydesk i3 hyprland niri dwm)
+KEY_PROFILES=(base swaydesk i3 sway hyprland niri dwm)
 SYSTEM_SCRIPTS=(sway-session sway-gpu)  # de system/usr/local/bin
 # O autostart do XDG (sway-autostart): o target e os drop-ins que pulam, na sessão do Swaydesk, as entradas que
 # duplicam o que ele já roda. De home/.config/systemd/user, onde os dotfiles os ligam

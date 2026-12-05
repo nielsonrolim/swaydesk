@@ -349,9 +349,10 @@ fn doubling_variables_are_capped() {
 /// generate grava: cada um mostra a Ajuda e o seletor de layout do teclado, e o dwm troca as teclas da base.
 #[test]
 fn shortcut_profiles_from_the_repository() {
-    let profiles: [(&str, &str); 5] = [
+    let profiles: [(&str, &str); 6] = [
         ("swaydesk", include_str!("../../../home/.config/sway/keys/swaydesk.conf")),
         ("i3", include_str!("../../../home/.config/sway/keys/i3.conf")),
+        ("sway", include_str!("../../../home/.config/sway/keys/sway.conf")),
         ("hyprland", include_str!("../../../home/.config/sway/keys/hyprland.conf")),
         ("niri", include_str!("../../../home/.config/sway/keys/niri.conf")),
         ("dwm", include_str!("../../../home/.config/sway/keys/dwm.conf")),
