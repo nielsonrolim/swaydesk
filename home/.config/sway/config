@@ -58,6 +58,8 @@ exec $bin/sway-env-cleanup
 # O chaveiro criado no primeiro login sem desktop fica fora do D-Bus e trava quem o usa: o
 # sway-keyring reinicia o daemon só nesse caso
 exec $bin/sway-keyring
+# A carteira do KDE abre com a senha do login, como no Plasma (o pam_kwallet_init da distro, se houver)
+exec $bin/sway-kwallet-init
 # Os apps GTK que pedem o portal esperam o ambiente chegar ao systemd (sway-after-env): antes dele,
 # o portal subia sem o WAYLAND_DISPLAY e travava por 120 s, levando a Waybar junto
 exec $bin/sway-if-enabled polkit_agent $bin/sway-after-env $bin/sway-polkit-agent
