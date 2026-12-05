@@ -12,7 +12,7 @@ pkgname=(swaydesk-common swaydesk-notifd swaydesk-dock swaydesk-drawer swaydesk-
         swaydesk-portal swaydesk-theme-app swaydesk-displays swaydesk-settings swaydesk-session-menu swaydesk-lock
         swaydesk-keyring swaydesk-sessionmgr swaydesk-desktop swaydesk-greeter swaydesk-widgets swaydesk-theme
         swaydesk-session swaydesk-bar swaydesk-apps)
-pkgver=0.2.0.1
+pkgver=0.2.0.2
 pkgrel=1
 pkgdesc="Sway desktop components in Rust and GTK 4 for wlroots compositors with layer-shell"
 arch=(x86_64 aarch64)
@@ -321,9 +321,12 @@ package_swaydesk-desktop() {
   # O nome paku não é de nenhum pacote oficial, do AUR ou do
   # BlackArch (conferido em 22/11/2026: o BlackArch tem um "pacu", outro programa, e o pacman resolve um nome pelo
   # primeiro repositório do pacman.conf que o tem; o passo 4 do packaging/obs/README.md confere a cada versão)
-  # O pipewire-jack em primeiro: a waybar e o ffmpeg (do wf-recorder) pedem um jack, e o pacman, que resolve em
-  # ordem, perguntaria o provedor com o jack2 de padrão. O áudio da sessão é o PipeWire
-  depends=(pipewire-jack "swaydesk-common=$pkgver-$pkgrel" swaydesk-notifd swaydesk-dock swaydesk-drawer swaydesk-calendar
+  # O jack é o virtual (a waybar e o ffmpeg do wf-recorder pedem um): um jack2 já instalado atende e fica, e quem tem o
+  # pipewire-jack pode trocá-lo por ele. O áudio da sessão é o PipeWire: a ISO (iso/arch/packages.list) e o comando das
+  # instruções nomeiam o pipewire-jack; sem isso o pacman perguntaria o provedor, com o jack2 de padrão
+  # O pipewire-audio tem os plugins de ALSA e Bluetooth do PipeWire (sem ele, nenhum dispositivo de som) e vinha pelo
+  # pipewire-jack: fica nos depends para quem tem o jack2. O pipewire-pulse não: conflita com o pulseaudio
+  depends=(jack "swaydesk-common=$pkgver-$pkgrel" swaydesk-notifd swaydesk-dock swaydesk-drawer swaydesk-calendar
            swaydesk-weather swaydesk-audio swaydesk-network swaydesk-bluetooth swaydesk-battery
            swaydesk-brightness swaydesk-caffeine swaydesk-system swaydesk-media swaydesk-clipboard swaydesk-osd
            swaydesk-language swaydesk-switcher swaydesk-help swaydesk-click-catcher swaydesk-capture
@@ -332,7 +335,7 @@ package_swaydesk-desktop() {
            sway swaybg swayidle waybar kitty rofi libqalculate jq curl
            wl-clipboard cliphist xdg-desktop-portal-wlr xdg-desktop-portal-gtk dconf glib2 noto-fonts noto-fonts-emoji gnome-themes-extra adw-gtk-theme systemd
            mate-polkit xorg-xwayland thunar blueman papirus-icon-theme grim slurp wf-recorder brightnessctl
-           playerctl pavucontrol wireplumber libpulse networkmanager network-manager-applet bluez upower gammastep
+           playerctl pavucontrol wireplumber pipewire-audio libpulse networkmanager network-manager-applet bluez upower gammastep
            libnotify power-profiles-daemon xdg-user-dirs qt5ct qt6ct capitaine-cursors
            gnome-keyring pacman-contrib fakeroot 'paku>=0.3.2' kbd)
   # O fcitx5 só com o [enabled] input_method ligado (o ç no Chromium e no Electron): opcional, como no Suggests do

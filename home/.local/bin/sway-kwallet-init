@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Abre a carteira do KDE (KWallet) com a senha do login, na sessão do Swaydesk. O pam_kwallet5 do login (o
+# plasmalogin, o SDDM, o greeter do Swaydesk no Debian) sobe o ksecretd com a senha e deixa o PAM_KWALLET5_LOGIN no
+# ambiente; o pam_kwallet_init da distro manda a ele o ambiente da sessão, e a carteira abre. No Plasma, quem o roda é
+# o plasma-kwallet-pam.service; o .desktop dele no /etc/xdg/autostart tem X-systemd-skip, e o autostart do Swaydesk
+# (o gerador do systemd) o pula. Sem isto, a carteira pedia a senha ao primeiro app depois de cada boot.
+# Só o programa da distro, por caminho fixo (nunca pelo PATH nem uma cópia nossa), uma vez no login (o exec do config
+# do Sway, que só roda quando o Sway sobe). Ele manda o ambiente inteiro ao ksecretd: recebe o da sessão como ele é,
+# como no Plasma, sem nada acrescentado aqui. Sem o kwallet-pam, ou sem o PAM_KWALLET5_LOGIN (um login que não
+# passou pelo pam_kwallet5), não faz nada. A senha nunca passa por aqui: o ksecretd já a tem, do PAM.
+set -u
+[[ -n ${PAM_KWALLET5_LOGIN:-} ]] || exit 0
+# SWAY_DESKTOP_ROOT: só para os testes (uma árvore de mentira)
+root=${SWAY_DESKTOP_ROOT:-}
+# O Arch (kwallet-pam), o Debian e o Ubuntu (libpam-kwallet-common) e as distros com /usr/libexec
+for helper in /usr/lib/pam_kwallet_init /usr/share/libpam-kwallet-common/pam_kwallet_init /usr/libexec/pam_kwallet_init; do
+  if [[ -f $root$helper && -x $root$helper ]]; then
+    exec "$root$helper"
+  fi
+done
+exit 0

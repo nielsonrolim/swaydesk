@@ -6,7 +6,7 @@ O Swaydesk é uma sessão de desktop sobre o [Sway](https://swaywm.org), o compo
 
 A documentação completa, com capturas de tela e os atalhos de teclado, está em **https://swaydesk.org** ([Português](https://swaydesk.org/pt-br/) · [English](https://swaydesk.org/en-us/)).
 
-**Versão atual: 0.2.0.1.** O que muda em cada versão está nas [Novidades](CHANGELOG.pt-BR.md) (desde a 0.1.4; as anteriores, no [CHANGELOG.md](CHANGELOG.md), em inglês) e na [página de lançamentos](https://github.com/nielsonrolim/swaydesk/releases). Depois de instalado, as atualizações chegam com o `apt upgrade` ou o `pacman -Syu` de sempre.
+**Versão atual: 0.2.0.2.** O que muda em cada versão está nas [Novidades](CHANGELOG.pt-BR.md) (desde a 0.1.4; as anteriores, no [CHANGELOG.md](CHANGELOG.md), em inglês) e na [página de lançamentos](https://github.com/nielsonrolim/swaydesk/releases). Depois de instalado, as atualizações chegam com o `apt upgrade` ou o `pacman -Syu` de sempre.
 
 O Swaydesk é um projeto independente, construído sobre o [Sway](https://swaywm.org). Ele não é afiliado ao projeto Sway nem aos seus desenvolvedores, nem endossado por eles.
 
@@ -255,15 +255,18 @@ A sessão do Swaydesk avisa uma vez, com o comando da sua língua, quando elas f
    rm ~/swaydesk.key
    ```
 
-5. Instale o Swaydesk. Se você já tem o `jack2`, o pacman pergunta se pode trocá-lo pelo `pipewire-jack`, o JACK do PipeWire, que o Swaydesk usa: responda s.
+5. Instale o Swaydesk junto com duas partes do PipeWire:
+
+   - `pipewire-jack`: a Waybar e o gravador de tela precisam de uma biblioteca JACK, e esta leva o JACK pelo PipeWire. Se você já usa o `jack2`, fique com ele e tire este do comando.
+   - `pipewire-pulse`: o popup de áudio, a gravação de tela com som e a maioria dos apps falam PulseAudio, e este leva isso pelo PipeWire. Se você usa o PulseAudio de verdade, tire este do comando.
 
    ```bash
-   sudo pacman -Syu swaydesk-desktop
+   sudo pacman -Syu swaydesk-desktop pipewire-jack pipewire-pulse
    ```
 
 #### Tudo num comando só
 
-Os mesmos passos, encadeados: se a chave baixada não tiver a impressão digital certa, nada é adicionado nem instalado.
+Os mesmos passos, encadeados: se a chave baixada não tiver a impressão digital certa, nada é adicionado nem instalado. Na última linha, tire o `pipewire-jack` se você usa o `jack2`, e o `pipewire-pulse` se usa o PulseAudio.
 
 ```bash
 key=$(mktemp) && curl -fsSL https://download.opensuse.org/repositories/home:/nielsonrolim/Arch/x86_64/home_nielsonrolim_Arch.key -o "$key" &&
@@ -271,7 +274,7 @@ key=$(mktemp) && curl -fsSL https://download.opensuse.org/repositories/home:/nie
 sudo pacman-key --add "$key" && rm -f "$key" &&
 sudo pacman-key --lsign-key 71A5E6CB39B9844E42CE42D35815F0B65BE1CFB9 &&
 printf '\n[home_nielsonrolim_Arch]\nServer = https://download.opensuse.org/repositories/home:/nielsonrolim/Arch/$arch\n' | sudo tee -a /etc/pacman.conf >/dev/null &&
-sudo pacman -Syu swaydesk-desktop
+sudo pacman -Syu swaydesk-desktop pipewire-jack pipewire-pulse
 ```
 
 

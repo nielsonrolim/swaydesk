@@ -9,7 +9,7 @@ default-members = ["common", "drawer-logic", "notifd-logic", "notifications", "s
 
 # A versão dos pacotes (o Cargo só aceita semver): packaging/version.sh
 [workspace.metadata.swaydesk]
-release = "0.2.0.1"
+release = "0.2.0.2"
 
 [workspace.package]
 version = "0.2.0"

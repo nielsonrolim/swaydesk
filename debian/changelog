@@ -1,3 +1,13 @@
+swaydesk (0.2.0.2-1) unstable; urgency=medium
+
+  * Release 0.2.0.2.
+  * Session: open the KDE wallet with the login password, as Plasma does
+    (the distro's pam_kwallet_init, when kwallet-pam is installed).
+  * Bluetooth: blueman's autostart is skipped in KDE with bluedevil, which
+    showed a second Bluetooth icon.
+
+ -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Sat, 05 Dec 2026 18:09:58 -0300
+
 swaydesk (0.2.0.1-1) unstable; urgency=medium
 
   * Release 0.2.0.1.

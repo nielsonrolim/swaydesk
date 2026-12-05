@@ -2,6 +2,24 @@
 
 O que muda em cada versão do Swaydesk, em português a partir da 0.1.4. As versões anteriores estão no [CHANGELOG.md](CHANGELOG.md), em inglês. Cada versão sai primeiro em pacotes e, logo depois, em imagens de instalação. As atualizações chegam pelo `apt upgrade` ou pelo `pacman -Syu`.
 
+## 0.2.0.2 — 2026-12-05
+
+Correções sobre a 0.2.0.1 para máquinas que também têm o KDE ou o JACK: a carteira do KDE abre com a senha do login, o KDE não mostra mais um segundo ícone de Bluetooth e, no Arch, um jack2 instalado fica.
+
+### Como atualizar
+
+- **Da 0.2.0 ou da 0.2.0.1:** `sudo apt upgrade` ou `pacman -Syu`. De uma versão anterior, leia as notas da 0.2.0 abaixo.
+
+### Mudou
+
+- **No Arch, o comando de instalação agora também nomeia o `pipewire-pulse`,** de que a gravação com som precisa.
+
+### Corrigido
+
+- **A carteira do KDE abre com a senha do login na sessão do Swaydesk,** sem pedir de novo, como no Plasma (com o kwallet-pam instalado).
+- **O KDE não mostra mais um segundo ícone de Bluetooth:** o applet do blueman é pulado ali quando o Bluetooth do próprio KDE (o bluedevil) está instalado. Para manter o blueman no KDE, copie `/etc/xdg/autostart/blueman.desktop` para `~/.config/autostart/`. O GNOME não muda.
+- **No Arch, um jack2 instalado fica com o Swaydesk:** o `swaydesk-desktop` agora depende de qualquer provedor do JACK em vez do `pipewire-jack`, e do `pipewire-audio`. Uma instalação nova pela ISO ou pelo comando das instruções continua com o `pipewire-jack`.
+
 ## 0.2.0.1 — 2026-12-04
 
 Correções sobre a 0.2.0: os campos de senha da tela de bloqueio e do popup de rede, a tela que ficava preta depois da inatividade no Arch, a tela de bloqueio por mouse, toque e teclado virtual, e um ícone próprio para o Telas.
