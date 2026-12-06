@@ -33,6 +33,9 @@ fn load_prints_each_warning_once_per_process() {
     assert_eq!(stderr.matches("config: invalid theme name in cursor_theme: Breeze Light").count(), 1, "{stderr}");
     assert_eq!(stderr.matches("config: invalid accent color: red").count(), 1, "{stderr}");
     // Com o arquivo: um grep acha a chave e o arquivo a corrigir
-    let line = stderr.lines().find(|line| line.starts_with("config: invalid accent color: red")).unwrap();
+    // O programa na frente (um grep conta um aviso por processo) e o arquivo no fim (o que corrigir)
+    let line = stderr.lines().find(|line| line.contains("config: invalid accent color: red")).unwrap();
+    let program = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().into_owned();
+    assert!(line.starts_with(&format!("{program}: config: invalid accent color: red")), "{line}");
     assert!(line.ends_with(&format!(" ({})", file.display())), "{line}");
 }

@@ -359,16 +359,22 @@ def load():
     """A config do usuário, com a camada do sistema por baixo do [enabled]; os avisos vão para o stderr, cada um uma
     vez por processo: um componente lê a config várias vezes (a paleta, as traduções, cada recarga), e o mesmo aviso
     saía de novo no sway.log a cada leitura. Um aviso novo (o arquivo mudou) ainda sai; o mesmo texto, corrigido e
-    depois de volta, só sai de novo quando o processo reinicia. Cada um termina com o arquivo, entre parênteses. O load
-    do config.rs."""
+    depois de volta, só sai de novo quando o processo reinicia. Cada um começa com o nome do programa e termina com o
+    arquivo, entre parênteses. O load do config.rs."""
     config, warnings = load_config(path())
     system, system_warnings = load_system(system_path())
-    # Com o arquivo no fim: um grep acha a chave e o arquivo a corrigir
+    # O programa na frente (um grep conta um aviso por processo) e o arquivo no fim (o que corrigir)
     for warning, file in [(w, path()) for w in warnings] + [(w, system_path()) for w in system_warnings]:
         if warning not in _PRINTED:
             _PRINTED.add(warning)
-            print(f"{warning} ({file})", file=sys.stderr)
+            print(f"{program_name()}: {warning} ({file})", file=sys.stderr)
     return with_system(config, system)
+
+
+def program_name():
+    """O nome do programa, para os avisos: o do script; num python -c ou -m, o do interpretador."""
+    argv0 = sys.argv[0] if sys.argv else ""
+    return Path(argv0).name if argv0 not in ("", "-c", "-m") else Path(sys.executable).name
 
 
 def effective_locale(config, env=os.environ):
