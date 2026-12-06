@@ -518,7 +518,7 @@ fn join_same_description(entries: &mut Vec<Entry>) {
     *entries = joined;
 }
 
-/// Um bind repetido mais adiante (o --no-warn do 50-local.conf) troca o de antes, como no Sway: o de
+/// Um bind repetido mais adiante (o --no-warn do 99-local.conf) troca o de antes, como no Sway: o de
 /// antes sai da lista, e uma linha que fica sem bind nenhum some.
 fn drop_overridden(entries: &mut Vec<Entry>) {
     let mut seen = HashSet::new();

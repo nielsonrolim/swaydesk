@@ -1,7 +1,7 @@
 //! Ajuda do Swaydesk (Super+F1 ou Super+/): os atalhos do Sway em uso e um cartão por app do desktop.
 //!
 //! A aba Atalhos lê o config na hora (swaydesk-help-logic): o principal pelo IPC do Sway e os `include` do
-//! disco, então um atalho do config.d/50-local.conf aparece sozinho. A descrição vem do comentário `##`
+//! disco, então um atalho do config.d/99-local.conf aparece sozinho. A descrição vem do comentário `##`
 //! logo acima do bind, traduzida pelo po/; um bind sem ela mostra o comando. A aba Usando o Swaydesk tem um
 //! cartão por app, com o atalho de agora (achado pelo comando no config) e o botão que o abre.
 //!
@@ -246,7 +246,7 @@ fn shortcuts_page(entries: &[Entry], notice: Option<String>) -> (gtk4::ScrolledW
     (scrolled(&content), Page { rows, groups, empty })
 }
 
-/// O fim da aba Atalhos: onde mudar um atalho (o 50-local.conf, que vale depois do perfil e aparece aqui) e um
+/// O fim da aba Atalhos: onde mudar um atalho (o 99-local.conf, que vale depois do perfil e aparece aqui) e um
 /// botão que o abre no editor padrão. Sem o arquivo, só o texto.
 fn local_footer() -> gtk4::Box {
     let file = swaydesk_help_logic::profiles::local_shortcuts_file(&Env::from_process());

@@ -1,7 +1,7 @@
 //! O painel Teclado: os layouts e a ordem deles, a tecla que troca de layout, a repetição das teclas e o Num Lock
 //! no login. Grava só o que se muda aqui no 80-input.conf (input.rs) e aplica ao vivo; "Usar o teclado do
-//! sistema" tira os layouts e as opções do arquivo, e o bloco do 50-local.conf (o teclado do sistema, que o login
-//! acompanha) volta a valer. A tela de login sempre usa o teclado do sistema. As regras são do
+//! sistema" tira os layouts e as opções do arquivo, e o 10-system-keyboard.conf (o teclado do sistema, que o
+//! login regrava) volta a valer. A tela de login sempre usa o teclado do sistema. As regras são do
 //! swaydesk-settings-logic (input, keyboard).
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;

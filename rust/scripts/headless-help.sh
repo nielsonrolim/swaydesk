@@ -8,7 +8,7 @@
 #     -v $PWD:/repo:ro -v $PWD/rust/target/debian13/release/swaydesk-help:/bin/swaydesk-help:ro \
 #     -v /tmp/out:/out swaydesk-smoke:debian13 /repo/rust/scripts/headless-help.sh
 #
-# O Sway do teste usa um config com descrições (## e ###), um include do config.d com um 50-local.conf que
+# O Sway do teste usa um config com descrições (## e ###), um include do config.d com um 99-local.conf que
 # troca um atalho, e o $mod+F1 da ajuda. Os casos: o atalho abre a janela com o app_id certo; abrir de novo
 # fecha; digitar busca; o Esc limpa a busca e, com ela vazia, fecha; o Ctrl+Tab abre a aba "Using Swaydesk". Sai com 1
 # se algum caso falhar.
@@ -53,7 +53,7 @@ bindsym --locked XF86AudioMute exec true
 bindsym $mod+Shift+e exec $bin/sway-capture shot
 include ~/.config/sway/config.d/*
 EOF
-cat > "$HOME/.config/sway/config.d/50-local.conf" <<'EOF'
+cat > "$HOME/.config/sway/config.d/99-local.conf" <<'EOF'
 ## Open foot instead
 bindsym --no-warn Ctrl+Alt+t exec foot
 EOF
@@ -64,7 +64,7 @@ if [ "$mode" = profiles ]; then
 fi
 if [ "$mode" = repo ]; then
   { echo 'output HEADLESS-1 resolution 1280x2000'; grep -v '^exec' /repo/home/.config/sway/config; } > "$HOME/.config/sway/config"
-  rm "$HOME/.config/sway/config.d/50-local.conf"
+  rm "$HOME/.config/sway/config.d/99-local.conf"
   mkdir -p "$HOME/.config/swaydesk" && printf 'locale = "pt_BR"\n[enabled]\ndock = false\n' > "$HOME/.config/swaydesk/config.toml"
   mkdir -p "$HOME/.local/share" && ln -s /repo/home/.local/share/locale "$HOME/.local/share/locale"
 fi

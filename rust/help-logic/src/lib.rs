@@ -2,7 +2,7 @@
 //!
 //! O config principal vem do próprio Sway (o GET_CONFIG do IPC): é o que está carregado, o
 //! ~/.config/sway/config dos dotfiles ou o do pacote. Os `include` são lidos do disco, como o Sway faz, e
-//! um atalho do config.d/50-local.conf aparece sozinho. A descrição de cada atalho é um comentário logo
+//! um atalho do config.d/99-local.conf aparece sozinho. A descrição de cada atalho é um comentário logo
 //! acima dele:
 //!
 //! ```text

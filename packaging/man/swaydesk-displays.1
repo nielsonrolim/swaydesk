@@ -25,7 +25,11 @@ package's helper directory): whenever the set of connected monitors changes, or 
 reloaded, it applies the saved profile of the set, if there is one; without one, the screens stay as Sway
 chose them. A change made by hand with the same set of monitors is kept until the configuration is
 reloaded (swaymsg reload, which the Desktop Theme app also does): then the profile applies again, so a
-mode set by hand and not kept in the window is lost. Keep it in the window to make it last. With the laptop lid closed and an
+mode set by hand and not kept in the window is lost. Keep it in the window, or write it in 99\-local.conf, to make it last.
+After each profile, the service applies again the output lines of 99\-local.conf that change the layout (mode,
+resolution, position, scale, transform, enable, disable, adaptive_sync and allow_tearing): they win over the profile, at login, on
+reload and when a monitor is plugged in, and the window says which lines apply to the chosen screen. With the
+laptop lid closed, a line that turns on (enable) the internal screen, or every screen with *, is left out. With the laptop lid closed and an
 external screen on in the profile, the internal screen stays off. A profile that would turn every screen off
 is not applied, and if no screen is on after a change of monitors or a reload, the service turns them all on.
 .PP
@@ -48,8 +52,8 @@ The profiles: one layout for each set of monitors.
 .TP
 .I ~/.config/sway/config.d/90\-displays.conf
 The layout last kept, only the screens that are on, read by Sway at login and on reload (turning a screen
-off is left to the service, which knows the set). It comes after 50\-local.conf, so it wins over an output
-line there. Written by the window; edits by hand are replaced at the next Keep.
+off is left to the service, which knows the set). It comes before 99\-local.conf, so an output line there
+wins over it. Written by the window; edits by hand are replaced at the next Keep.
 .TP
 .I ~/.config/sway/outputs
 The file of nwg\-displays, still read before config.d, so a layout from it lasts until the first Keep.

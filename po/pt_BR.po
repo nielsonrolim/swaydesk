@@ -2964,6 +2964,10 @@ msgid "Sway cannot tell whether this monitor supports it."
 msgstr "O Sway não informa se este monitor suporta."
 
 #: rust/displays/src/window.rs
+msgid "Set in your 99-local.conf, which wins over this app for this screen. Lines: %s"
+msgstr "Definido no seu 99-local.conf, que vale mais que este app para esta tela. Linhas: %s"
+
+#: rust/displays/src/window.rs
 msgid "At least one screen must stay on."
 msgstr "Pelo menos uma tela precisa ficar ligada."
 
@@ -3620,6 +3624,10 @@ msgid "Keyboard shortcuts"
 msgstr "Atalhos de teclado"
 
 #: rust/settings/src/input.rs
+msgid "Set in your 99-local.conf, which wins over this panel. Lines: %(lines)s"
+msgstr "Definido no seu 99-local.conf, que vale mais que este painel. Linhas: %(lines)s"
+
+#: rust/settings/src/input.rs
 msgid "A setting for a single device in your Sway config wins over this panel for it: %(devices)s"
 msgstr "Uma configuração de um dispositivo só no config do seu Sway vale mais que este painel para ele: %(devices)s"
 
@@ -3910,10 +3918,10 @@ msgstr "As animações precisam do SwayFX 0.6 ou mais novo"
 #: rust/theme/src/local_conf.rs
 msgid ""
 "Settings for this machine only: shortcuts, displays, keyboard, mouse and apps. Sway reads this file\n"
-"after the Swaydesk shortcuts (and the chosen shortcut profile), so what is here takes precedence."
+"last, after the Swaydesk shortcuts and what the apps save, so what is here takes precedence."
 msgstr ""
-"Ajustes só desta máquina: atalhos, tela, teclado, mouse e apps. O Sway lê este arquivo depois dos atalhos\n"
-"do Swaydesk (e do perfil de atalhos escolhido), então o que estiver aqui vale mais."
+"Ajustes só desta máquina: atalhos, tela, teclado, mouse e apps. O Sway lê este arquivo por\n"
+"último, depois dos atalhos do Swaydesk e do que os apps gravam, então o que estiver aqui vale mais."
 
 #: rust/theme/src/local_conf.rs
 msgid ""
@@ -3979,11 +3987,11 @@ msgstr "Tela: o nome da saída vem de `swaymsg -t get_outputs`"
 
 #: rust/theme/src/local_conf.rs
 msgid ""
-"The Displays app saves the displays in config.d/90-displays.conf, read after this file: what you\n"
-"choose there takes precedence over an output line here."
+"The Displays app saves the displays in config.d/90-displays.conf, read before this file: an output line\n"
+"here takes precedence over what you choose there."
 msgstr ""
-"O app Telas grava as telas no config.d/90-displays.conf, lido depois deste arquivo: o que se escolhe\n"
-"nele vale mais que um output daqui."
+"O app Telas grava as telas no config.d/90-displays.conf, lido antes deste arquivo: um output daqui\n"
+"vale mais que o que se escolhe nele."
 
 #: rust/theme/src/local_conf.rs
 msgid "Keyboard: two layouts (the switching shortcut is in the Help: Super+Space in the swaydesk profile)"
@@ -3993,7 +4001,7 @@ msgstr "Teclado: dois layouts (o atalho que troca está na Ajuda: Super+Espaço 
 msgid "Programs when the session starts"
 msgstr "Programas ao entrar na sessão"
 
-#. TRANSLATORS: the name of an example program in the 50-local.conf template (exec my-program), with no spaces
+#. TRANSLATORS: the name of an example program in the 99-local.conf template (exec my-program), with no spaces
 #: rust/theme/src/local_conf.rs
 msgid "my-program"
 msgstr "meu-programa"
@@ -4002,10 +4010,31 @@ msgstr "meu-programa"
 msgid "Apps on workspaces"
 msgstr "Apps nos workspaces"
 
-#. TRANSLATORS: the title of the system keyboard block in ~/.config/sway/config.d/50-local.conf; %s is the file it comes from
+#. TRANSLATORS: a notification at the first login after the upgrade (at most ~110 characters: the rest is
+#. cut); %s is a list of line numbers of 99-local.conf
 #: rust/theme/src/setup.rs
-msgid "System keyboard (%s): it follows the system's at each login until you edit it"
-msgstr "Teclado do sistema (%s): segue o do sistema a cada login, até você editá-lo"
+msgid "Lines that now win over Settings and Displays: %s. Edit or remove them to use the panels again."
+msgstr "Linhas que agora vencem Configurações e Telas: %s. Edite ou apague-as para usar os painéis."
+
+#. TRANSLATORS: the title of that notification (at most ~38 characters)
+#: rust/theme/src/setup.rs
+msgid "50-local.conf is now 99-local.conf"
+msgstr "O 50-local.conf virou 99-local.conf"
+
+#. TRANSLATORS: a notification, once (at most ~110 characters: the rest is cut); both files are in
+#. ~/.config/sway/config.d
+#: rust/theme/src/setup.rs
+msgid "Sway reads both: move what you need to 99-local.conf and delete 50-local.conf."
+msgstr "O Sway lê os dois: passe o que precisar para o 99-local.conf e apague o 50-local.conf."
+
+#: rust/theme/src/setup.rs
+msgid "Two Sway settings files"
+msgstr "Dois arquivos de configuração do Sway"
+
+#. TRANSLATORS: the title of ~/.config/sway/config.d/10-system-keyboard.conf; %s is the file the keyboard comes from
+#: rust/theme/src/setup.rs
+msgid "System keyboard (%s): written again at each login. Choose another one in Settings or in 99-local.conf"
+msgstr "Teclado do sistema (%s): regravado a cada login. Escolha outro nas Configurações ou no 99-local.conf"
 
 #: home/.config/sway/keys/base.conf
 msgid "Session and apps"

@@ -41,7 +41,7 @@ and
 .BR swaydesk\-displays (1));
 each panel appears only when its app is installed. The Keyboard panel picks the layouts and their order, the
 switch key, the repeat delay and rate, and Num Lock at login; Use the system keyboard drops its layouts, so the
-system keyboard of 50\-local.conf applies again (the login screen always uses it). The Mouse and touchpad panel
+system keyboard of 10\-system\-keyboard.conf applies again (the login screen always uses it). The Mouse and touchpad panel
 sets the speed, natural scrolling and the left\-handed button, and, with a touchpad, tap to click and disable
 while typing; it shows the values Sway applies now. Both panels write only the keys changed there and apply
 them at once. The network, Bluetooth and sound panels appear only when their program is installed
@@ -71,8 +71,8 @@ comments.
 The system layer: only its [enabled] table is read, under the user's file; never written.
 .TP
 .I ~/.config/sway/config.d/80\-input.conf
-The keys changed in the Keyboard and Mouse and touchpad panels, read by Sway after 50\-local.conf, so they win
-over it. Edits by hand are replaced at the next change in a panel.
+The keys changed in the Keyboard and Mouse and touchpad panels, read by Sway before 99\-local.conf, so a line
+there wins over them. Edits by hand are replaced at the next change in a panel.
 .TP
 .I ~/.config/mimeapps.list
 The default apps of the user; the system's, as in

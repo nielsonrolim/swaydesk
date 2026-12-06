@@ -1,6 +1,6 @@
 //! O arquivo que o Sway lê no login, `~/.config/sway/config.d/90-displays.conf`: o layout do conjunto que
-//! foi mantido por último, só as telas ligadas, cada monitor pela identidade ("Fabricante Modelo Serial"). Vem depois do
-//! 50-local.conf, então vale mais que ele. O serviço de perfis cuida dos outros conjuntos.
+//! foi mantido por último, só as telas ligadas, cada monitor pela identidade ("Fabricante Modelo Serial"). Vem antes do
+//! 99-local.conf, que é do usuário e vale mais que ele. O serviço de perfis cuida dos outros conjuntos.
 use std::path::{Path, PathBuf};
 
 use crate::config::OutputConfig;

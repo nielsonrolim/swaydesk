@@ -96,13 +96,23 @@ pub(crate) fn ours() -> InputConf {
     InputConf::parse(&read(&file()).unwrap_or_default())
 }
 
-/// Os avisos embaixo do painel (`panel`: os tipos dele): um bloco de um dispositivo só que vale mais que o painel
+/// Os avisos embaixo do painel (`panel`: os tipos dele): uma linha do arquivo do usuário que vale mais, um bloco de um dispositivo só que vale mais que o painel
 /// para ele, e um config do Sway que pode não ler o arquivo no login. None: nada a dizer.
 pub(crate) fn notes(snapshot: &Snapshot, panel: &[Device]) -> Option<String> {
     let mut texts: Vec<String> = snapshot.main_config.iter().cloned().collect();
     texts.extend(config_d());
     let devices = InputConf::device_specific(&texts, panel);
     let mut out = Vec::new();
+    let user = read(&sway_conf::config_d_file(sway_conf::USER_FILE)).unwrap_or_default();
+    let lines = InputConf::user_lines(&user, panel);
+    if !lines.is_empty() {
+        let lines: Vec<String> = lines.iter().map(usize::to_string).collect();
+        out.push(with(
+            tr("Set in your 99-local.conf, which wins over this panel. Lines: %(lines)s"),
+            "lines",
+            &lines.join(", "),
+        ));
+    }
     if !devices.is_empty() {
         out.push(with(
             tr("A setting for a single device in your Sway config wins over this panel for it: %(devices)s"),

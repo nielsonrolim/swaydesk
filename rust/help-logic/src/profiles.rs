@@ -11,11 +11,11 @@ pub struct Profile {
     pub name: String,
 }
 
-/// O arquivo dos atalhos do usuário: o config.d/50-local.conf do ~/.config/sway (ou do XDG_CONFIG_HOME). O
+/// O arquivo dos atalhos do usuário: o config.d/99-local.conf do ~/.config/sway (ou do XDG_CONFIG_HOME). O
 /// primeiro login o cria, nada o sobrescreve, e o Sway o lê depois do perfil: um bind ali troca o do perfil.
 /// Na sessão do pacote também é este, o do usuário.
 pub fn local_shortcuts_file(env: &Env) -> PathBuf {
-    main_config_path(env, false, None).with_file_name("config.d").join("50-local.conf")
+    main_config_path(env, false, None).with_file_name("config.d").join("99-local.conf")
 }
 
 /// O terminal do Swaydesk (o $term do config do Sway): uma dependência do swaydesk-desktop.
@@ -116,9 +116,9 @@ mod tests {
     #[test]
     fn the_local_shortcuts_file() {
         let env = Env { home: "/home/u".into(), vars: Default::default() };
-        assert_eq!(local_shortcuts_file(&env), Path::new("/home/u/.config/sway/config.d/50-local.conf"));
+        assert_eq!(local_shortcuts_file(&env), Path::new("/home/u/.config/sway/config.d/99-local.conf"));
         let vars = [("XDG_CONFIG_HOME".to_string(), "/x/cfg".to_string())].into_iter().collect();
         let env = Env { home: "/home/u".into(), vars };
-        assert_eq!(local_shortcuts_file(&env), Path::new("/x/cfg/sway/config.d/50-local.conf"));
+        assert_eq!(local_shortcuts_file(&env), Path::new("/x/cfg/sway/config.d/99-local.conf"));
     }
 }

@@ -16,7 +16,7 @@ loaded: the package's file in the package session, or
 .I ~/.config/sway/config
 otherwise. The include lines are followed on disk as Sway does (~, environment variables, globs and paths
 relative to the including file), so a binding added in
-.I ~/.config/sway/config.d/50\-local.conf
+.I ~/.config/sway/config.d/99\-local.conf
 shows up by itself. A later binding with the same keys replaces the earlier one, as in Sway. Up to 8 levels
 of include, 256 files and 1 MiB per file are read.
 .PP

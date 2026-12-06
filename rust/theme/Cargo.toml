@@ -16,6 +16,9 @@ path = "src/main.rs"
 
 [dependencies]
 swaydesk-common.workspace = true
+# Só a lógica (sem GTK): as linhas do 99-local.conf que vencem os painéis e o app Telas, para o aviso do login
+swaydesk-displays-logic.workspace = true
+swaydesk-settings-logic.workspace = true
 # Só o GdkPixbuf, sem o GTK: lê o papel de parede para a cor automática
 gdk-pixbuf.workspace = true
 libc.workspace = true

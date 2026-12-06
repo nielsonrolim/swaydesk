@@ -33,8 +33,8 @@ for module in "${qt_modules[@]}"; do
   case $module in "" | compose | wayland | fcitx | fcitx5) ;; *) other="QT_IM_MODULES=$QT_IM_MODULES" ;; esac
 done
 case ${XMODIFIERS-} in "" | @im=fcitx | @im=fcitx5 | @im=none) ;; *) other="XMODIFIERS=$XMODIFIERS" ;; esac
-# Um ibus-daemon (ou o fcitx 4) que o usuário sobe no 50-local.conf não põe variável nenhuma: os dois brigariam
-# pelo input method do Sway. Só os deste usuário; o exec do 50-local.conf pode vir depois deste (o Guia avisa)
+# Um ibus-daemon (ou o fcitx 4) que o usuário sobe no 99-local.conf não põe variável nenhuma: os dois brigariam
+# pelo input method do Sway. Só os deste usuário; o exec do 99-local.conf pode vir depois deste (o Guia avisa)
 for daemon in ibus-daemon fcitx; do
   if pgrep -u "$(id -u)" -x "$daemon" >/dev/null 2>&1; then
     other="$daemon running"

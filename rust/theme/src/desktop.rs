@@ -387,7 +387,7 @@ static SEAT_CURSOR: LazyLock<Regex> =
 const SWAY_DEFAULT_CURSOR_SIZE: u32 = 24;
 
 /// Os avisos do cursor para o generate: um cursor_theme que não está instalado (vale o automático) e uma linha seat
-/// num arquivo do config.d lido depois do 00-cursor.conf (o 50-local.conf, por exemplo), que vence o config com outro
+/// num arquivo do config.d lido depois do 00-cursor.conf (o 99-local.conf, por exemplo), que vence o config com outro
 /// tema ou tamanho. O cursor_warnings do desktop_config.py.
 pub fn cursor_warnings(config: &Config) -> Vec<String> {
     let mut warnings = Vec::new();
@@ -440,7 +440,7 @@ pub fn later_seat_cursors() -> Vec<(String, String, u32)> {
 
 /// O cursor do seat, no tamanho do cursor_size: vence a linha fixa do config do Sway (o Bibata), que fica para quem
 /// não gera os arquivos. Sem nenhum dos temas, o "default" do Xcursor, no mesmo tamanho: é o que o Sway usa sem linha
-/// seat, então o tema não muda. Uma linha seat do usuário fica no config.d/50-local.conf, lido depois deste
+/// seat, então o tema não muda. Uma linha seat do usuário fica no config.d/99-local.conf, lido depois deste
 /// 00-cursor.conf, e vence.
 pub fn sway_cursor(theme: Option<&str>, size: u32) -> String {
     match theme {
@@ -512,7 +512,7 @@ fn program_swayfx(program: impl AsRef<std::ffi::OsStr>) -> Option<Option<(u32, u
 }
 
 /// O config.d/00-keys.conf: os atalhos de todos os perfis (base.conf) e os do perfil do shortcuts, com o caminho
-/// inteiro da pasta desta sessão (config::keys_dir). Lido antes do 50-local.conf, que vale mais. O sway-keys o
+/// inteiro da pasta desta sessão (config::keys_dir). Lido antes do 99-local.conf, que vale mais. O sway-keys o
 /// regrava a cada início e reload da sessão.
 pub fn sway_keys(config: &Config, keys: &Path) -> String {
     let keys = keys.display();

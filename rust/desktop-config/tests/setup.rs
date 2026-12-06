@@ -73,8 +73,10 @@ fn first_login_copies_the_skel_and_generates() {
         assert_eq!(std::fs::read(home.join(rel)).unwrap(), std::fs::read(repo().join("home-copy").join(skel)).unwrap(), "{rel}");
     }
     assert!(std::fs::symlink_metadata(home.join(".config/sway-desktop")).is_err());
-    let local = std::fs::read_to_string(home.join(".config/sway/config.d/50-local.conf")).unwrap();
-    assert!(local.ends_with("input type:keyboard {\n    xkb_layout   br\n    xkb_variant  abnt2\n}\n"), "{local}");
+    let local = std::fs::read_to_string(home.join(".config/sway/config.d/99-local.conf")).unwrap();
+    assert!(!local.lines().any(|l| l.starts_with("input")), "{local}");
+    let system = std::fs::read_to_string(home.join(".config/sway/config.d/10-system-keyboard.conf")).unwrap();
+    assert!(system.ends_with("input type:keyboard {\n    xkb_layout   br\n    xkb_variant  abnt2\n}\n"), "{system}");
     let pinned = std::fs::read_to_string(home.join(".local/share/sway-dock/pinned")).unwrap();
     assert!(pinned.lines().any(|l| l == "kitty"), "{pinned}");
     // O generate: as cores da Waybar e a folha da sessão do pacote, que as importa
@@ -170,7 +172,7 @@ fn an_old_pinned_file_with_nemo_not_installed_is_migrated_once() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// O 50-local.conf de uma conta nova vem na língua da sessão: espanhol com o LANG es_ES, inglês sem língua
+// O 99-local.conf de uma conta nova vem na língua da sessão: espanhol com o LANG es_ES, inglês sem língua
 #[test]
 fn the_local_file_comes_in_the_language_of_the_session() {
     let base = std::env::temp_dir().join(format!("swaydesk-setup-lang-{}", std::process::id()));
@@ -182,8 +184,47 @@ fn the_local_file_comes_in_the_language_of_the_session() {
         let out = setup_with_env(&home, &base.join("sem-teclado"), "/usr/bin:/bin",
                                  &[("LANG", Path::new(lang)), ("SWAY_I18N_LOCALEDIR", &locale)]);
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        let local = std::fs::read_to_string(home.join(".config/sway/config.d/50-local.conf")).unwrap();
+        let local = std::fs::read_to_string(home.join(".config/sway/config.d/99-local.conf")).unwrap();
         assert!(local.starts_with(start), "{lang}: {local}");
     }
     let _ = std::fs::remove_dir_all(&base);
+}
+
+// O upgrade que renomeia o 50-local.conf com uma linha que passa a vencer a Central: o setup termina sem esperar, e o
+// aviso chega uma vez, pelo busctl (aqui um falso que anota as chamadas), quando o servidor de notificações responde
+#[test]
+fn the_rename_notice_is_sent_once_after_the_setup() {
+    let dir = tempdir();
+    let home = dir.join("home");
+    let config_d = home.join(".config/sway/config.d");
+    std::fs::create_dir_all(&config_d).unwrap();
+    std::fs::write(config_d.join("50-local.conf"), "input type:keyboard xkb_layout us\n").unwrap();
+    std::fs::write(config_d.join("80-input.conf"), "input type:keyboard xkb_layout br\n").unwrap();
+    let keyboard = dir.join("keyboard");
+    std::fs::write(&keyboard, "XKBLAYOUT=\"br\"\n").unwrap();
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let calls = dir.join("calls");
+    let fake = bin.join("busctl");
+    std::fs::write(&fake, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n", calls.display())).unwrap();
+    std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+    let out = setup_with_path(&home, &keyboard, &format!("{}:/usr/bin:/bin", bin.display()));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(config_d.join("99-local.conf").exists());
+    let notice = home.join(".local/state/swaydesk/notices/user-conf-renamed");
+    let start = std::time::Instant::now();
+    while notice.exists() && start.elapsed() < std::time::Duration::from_secs(20) {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert!(!notice.exists(), "the notice was not sent");
+    let calls = std::fs::read_to_string(&calls).unwrap();
+    let notify: Vec<&str> = calls.lines().filter(|l| l.contains(" Notify ")).collect();
+    assert_eq!(notify.len(), 1, "{calls}");
+    assert!(notify[0].contains("50-local.conf is now 99-local.conf") && notify[0].contains("Settings and Displays: 1."), "{calls}");
+    // O próximo login não avisa de novo
+    let out = setup_with_path(&home, &keyboard, &format!("{}:/usr/bin:/bin", bin.display()));
+    assert!(out.status.success());
+    assert!(!home.join(".local/state/swaydesk/notices").read_dir().map(|mut d| d.next().is_some()).unwrap_or(false));
+    let _ = std::fs::remove_dir_all(&dir);
 }

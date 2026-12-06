@@ -11,6 +11,7 @@ use swaydesk_common::i18n::tr;
 use swaydesk_displays_logic::conf;
 use swaydesk_displays_logic::config::{commands, safe_name, OutputConfig, Transform, SCALE_MAX, SCALE_MIN};
 use swaydesk_displays_logic::geometry::{self, Rect};
+use swaydesk_displays_logic::local;
 use swaydesk_displays_logic::outputs::{self, Mode, Output};
 use swaydesk_displays_logic::pending;
 use swaydesk_displays_logic::profiles::{self, Profile, Profiles};
@@ -163,6 +164,8 @@ pub(crate) struct Page {
     vrr: SwitchRow,
     tearing: SwitchRow,
     info: gtk4::Label,
+    /// As linhas do 99-local.conf que valem para a tela escolhida (vencem o app)
+    local_notice: gtk4::Label,
     apply_button: gtk4::Button,
     reset_button: gtk4::Button,
     outputs: RefCell<Vec<Output>>,
@@ -291,6 +294,12 @@ impl Page {
         hint.set_xalign(0.0);
         hint.add_css_class("dim-label");
         content.append(&hint);
+        let local_notice = gtk4::Label::new(None);
+        local_notice.set_wrap(true);
+        local_notice.set_xalign(0.0);
+        local_notice.add_css_class("dim-label");
+        local_notice.set_visible(false);
+        content.append(&local_notice);
         content.append(&map);
         content.append(&top);
         content.append(&grid);
@@ -320,6 +329,7 @@ impl Page {
             vrr,
             tearing,
             info,
+            local_notice,
             apply_button,
             reset_button: reset_button.clone(),
             outputs: RefCell::new(Vec::new()),
@@ -596,6 +606,7 @@ impl Page {
             }
             self.vrr.note.set_text(&note);
             self.tearing.show(edit.tearing.is_some(), edit.tearing == Some(true), edit.enabled);
+            self.show_local(output);
         }
         drop(edits);
         drop(outputs);
@@ -605,6 +616,20 @@ impl Page {
         self.reset_button.set_sensitive(dirty);
         self.updating.set(false);
         self.area.queue_draw();
+    }
+
+    /// O aviso das linhas do 99-local.conf que valem para a tela: o serviço as aplica de novo depois do perfil,
+    /// no login e no reload, então vencem o que se escolhe aqui. Lido a cada vez: o arquivo é do usuário
+    fn show_local(&self, output: &Output) {
+        let text = std::fs::read_to_string(local::path()).unwrap_or_default();
+        let lines = local::lines_for(&local::layout_lines(&text), &[(output.name.clone(), output.identity())]);
+        let numbers: Vec<String> = lines.iter().map(usize::to_string).collect();
+        self.local_notice.set_text(&if numbers.is_empty() {
+            String::new()
+        } else {
+            fill_one(&tr("Set in your 99-local.conf, which wins over this app for this screen. Lines: %s"), &numbers.join(", "))
+        });
+        self.local_notice.set_visible(!numbers.is_empty());
     }
 
     fn show_info(&self, text: &str) {

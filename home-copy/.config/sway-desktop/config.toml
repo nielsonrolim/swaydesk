@@ -46,7 +46,7 @@ components = "auto"
 
 # O perfil de atalhos: "swaydesk" (o padrão, como no KDE), "i3", "sway" (o padrão do Sway), "hyprland", "niri" ou "dwm" (com o Alt no lugar
 # do Super, como no dwm). A Ajuda (Super+F1) troca e mostra as teclas; à mão, rode sway-desktop-config generate
-# e swaymsg reload. O config.d/50-local.conf vale mais que qualquer perfil
+# e swaymsg reload. O config.d/99-local.conf vale mais que qualquer perfil
 shortcuts = "swaydesk"
 
 # Os perfis de energia (Economia, Equilibrado, Desempenho) no popup Sistema da barra. "auto": só num

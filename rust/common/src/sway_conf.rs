@@ -1,8 +1,11 @@
 //! Os arquivos que os apps gravam no `~/.config/sway/config.d` (o 90-displays.conf das Telas, o 80-input.conf
-//! dos painéis Teclado e Mouse e touchpad): onde ficam e como se gravam. O Sway os lê no login, depois do
-//! 50-local.conf.
+//! dos painéis Teclado e Mouse e touchpad): onde ficam e como se gravam. O Sway os lê no login, antes do
+//! 99-local.conf, que é do usuário e vale mais.
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+
+/// O arquivo do usuário no `config.d`, lido por último: o que ele diz vence o que os apps gravam.
+pub const USER_FILE: &str = "99-local.conf";
 
 /// O arquivo `name` no `config.d` do Sway: `$XDG_CONFIG_HOME/sway/config.d` (só um caminho absoluto), senão o
 /// `~/.config/sway/config.d`.
@@ -54,6 +57,58 @@ pub fn save(file: &Path, text: &str) -> std::io::Result<()> {
         let _ = std::fs::remove_file(&tmp);
     }
     result
+}
+
+/// Uma linha de um bloco: o número dela no texto (a partir de 1) e o texto (sem o comentário, aparado).
+pub type Line = (usize, String);
+
+/// Os blocos `<keyword> <critério>` de um texto do config do Sway (`input`, `output`): o critério (sem as aspas) e
+/// as linhas dele. As três formas do Sway: `<keyword> <c> {` … `}`, a chave na linha de baixo, e
+/// `<keyword> <c> resto` (uma linha só).
+pub fn numbered_blocks(text: &str, keyword: &str) -> Vec<(String, Vec<Line>)> {
+    let prefix = format!("{keyword} ");
+    let mut out = Vec::new();
+    let mut opening: Option<String> = None;
+    let mut inside: Option<(String, Vec<Line>)> = None;
+    for (number, line) in text.lines().enumerate().map(|(i, line)| (i + 1, line)) {
+        let line = line.split('#').next().unwrap_or("").trim();
+        let was_opening = opening.take();
+        if line.is_empty() {
+            opening = was_opening;
+            continue;
+        }
+        if let Some((criteria, lines)) = inside.as_mut() {
+            if line == "}" {
+                out.push((std::mem::take(criteria), std::mem::take(lines)));
+                inside = None;
+            } else {
+                lines.push((number, line.to_string()));
+            }
+            continue;
+        }
+        if line == "{" {
+            if let Some(criteria) = was_opening {
+                inside = Some((criteria, Vec::new()));
+            }
+            continue;
+        }
+        let Some(rest) = line.strip_prefix(&prefix) else { continue };
+        let rest = rest.trim();
+        let (criteria, tail) = match rest.strip_prefix('"') {
+            Some(quoted) => match quoted.split_once('"') {
+                Some((c, t)) => (c, t.trim()),
+                None => continue,
+            },
+            None => rest.split_once(char::is_whitespace).map_or((rest, ""), |(c, t)| (c, t.trim())),
+        };
+        let criteria = criteria.to_string();
+        match tail {
+            "" => opening = Some(criteria),
+            "{" => inside = Some((criteria, Vec::new())),
+            _ => out.push((criteria, vec![(number, tail.to_string())])),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -143,5 +198,22 @@ mod tests {
         let dir = temp("home-git");
         std::fs::create_dir_all(dir.0.join(".git")).unwrap();
         save(&dir.0.join(".config/sway/config.d/80-input.conf"), "x\n").unwrap();
+    }
+
+    #[test]
+    fn reads_the_three_block_forms() {
+        let text = "output DSI-1 scale 2 # mine\n\
+                    output \"Dell U 7\" {\n    pos 0 0\n\n    mode 1920x1080\n}\n\
+                    output HDMI-A-1\n{\n  disable\n}\n\
+                    input * xkb_layout br\n";
+        assert_eq!(
+            numbered_blocks(text, "output"),
+            vec![
+                ("DSI-1".to_string(), vec![(1, "scale 2".to_string())]),
+                ("Dell U 7".to_string(), vec![(3, "pos 0 0".to_string()), (5, "mode 1920x1080".to_string())]),
+                ("HDMI-A-1".to_string(), vec![(9, "disable".to_string())]),
+            ]
+        );
+        assert_eq!(numbered_blocks(text, "input"), vec![("*".to_string(), vec![(11, "xkb_layout br".to_string())])]);
     }
 }

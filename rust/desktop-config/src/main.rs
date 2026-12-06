@@ -10,6 +10,7 @@
 //!      sway-desktop-config setup         (só em Rust) cada login na sessão do pacote swaydesk-desktop: copia do
 //!                                        skel o que falta no ~, acerta o teclado e o ~/.XCompose e faz o generate
 //! --check: só confere que o binário carrega.
+mod notices;
 mod waybar;
 
 use std::path::Path;
@@ -262,12 +263,20 @@ fn main() -> ExitCode {
         ["generate"] => if write_files(&config, false).is_some() { ExitCode::SUCCESS } else { ExitCode::from(1) },
         ["setup"] => {
             let keyboard = std::env::var_os("SWAY_DESKTOP_KEYBOARD").map(std::path::PathBuf::from).unwrap_or_else(|| "/etc/default/keyboard".into());
-            if let Err(err) = setup::setup(&setup::skel_dir(), &dc::home(), &keyboard) {
+            let state = swaydesk_common::dirs::state_dir();
+            if let Err(err) = setup::setup_with_state(&setup::skel_dir(), &dc::home(), &keyboard, &state) {
                 eprintln!("{}", fill_one(&tr("could not write: %s"), &err.to_string()));
                 return ExitCode::from(1);
             }
+            // Os avisos esperam a sessão subir, num processo à parte: o login segue
+            notices::spawn_if_pending(&setup::notices_dir(&state));
             // A config.toml pode ter acabado de chegar do skel
             if write_files(&config::load(), false).is_some() { ExitCode::SUCCESS } else { ExitCode::from(1) }
+        }
+        // Fora do usage, de propósito: o setup o chama
+        ["notices"] => {
+            notices::run(&setup::notices_dir(&swaydesk_common::dirs::state_dir()));
+            ExitCode::SUCCESS
         }
         ["apply"] => {
             let Some(written) = write_files(&config, true) else { return ExitCode::from(1) };

@@ -4,13 +4,16 @@
 //! Sem perfil, fica o que o Sway escolheu. Uma mudança feita à mão (swaymsg, o bindswitch da tampa) com o
 //! mesmo conjunto não é desfeita: só a troca de conjunto e o reload contam.
 //! Antes do perfil, o serviço e o apply desfazem uma prévia que ficou sem resposta (o app caiu com a pergunta
-//! aberta), pelo arquivo pendente.
+//! aberta), pelo arquivo pendente. Depois do perfil (aplicado agora ou não), as linhas `output` de layout do
+//! 99-local.conf do usuário valem de novo: o que está escrito à mão vence o app, no login, no reload e ao plugar um
+//! monitor.
 use std::process::ExitCode;
 use std::sync::mpsc;
 use std::time::Duration;
 
 use swaydesk_common::resident;
 use swaydesk_displays_logic::config::{commands, OutputConfig};
+use swaydesk_displays_logic::local;
 use swaydesk_displays_logic::outputs;
 use swaydesk_displays_logic::pending;
 use swaydesk_displays_logic::plan::{self, Plan};
@@ -49,10 +52,32 @@ pub fn apply_profile(why: &str) -> Option<Vec<String>> {
             Err(err) => warn(&format!("could not apply the profile: {err}")),
         },
     }
+    // Também sem perfil aplicado agora: no login e no reload, o Sway leu o 90-displays.conf, e um `output *
+    // allow_tearing` do usuário só vence mandado pelo nome (local::commands)
+    apply_local(why);
     // A rede de segurança: nenhuma tela ligada (um perfil ou um config de outro conjunto) liga todas. O
     // Aplicar do app tem a volta em 15 s; isto cobre o que o Sway e o serviço fazem sozinhos
     rescue_screens(why);
     Some(set)
+}
+
+/// As linhas `output` de layout do 99-local.conf, de novo por cima do perfil (o Sway as leu depois do
+/// 90-displays.conf, e o perfil acabou de passar por cima delas). Sem o arquivo, nada.
+fn apply_local(why: &str) {
+    let Ok(text) = std::fs::read_to_string(local::path()) else { return };
+    let list = sway::get_outputs().unwrap_or_default();
+    let internal: Vec<String> = list.iter().filter(|o| outputs::is_internal(&o.name)).map(|o| o.identity()).collect();
+    let lines = local::with_lid(local::layout_lines(&text), plan::lid_closed(plan::LID_ROOT.as_ref()), &internal);
+    let names: Vec<String> = list.iter().map(|o| o.name.clone()).collect();
+    let command = local::commands(&lines, &names);
+    if command.is_empty() {
+        return;
+    }
+    let numbers: Vec<String> = lines.iter().map(|l| l.line.to_string()).collect();
+    match sway::run(&command) {
+        Ok(()) => warn(&format!("99-local.conf wins over the profile: lines {} ({why})", numbers.join(", "))),
+        Err(err) => warn(&format!("99-local.conf, lines {}: {err}", numbers.join(", "))),
+    }
 }
 
 /// Se nenhuma tela está ligada, liga todas e confere no Sway que ligou. O Sway responde "ok" mesmo quando o

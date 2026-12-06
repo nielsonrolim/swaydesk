@@ -141,7 +141,7 @@ fn flags_continuations_and_quotes() {
 fn includes_follow_globs_tilde_env_and_relative_paths() {
     let tmp = Tmp::new();
     tmp.write(".config/sway/config.d/10-a.conf", "### Local\n## From A\nbindsym a exec a\n");
-    tmp.write(".config/sway/config.d/50-local.conf", "## From local\nbindsym b exec b\n");
+    tmp.write(".config/sway/config.d/99-local.conf", "## From local\nbindsym b exec b\n");
     tmp.write(".config/sway/config.d/.hidden.conf", "bindsym h exec h\n");
     tmp.write(".config/sway/rel/r.conf", "bindsym r exec r\n");
     tmp.write("env/e.conf", "bindsym e exec e\n");
@@ -160,7 +160,7 @@ fn includes_follow_globs_tilde_env_and_relative_paths() {
 #[test]
 fn a_later_bind_with_the_same_keys_wins() {
     let tmp = Tmp::new();
-    tmp.write(".config/sway/config.d/50-local.conf", "## Foot instead\nbindsym --no-warn Ctrl+Alt+t exec foot\n");
+    tmp.write(".config/sway/config.d/99-local.conf", "## Foot instead\nbindsym --no-warn Ctrl+Alt+t exec foot\n");
     let text = "set $mod Mod4\n## Workspaces\nbindsym $mod+1 workspace 1\nbindsym $mod+2 workspace 2\n\
                 ## Terminal\nbindsym Ctrl+Alt+t exec kitty\ninclude ~/.config/sway/config.d/*\nbindsym Shift+Mod4+2 exec two\n";
     let main = tmp.write(".config/sway/config", text);
@@ -222,10 +222,10 @@ fn include_cycles_depth_and_size_are_limited() {
 
 #[test]
 fn globs() {
-    assert!(matches("*", "50-local.conf"));
+    assert!(matches("*", "99-local.conf"));
     assert!(matches("*.conf", "a.conf"));
     assert!(!matches("*.conf", "a.conf.bak"));
-    assert!(matches("[0-9]?-*", "50-local"));
+    assert!(matches("[0-9]?-*", "99-local"));
     assert!(!matches("[!0-9]*", "50"));
     assert!(matches("a*b*c", "aXbYbc"));
     assert!(!matches("a?", "a"));

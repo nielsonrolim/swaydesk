@@ -1750,6 +1750,8 @@ dependencies = [
  "regex",
  "serde_json",
  "swaydesk-common",
+ "swaydesk-displays-logic",
+ "swaydesk-settings-logic",
  "toml 0.8.23",
 ]
 

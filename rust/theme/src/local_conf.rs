@@ -1,6 +1,6 @@
-//! O modelo do `~/.config/sway/config.d/50-local.conf` de uma conta nova, na língua da sessão: os comentários
+//! O modelo do `~/.config/sway/config.d/99-local.conf` de uma conta nova, na língua da sessão: os comentários
 //! são textos do catálogo (os msgid em inglês), e os exemplos de config ficam como estão. O
-//! `home-copy/.config/sway/config.d/50-local.conf` do repositório (o do `install.sh` e o skel do pacote) é
+//! `home-copy/.config/sway/config.d/99-local.conf` do repositório (o do `install.sh` e o skel do pacote) é
 //! este modelo em português, e um teste confere que os dois não se afastam.
 //!
 //! Cada comentário é um msgid só, com as quebras de linha dentro: quem traduz quebra as linhas na sua língua
@@ -26,7 +26,7 @@ pub fn template(tr: &dyn Fn(&str) -> String) -> String {
         }
     };
 
-    comment(&mut out, tr("Settings for this machine only: shortcuts, displays, keyboard, mouse and apps. Sway reads this file\nafter the Swaydesk shortcuts (and the chosen shortcut profile), so what is here takes precedence."));
+    comment(&mut out, tr("Settings for this machine only: shortcuts, displays, keyboard, mouse and apps. Sway reads this file\nlast, after the Swaydesk shortcuts and what the apps save, so what is here takes precedence."));
     comment(&mut out, tr("The file is yours: neither the installation nor the updates overwrite it. To go back to the template,\ndelete it and log in again."));
     comment(&mut out, tr("Uncomment what you want and run swaymsg reload in a terminal. An error here shows up in a Sway bar at\nthe top of the screen, with the line of the problem."));
     comment(&mut out, tr("The Swaydesk Help (Super+F1) shows the shortcuts in use, with the changes of this file already in. A\n\"##\" comment right above a shortcut is the description shown there."));
@@ -44,7 +44,7 @@ pub fn template(tr: &dyn Fn(&str) -> String) -> String {
     raw(&mut out, &["# ## Open another terminal", "# bindsym Mod4+F12 exec kitty"]);
 
     heading(&mut out, tr("Display: the output name comes from `swaymsg -t get_outputs`"));
-    comment(&mut out, tr("The Displays app saves the displays in config.d/90-displays.conf, read after this file: what you\nchoose there takes precedence over an output line here."));
+    comment(&mut out, tr("The Displays app saves the displays in config.d/90-displays.conf, read before this file: an output line\nhere takes precedence over what you choose there."));
     raw(&mut out, &["# output HDMI-A-1 mode 1920x1080@60Hz scale 1"]);
 
     heading(&mut out, tr("Keyboard: two layouts (the switching shortcut is in the Help: Super+Space in the swaydesk profile)"));
@@ -54,7 +54,7 @@ pub fn template(tr: &dyn Fn(&str) -> String) -> String {
     raw(&mut out, &["# input type:pointer {", "#     left_handed    enabled", "#     natural_scroll enabled", "# }"]);
 
     heading(&mut out, tr("Programs when the session starts"));
-    // TRANSLATORS: the name of an example program in the 50-local.conf template (exec my-program), with no spaces
+    // TRANSLATORS: the name of an example program in the 99-local.conf template (exec my-program), with no spaces
     raw(&mut out, &[&format!("# exec {}", one_line(&tr("my-program")).replace(' ', "-"))]);
 
     heading(&mut out, tr("Apps on workspaces"));
@@ -84,7 +84,7 @@ mod tests {
     // O modelo do repositório (install.sh e skel) é o deste módulo em português, byte a byte
     #[test]
     fn the_portuguese_template_is_the_one_of_the_repository() {
-        let file = std::fs::read_to_string(repo().join("home-copy/.config/sway/config.d/50-local.conf")).unwrap();
+        let file = std::fs::read_to_string(repo().join("home-copy/.config/sway/config.d/99-local.conf")).unwrap();
         assert_eq!(translated("pt_BR.UTF-8"), file);
     }
 

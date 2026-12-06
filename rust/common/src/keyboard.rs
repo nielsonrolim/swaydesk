@@ -1,6 +1,5 @@
 //! O teclado do sistema: o `/etc/default/keyboard` (Debian, Ubuntu), senão o do systemd (Arch). A cada
-//! login, a sessão do pacote o grava no `50-local.conf`, como o `keyboard_block` do install.sh, enquanto
-//! ninguém mexer no bloco; a tela de login o aplica no Sway dela.
+//! login, a sessão do pacote o grava no `10-system-keyboard.conf`, como o `keyboard_block` do install.sh; a tela de login o aplica no Sway dela.
 use std::path::{Path, PathBuf};
 
 /// Os arquivos do systemd, na ordem em que o localectl os usa.
@@ -136,7 +135,7 @@ pub fn is_us_intl(text: &str) -> bool {
     })
 }
 
-/// O começo e o fim do cabeçalho do bloco do teclado do sistema no `50-local.conf`.
+/// O começo e o fim do cabeçalho do bloco do teclado do sistema que o install.sh gravava no arquivo do usuário.
 const BLOCK_HEAD: &str = "\n# --- Teclado do sistema (";
 const BLOCK_HEAD_END: &str = "), lido na instalação ---\n";
 
@@ -162,7 +161,7 @@ pub fn keyboard_block_titled(title: &str, text: &str) -> String {
     block
 }
 
-/// Onde está o bloco do teclado do sistema num `50-local.conf`: do `\n` antes do cabeçalho até o `}\n` que o
+/// Onde está o bloco do teclado do sistema num arquivo do usuário: do `\n` antes do cabeçalho até o `}\n` que o
 /// fecha, o mesmo texto que o `keyboard_block_text` gera. None: sem bloco (ou sem o fim dele).
 pub fn find_block(conf: &str) -> Option<std::ops::Range<usize>> {
     let start = conf.find(BLOCK_HEAD)?;

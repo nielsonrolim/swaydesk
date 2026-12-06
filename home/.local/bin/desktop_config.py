@@ -1032,7 +1032,7 @@ SWAY_DEFAULT_CURSOR_SIZE = 24  # o do Sway numa linha seat sem tamanho
 
 def cursor_warnings(config):
     """Os avisos do cursor para o generate: um cursor_theme que não está instalado (vale o automático) e uma linha
-    seat num arquivo do config.d lido depois do 00-cursor.conf (o 50-local.conf, por exemplo), que vence o config
+    seat num arquivo do config.d lido depois do 00-cursor.conf (o 99-local.conf, por exemplo), que vence o config
     com outro tema ou tamanho. O cursor_warnings do rust/theme."""
     warnings = []
     theme = cursor_theme(config.cursor_theme)
@@ -1191,7 +1191,7 @@ def sway_effects(effects, swayfx):
 def sway_cursor(theme, size=CURSOR_SIZE):
     """O cursor do seat, no tamanho do cursor_size: vence a linha fixa do config do Sway (o Bibata). Sem nenhum, o
     tema "default" do Xcursor, no mesmo tamanho: é o que o Sway usa sem linha seat, então o tema não muda. Uma linha
-    seat do usuário fica no config.d/50-local.conf, lido depois deste 00-cursor.conf, e vence."""
+    seat do usuário fica no config.d/99-local.conf, lido depois deste 00-cursor.conf, e vence."""
     if theme:
         return f"{GENERATED}: the installed cursor\nseat seat0 xcursor_theme {theme} {size}\n"
     return (f"{GENERATED}: none of the cursors ({', '.join(CURSOR_THEMES)}) is installed; the default stays\n"

@@ -75,7 +75,7 @@ environment. GTK 4 and Qt 6 apps follow at once; older ones (GTK 3, Qt 5, Electr
 other value exits 2 and changes nothing. The seat gets the cursor theme the desktop uses: cursor_theme in config.toml
 when that theme is installed, otherwise Bibata Modern Classic, Capitaine where it is missing, or Xcursor's default theme
 with neither. The sizes listed by \fBcursor\fR are that theme's. A seat line of your own in
-~/.config/sway/config.d/50-local.conf is read after the generated one and wins again at the next reload or login;
+~/.config/sway/config.d/99-local.conf is read after the generated one and wins again at the next reload or login;
 \fBswaydesk\-desktop\-config generate\fR warns when it sets another theme or size.
 .TP
 .B effects
