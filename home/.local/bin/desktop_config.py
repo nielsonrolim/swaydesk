@@ -355,17 +355,18 @@ def load_system(file):
 _PRINTED = set()
 
 
-def load():
+def load(quiet=False):
     """A config do usuário, com a camada do sistema por baixo do [enabled]; os avisos vão para o stderr, cada um uma
     vez por processo: um componente lê a config várias vezes (a paleta, as traduções, cada recarga), e o mesmo aviso
     saía de novo no sway.log a cada leitura. Um aviso novo (o arquivo mudou) ainda sai; o mesmo texto, corrigido e
     depois de volta, só sai de novo quando o processo reinicia. Cada um começa com o nome do programa e termina com o
-    arquivo, entre parênteses. O load do config.rs."""
+    arquivo, entre parênteses. Com quiet, sem os avisos: as consultas do sway-desktop-config (get, enabled, waybar),
+    que os scripts da sessão fazem a cada login; o generate e o setup avisam. O load do config.rs."""
     config, warnings = load_config(path())
     system, system_warnings = load_system(system_path())
     # O programa na frente (um grep conta um aviso por processo) e o arquivo no fim (o que corrigir)
     for warning, file in [(w, path()) for w in warnings] + [(w, system_path()) for w in system_warnings]:
-        if warning not in _PRINTED:
+        if not quiet and warning not in _PRINTED:
             _PRINTED.add(warning)
             print(f"{program_name()}: {warning} ({file})", file=sys.stderr)
     return with_system(config, system)

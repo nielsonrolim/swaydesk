@@ -210,7 +210,9 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
     }
-    let config = config::load();
+    // As consultas que os scripts fazem a cada login ficam sem os avisos da config: o generate e o setup avisam
+    let query = matches!(args.first().map(String::as_str), Some("get" | "enabled" | "waybar"));
+    let config = if query { config::load_quiet() } else { config::load() };
     // O cursor que o config pede e não vale: um tema que não está instalado, ou uma linha seat do config.d por cima
     if matches!(args.as_slice(), [c] if c == "generate" || c == "apply") {
         for warning in dc::cursor_warnings(&config) {

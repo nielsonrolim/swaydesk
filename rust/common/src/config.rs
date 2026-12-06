@@ -641,6 +641,16 @@ pub fn load_system(file: &Path) -> (Config, Vec<String>) {
 /// depois de volta, só sai de novo quando o processo reinicia. Cada um começa com o nome do programa e termina com o
 /// arquivo, entre parênteses. O load do desktop_config.py.
 pub fn load() -> Config {
+    load_with(true)
+}
+
+/// O load sem os avisos: as consultas do swaydesk-desktop-config (get, enabled, waybar), que os scripts da sessão
+/// fazem a cada login; o generate e o setup avisam.
+pub fn load_quiet() -> Config {
+    load_with(false)
+}
+
+fn load_with(warn: bool) -> Config {
     let (user_file, system_file) = (path(), system_path());
     let (config, warnings) = load_config(&user_file);
     let (system, system_warnings) = load_system(&system_file);
@@ -651,7 +661,7 @@ pub fn load() -> Config {
     let program = program.unwrap_or_else(|| "swaydesk".into());
     let all = warnings.into_iter().map(|w| (w, &user_file)).chain(system_warnings.into_iter().map(|w| (w, &system_file)));
     for (warning, file) in all {
-        if !printed.contains(&warning) {
+        if warn && !printed.contains(&warning) {
             eprintln!("{program}: {warning} ({})", file.display());
             printed.insert(warning);
         }
