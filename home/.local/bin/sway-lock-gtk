@@ -442,7 +442,17 @@ class LockApp:
         self.windows[monitor] = window
         self.show_caps()
         if self.locked:  # um monitor ligado com a tela já bloqueada
+            self.background_when_sized(window)
+
+    def background_when_sized(self, window, tries=50):
+        """O fundo de um monitor ligado com a tela bloqueada. O GDK o anuncia 0x0, e o tamanho chega depois: até 5 s,
+        de 100 em 100 ms, como no bloqueio em Rust. Sem tamanho, a tela ficava cinza (item 18 da 0.2.1)."""
+        geometry = window.monitor.get_geometry()
+        if geometry.width > 0 and geometry.height > 0:
+            window.size = (geometry.width, geometry.height)
             threading.Thread(target=self.load_backgrounds, args=({window.size},), daemon=True).start()
+        elif tries > 0 and self.windows.get(window.monitor) is window:
+            GLib.timeout_add(100, lambda: self.background_when_sized(window, tries - 1))  # None: uma vez só
 
     def remove_monitor(self, monitor):
         window = self.windows.pop(monitor, None)

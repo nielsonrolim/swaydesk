@@ -137,8 +137,11 @@ def cover_size(src_w, src_h, width, height):
 
 def make_blur(wallpaper, width, height, env=os.environ, keep=4):
     """Gera o fundo desfocado do monitor, se faltar, e apaga os mais velhos (fica com os `keep` mais
-    novos, que cobrem alguns monitores e o papel de parede anterior). Devolve o caminho, ou None sem papel de parede. Usa o GdkPixbuf,
+    novos, que cobrem alguns monitores e o papel de parede anterior). Devolve o caminho, ou None sem papel de parede
+    ou sem tamanho. Usa o GdkPixbuf,
     sem GTK: reduzir e ampliar duas vezes é barato e basta para o fundo."""
+    if width <= 0 or height <= 0:
+        return None  # um monitor que ainda não tem tamanho (ligado com a tela bloqueada)
     path = blur_path(wallpaper, width, height, env)
     if path is None:
         return None
