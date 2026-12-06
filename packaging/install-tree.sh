@@ -50,7 +50,7 @@ CALENDAR_MODULES=(waybar_holidays.py)
 PYTHON_LOCK=(sway-lock-gtk sway_lock.py sway_pam.py waybar_media.py)
 # O swaydesk-desktop: os scripts que o config do Sway e o da Waybar do pacote chamam, além dos auxiliares, e a sessão (o sway-session e o sway-gpu, que no --system vão para /usr/local/bin). O
 # tests/test_packaging.py confere que todo programa que as configs chamam está num pacote
-SESSION_SCRIPTS=(sway-after-env sway-if-enabled sway-waybar sway-env-cleanup sway-polkit-agent sway-update-notifier
+SESSION_SCRIPTS=(sway-after-env sway-if-enabled sway-component sway-waybar sway-env-cleanup sway-polkit-agent sway-update-notifier
                  sway-language-packs
                  blueman-agent bing-wallpaper sway-super sway-resize sway-master sway-ws sway-launcher
                  sway-portal-gtk sway-has-display sway-updates waybar-updates sway-autostart

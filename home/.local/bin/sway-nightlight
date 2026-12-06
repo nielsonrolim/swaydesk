@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Luz noturna: deixa a tela mais quente pelo gammastep.
-# uso: sway-nightlight off|on|auto|status|restore
+# uso: sway-nightlight off|on|auto|status|restore|suspend
 #      sway-nightlight schedule [INÍCIO FIM]
 #   on        sempre mais quente (4500 K)
 #   auto      no horário de ~/.config/gammastep/config.ini
@@ -8,6 +8,8 @@
 #             estiver rodando. Com nightlight = false no [enabled], a sessão não liga o modo salvo:
 #             sem o gammastep, é off, e não uma falha
 #   restore   no início da sessão, volta ao último modo
+#   suspend   para o gammastep sem mudar o modo salvo: o interruptor da luz noturna desligado na Central
+#             (o off gravaria "off" como o modo escolhido); o restore volta a ele
 #   schedule  mostra "INÍCIO FIM", ou grava novos horários (HH:MM); FIM precisa vir antes de
 #             INÍCIO no mesmo dia, como 18:00 e 06:00: o gammastep não aceita outra forma
 #   watch     interno: espera o fim do período para trocar o gammastep sem a tela piscar
@@ -277,6 +279,13 @@ case ${1:-} in
     serialize
     stop_watch
     available && apply "$(saved)"
+    ;;
+  suspend)
+    serialize
+    stop_watch
+    stop_running off
+    rm -f "$pidfile"
+    "$bin/waybar-notify" waybar-brightness
     ;;
   off|on|auto)
     if ! available; then

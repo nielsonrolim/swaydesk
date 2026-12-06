@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Mantém um componente da sessão no ar: a dock, a grade de apps, o Alt+Tab e o OSD. O config do Sway o abre no
+# login e a Central de Configurações o liga e desliga na hora (Configurações → Desktop), sem um login novo.
+#   run NOME   o laço: abre o programa e o reabre se ele cair, enquanto o Sway responder e o NOME estiver ligado
+#              no [enabled] (conferido a cada volta). Um segundo run do mesmo NOME não abre outro.
+#   stop NOME  encerra o laço e o programa, e só volta com o laço fora do ar (até 5 s): um run logo depois sobe de
+#              novo. A Central grava o [enabled] antes: se o stop perder a corrida, o laço vê a chave desligada e
+#              não reabre.
+# O run não abre um segundo programa quando um já roda fora do laço (o laço antigo do config de uma sessão
+# aberta antes da atualização): sai com 4.
+# Como no sway-if-enabled, um erro do sway-desktop-config nunca desliga nada.
+# uso: sway-component run|stop dock|app_grid|switcher|osd
+set -u
+self=$(readlink -f "$0")
+# O irmão: o de ~/.local/bin (os dotfiles, onde o install.sh liga os binários em Rust) ou, na sessão do pacote,
+# o da pasta deste script
+sibling() {
+  if [[ ${SWAYDESK_SESSION-} != package && -x $HOME/.local/bin/$1 ]]; then
+    printf '%s' "$HOME/.local/bin/$1"
+  else
+    printf '%s' "${self%/*}/$1"
+  fi
+}
+usage() {
+  echo "usage: sway-component run|stop dock|app_grid|switcher|osd" >&2
+  exit 2
+}
+(($# == 2)) || usage
+action=$1
+name=$2
+# O programa e os nomes do processo (o comm, até 15 caracteres): o lançador e o binário em Rust
+case $name in
+  dock) program=(sway-dock) names=(sway-dock swaydesk-dock) ;;
+  app_grid) program=(sway-drawer start) names=(sway-drawer swaydesk-drawer) ;;
+  switcher) program=(sway-switcher daemon) names=(sway-switcher swaydesk-switch) ;;
+  osd) program=(sway-osd-bar) names=(sway-osd-bar swaydesk-osd-ba) ;;
+  *) usage ;;
+esac
+dir=${XDG_RUNTIME_DIR:-/run/user/$UID}/swaydesk
+lock=$dir/component-$name.lock
+pidfile=$dir/component-$name.pid
+childfile=$dir/component-$name.child
+
+enabled() {
+  "$(sibling sway-desktop-config)" enabled "$name"
+  (($? != 1))
+}
+
+run() {
+  mkdir -p -m 700 "$dir" || exit 1
+  # A trava fica com o laço enquanto ele roda; o programa não a herda (9>&-)
+  exec 9>"$lock"
+  flock -n 9 || exit 0
+  local n
+  for n in "${names[@]}"; do
+    # Sem os zumbis (-r): um programa que acabou de sair e ainda não foi recolhido não conta
+    if pgrep -u "$UID" -r D,I,R,S,T,t -x "$n" >/dev/null; then
+      echo "sway-component: $n is already running outside sway-component (a session started before the update?): not starting another" >&2
+      exit 4
+    fi
+  done
+  # O TERM do stop passa pelo EXIT: os arquivos do PID saem junto
+  trap 'rm -f "$pidfile" "$childfile"' EXIT
+  trap 'exit 143' TERM
+  echo "$$" >"$pidfile"
+  local child rc
+  while swaymsg -t get_version >/dev/null 2>&1 && enabled; do
+    "$(sibling "${program[0]}")" "${program[@]:1}" 9>&- &
+    child=$!
+    echo "$child" >"$childfile"
+    wait "$child"
+    rc=$?
+    # O sway-drawer start sai com 3 quando não pode ficar (outra grade no ar): não insiste
+    [[ $name == app_grid && $rc == 3 ]] && break
+    sleep "${SWAYDESK_COMPONENT_DELAY:-1}"
+  done
+}
+
+# O PID é o do laço deste NOME, de verdade: um arquivo velho com o número reaproveitado não mata outro processo
+is_loop() {
+  [[ $1 =~ ^[0-9]+$ && -r /proc/$1/cmdline ]] || return 1
+  local args
+  args=$(tr '\0' '\n' <"/proc/$1/cmdline")
+  [[ $args == *sway-component$'\n'run$'\n'"$name" ]]
+}
+
+parent_of() {
+  local stat
+  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+  stat=${stat##*) }
+  read -r _ ppid _ <<<"$stat"
+  printf '%s' "$ppid"
+}
+
+# No ar e não zumbi (um zumbi já saiu: só falta quem o recolha)
+alive() {
+  local stat
+  stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+  stat=${stat##*) }
+  [[ ${stat:0:1} != Z ]]
+}
+
+stop() {
+  [[ -e $lock ]] || exit 0
+  exec 9>>"$lock"
+  # Ninguém com a trava: nenhum laço no ar
+  if flock -n 9; then
+    exit 0
+  fi
+  local loop child=
+  loop=$(cat "$pidfile" 2>/dev/null)
+  is_loop "$loop" || exit 0
+  # O filho, conferido antes de o laço sair (depois, ele muda de pai)
+  child=$(cat "$childfile" 2>/dev/null)
+  if ! [[ $child =~ ^[0-9]+$ && -r /proc/$child/stat && $(parent_of "$child") == "$loop" ]]; then
+    child=
+  fi
+  kill -TERM "$loop" 2>/dev/null
+  [[ -n $child ]] && kill -TERM "$child" 2>/dev/null
+  # Até o laço soltar a trava, e o programa sair: um run logo depois não acha a trava presa nem o programa velho
+  if ! flock -w 5 9; then
+    echo "sway-component: the $name loop did not stop" >&2
+    exit 1
+  fi
+  local i
+  for ((i = 0; i < 50; i++)); do
+    [[ -n $child ]] && alive "$child" || break
+    sleep 0.1
+  done
+  exit 0
+}
+
+case $action in
+  run) run ;;
+  stop) stop ;;
+  *) usage ;;
+esac

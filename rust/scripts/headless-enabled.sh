@@ -47,7 +47,9 @@ export WAYLAND_DISPLAY=wayland-1 SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock)
 failed=0
 ok() { printf 'ok      %s\n' "$1"; }
 fail() { printf 'FALHOU  %s\n' "$1"; failed=1; }
-running() { pgrep -x "$1" >/dev/null; }
+# Sem os zumbis: o contêiner não tem um init que recolha os órfãos, e o programa que o sway-component stop
+# encerrou ficaria contado como no ar
+running() { ps -eo stat=,comm= | awk -v name="$1" '$2 == name && $1 !~ /^Z/ { found = 1 } END { exit !found }'; }
 wait_running() {  # nome, 1 ou 0
   for _ in $(seq $ticks); do
     if running "$1"; then [ "$2" = 1 ] && return 0; else [ "$2" = 0 ] && return 0; fi
@@ -93,4 +95,34 @@ swaymsg -q 'exec ~/.local/bin/sway-if-enabled dock ~/.local/bin/sway-dock'
 swaymsg -q 'exec ~/.local/bin/sway-if-enabled app_grid ~/.local/bin/sway-drawer start'
 wait_running sway-dock 1 && ok "dock = true: a dock sobe" || { fail "a dock não subiu"; tail -20 /tmp/sway.log; }
 wait_running sway-drawer 1 && ok "app_grid = true: a grade sobe" || fail "a grade não subiu"
+
+# Na hora, pelo sway-component (o laço do config do Sway, que a Central liga e desliga): sem um login novo
+# A dock e a grade de antes (sem o laço) saem de vez: um pkill no meio da subida (o lançador em Python antes do
+# exec) não as pega, e a que sobra seria a de fora do laço que o run se recusa a dobrar
+for _ in $(seq $ticks); do
+  pkill -x sway-dock; pkill -x sway-drawer
+  if ! running sway-dock && ! running sway-drawer; then
+    sleep 1
+    ! running sway-dock && ! running sway-drawer && break
+  fi
+  sleep 0.1
+done
+swaymsg -q 'exec ~/.local/bin/sway-component run dock'
+swaymsg -q 'exec ~/.local/bin/sway-component run app_grid'
+wait_running sway-dock 1 && ok "sway-component run: a dock sobe" || fail "o run não subiu a dock"
+wait_running sway-drawer 1 && ok "sway-component run: a grade sobe" || fail "o run não subiu a grade"
+config false false true
+"$HOME/.local/bin/sway-component" stop dock
+"$HOME/.local/bin/sway-component" stop app_grid
+wait_running sway-dock 0 && ok "desligada na hora, a dock sai" || fail "a dock não saiu"
+wait_running sway-drawer 0 && ok "desligada na hora, a grade sai" || fail "a grade não saiu"
+sleep 2
+running sway-dock && fail "a dock voltou depois do stop" || ok "e a dock não volta"
+running sway-drawer && fail "a grade voltou depois do stop" || ok "e a grade não volta"
+timeout 10 "$HOME/.local/bin/sway-drawer"; rc=$?
+sleep 1
+[ $rc = 0 ] && ! running sway-drawer && ok "o Super não abre a grade desligada na hora" || fail "o sway-drawer abriu ou falhou ($rc)"
+config true true true
+swaymsg -q 'exec ~/.local/bin/sway-component run dock'
+wait_running sway-dock 1 && ok "ligada de novo na hora, a dock volta" || fail "a dock não voltou"
 exit $failed

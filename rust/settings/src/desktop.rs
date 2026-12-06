@@ -13,7 +13,7 @@ use swaydesk_common::config;
 use swaydesk_common::config_edit::{self, Edit, Value};
 use swaydesk_common::i18n::tr;
 use swaydesk_common::paths;
-use swaydesk_settings_logic::desktop::{apply_for, profile_choices, Apply, Program, Serial, BAR_LABELS, SWITCHES};
+use swaydesk_settings_logic::desktop::{apply_for, exec_line, live_command, loads_sway_component, profile_choices, Apply, Program, Serial, BAR_LABELS, SWITCHES};
 use swaydesk_settings_logic::layers::{Layers, Source};
 
 /// O texto (já traduzido) com o %(name)s trocado.
@@ -56,6 +56,40 @@ fn waybar_restart() -> Option<PathBuf> {
     paths::in_session_loop("sway-waybar")
 }
 
+/// Se os componentes ligam e desligam na hora: o config que o Sway carregou abre os laços pelo sway-component (as
+/// sessões do Swaydesk desde a 0.2.1), e ele existe. Pelo config no ar, e não pelo disco: uma sessão aberta antes
+/// de atualizar para a 0.2.1 tem os laços antigos, e um run abriria uma segunda dock. Num Sway puro (os snippets),
+/// no próximo login, como antes. Lido uma vez: o config no ar só muda num login novo.
+fn live_here() -> bool {
+    static LIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LIVE.get_or_init(|| {
+        if std::env::var_os("SWAYSOCK").is_none() || paths::in_session_loop("sway-component").is_none() {
+            return false;
+        }
+        let mut command = std::process::Command::new("swaymsg");
+        command.args(["-t", "get_config"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        swaydesk_ui::cmd::child_env(&mut command)
+            .output()
+            .is_ok_and(|out| out.status.success() && loads_sway_component(&String::from_utf8_lossy(&out.stdout)))
+    })
+}
+
+/// Liga ou desliga KEY na hora, pelo estado que está no disco agora (o último clique vale). Ligar vai pelo `swaymsg
+/// exec`: o componente sobe com o ambiente da sessão, como no login, e não como filho da Central. Desligar roda
+/// aqui e espera (o stop só volta com o laço fora do ar): assim o Serial põe o desligar antes do próximo ligar.
+fn apply_live(key: &str) -> Result<(), String> {
+    let on = load().enabled(key).on;
+    let Some((name, args)) = live_command(key, on) else { return Ok(()) };
+    let Some(program) = paths::in_session_loop(name) else { return Ok(()) };
+    let applied = if on {
+        let line = exec_line(&program, args).ok_or_else(|| tr("The change was saved, but not applied"))?;
+        run_ok(std::path::Path::new("swaymsg"), &["exec", &line])
+    } else {
+        run_ok(&program, args)
+    };
+    applied.then_some(()).ok_or_else(|| tr("The change was saved, but not applied"))
+}
+
 /// O pacote do desktop-config, que o painel nomeia quando ele falta
 const KEYS_PACKAGE: &str = "swaydesk-theme-tool";
 
@@ -91,7 +125,7 @@ fn apply(how: Apply) -> Result<(), String> {
             }
             None => Ok(()),
         },
-        Apply::Now | Apply::NextLogin => Ok(()),
+        Apply::Now | Apply::Live | Apply::NextLogin => Ok(()),
     }
 }
 
@@ -102,6 +136,7 @@ fn when_text(how: Apply) -> String {
         Apply::Waybar => tr("Changes apply when the bar restarts"),
         Apply::Keys if desktop_config().is_some() => tr("Changes apply at once"),
         Apply::Now => tr("Changes apply at once"),
+        Apply::Live if live_here() => tr("Changes apply at once"),
         _ => tr("Changes apply at the next login"),
     }
 }
@@ -120,6 +155,8 @@ struct Panel {
     /// Uma aplicação por vez: a da barra (sway-waybar restart) e a dos atalhos (desktop-config keys + reload)
     waybar_serial: RefCell<Serial>,
     keys_serial: RefCell<Serial>,
+    /// Um por componente: dois cliques seguidos no mesmo interruptor rodam um de cada vez, e o último lê o arquivo
+    live_serials: RefCell<std::collections::HashMap<String, Serial>>,
 }
 
 pub(crate) fn heading(text: &str, note: &str) -> gtk4::Box {
@@ -161,7 +198,33 @@ impl Panel {
             return;
         }
         self.reload();
-        self.run_apply(apply_for(key));
+        match apply_for(key) {
+            Apply::Live => self.run_live(key),
+            how => self.run_apply(how),
+        }
+    }
+
+    /// Liga ou desliga o componente na hora (na sessão do Swaydesk), um pedido por vez por componente.
+    fn run_live(self: &Rc<Self>, key: &str) {
+        if live_here() && self.live_serials.borrow_mut().entry(key.to_string()).or_default().request() {
+            self.spawn_live(key.to_string());
+        }
+    }
+
+    fn spawn_live(self: &Rc<Self>, key: String) {
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let job = key.clone();
+            let result = gio::spawn_blocking(move || apply_live(&job)).await.unwrap_or_else(|_| Err(tr("The change was saved, but not applied")));
+            let Some(panel) = weak.upgrade() else { return };
+            if let Err(err) = result {
+                panel.show_error(&err);
+            }
+            let again = panel.live_serials.borrow_mut().get_mut(&key).is_some_and(|serial| serial.finished());
+            if again {
+                panel.spawn_live(key);
+            }
+        });
     }
 
     /// Aplica a mudança, uma por vez por tipo (o Serial): um clique durante um `sway-waybar restart` só pede mais
@@ -191,7 +254,7 @@ impl Panel {
         match how {
             Apply::Waybar => Some(&self.waybar_serial),
             Apply::Keys => Some(&self.keys_serial),
-            Apply::Now | Apply::NextLogin => None,
+            Apply::Now | Apply::Live | Apply::NextLogin => None,
         }
     }
 
@@ -224,6 +287,9 @@ impl Panel {
             Some(with(tr("Not installed (%(package)s)"), "package", package))
         } else if state.source == Source::System {
             Some(tr("Set by the system"))
+        } else if !key.starts_with("bar.") && apply_for(key) == Apply::NextLogin && live_here() {
+            // O resto da seção vale na hora; este (o aviso de atualizações), só no próximo login
+            Some(tr("Changes apply at the next login"))
         } else {
             None
         };
@@ -354,9 +420,10 @@ pub fn page() -> gtk4::Widget {
         filling: std::cell::Cell::new(false),
         waybar_serial: RefCell::default(),
         keys_serial: RefCell::default(),
+        live_serials: RefCell::default(),
     });
 
-    content.append(&heading(&tr("Desktop components"), &when_text(Apply::NextLogin)));
+    content.append(&heading(&tr("Desktop components"), &when_text(Apply::Live)));
     content.append(&panel.switches);
     content.append(&heading(&tr("Bar modules"), &when_text(Apply::Waybar)));
     content.append(&panel.bar);

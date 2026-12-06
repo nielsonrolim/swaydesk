@@ -2,6 +2,8 @@
 //! módulos do [enabled.bar], o programa que cada interruptor liga (para dizer quando não está instalado) e como
 //! cada mudança passa a valer.
 
+use std::path::Path;
+
 use swaydesk_common::config::SHORTCUT_PROFILES;
 
 use crate::n_;
@@ -91,6 +93,8 @@ pub enum Apply {
     Waybar,
     /// O desktop-config keys e o swaymsg reload (o perfil de atalhos)
     Keys,
+    /// Liga e desliga o componente na hora, na sessão do Swaydesk ([`live_command`])
+    Live,
     /// No próximo login (os componentes da sessão, o idioma)
     NextLogin,
 }
@@ -103,9 +107,52 @@ pub fn apply_for(key: &str) -> Apply {
         // O ícone do tempo é um processo novo a cada minuto (interval 60 no config da Waybar), que relê a cidade;
         // o calendário lê o país a cada vez que abre
         "weather_location" | "holidays" => Apply::Now,
-        // Os do [enabled] (o sway-if-enabled só olha no login) e o locale (o ambiente da sessão)
+        // Os componentes da sessão: ligados e desligados na hora (live_command)
+        "dock" | "app_grid" | "switcher" | "osd" | "nightlight" | "bing_wallpaper" => Apply::Live,
+        // O update_notifier (o gnome-software --gapplication-service é o processo de uma janela aberta da loja: matá-lo a
+        // fecharia), os outros do [enabled] (o sway-if-enabled só olha no login) e o locale (o ambiente da sessão)
         _ => Apply::NextLogin,
     }
+}
+
+/// O programa da sessão (o laço do config do Sway) e os argumentos que ligam (`on`) ou desligam KEY na hora; None:
+/// nada a rodar.
+pub fn live_command(key: &str, on: bool) -> Option<(&'static str, &'static [&'static str])> {
+    let args: &'static [&'static str] = match (key, on) {
+        ("dock", true) => &["run", "dock"],
+        ("dock", false) => &["stop", "dock"],
+        ("app_grid", true) => &["run", "app_grid"],
+        ("app_grid", false) => &["stop", "app_grid"],
+        ("switcher", true) => &["run", "switcher"],
+        ("switcher", false) => &["stop", "switcher"],
+        ("osd", true) => &["run", "osd"],
+        ("osd", false) => &["stop", "osd"],
+        // O off gravaria "off" como o modo escolhido: o suspend só para o gammastep, e o restore volta ao modo
+        ("nightlight", true) => return Some(("sway-nightlight", &["restore"])),
+        ("nightlight", false) => return Some(("sway-nightlight", &["suspend"])),
+        // Desligado, o wallpaper do dia fica a imagem atual
+        ("bing_wallpaper", true) => return Some(("bing-wallpaper", &["sway"])),
+        _ => return None,
+    };
+    Some(("sway-component", args))
+}
+
+/// Se o config do Sway (o `swaymsg -t get_config`, em JSON) abre os componentes pelo sway-component.
+pub fn loads_sway_component(config: &str) -> bool {
+    let Ok(reply) = serde_json::from_str::<serde_json::Value>(config) else { return false };
+    let Some(text) = reply.get("config").and_then(|c| c.as_str()) else { return false };
+    // Um comentário (#) não conta
+    text.lines().map(str::trim_start).any(|line| line.starts_with("exec") && line.contains("sway-component run"))
+}
+
+/// A linha do `swaymsg exec` (o Sway a passa ao sh), com cada parte entre aspas simples; None se o caminho tiver uma.
+pub fn exec_line(program: &Path, args: &[&str]) -> Option<String> {
+    let program = program.to_str()?;
+    std::iter::once(program)
+        .chain(args.iter().copied())
+        .map(|part| (!part.contains('\'')).then(|| format!("'{part}'")))
+        .collect::<Option<Vec<_>>>()
+        .map(|parts| parts.join(" "))
 }
 
 /// Uma aplicação por vez: dois cliques seguidos na barra não podem rodar dois `sway-waybar restart` juntos (os dois
@@ -233,8 +280,54 @@ mod tests {
         assert_eq!(apply_for("weather_location"), Apply::Now);
         assert_eq!(apply_for("shortcuts"), Apply::Keys);
         assert_eq!(apply_for("holidays"), Apply::Now);
-        assert_eq!(apply_for("dock"), Apply::NextLogin);
         assert_eq!(apply_for("update_notifier"), Apply::NextLogin);
         assert_eq!(apply_for("locale"), Apply::NextLogin);
+    }
+
+    #[test]
+    fn the_session_components_switch_at_once() {
+        for key in ["dock", "app_grid", "switcher", "osd", "nightlight", "bing_wallpaper"] {
+            assert_eq!(apply_for(key), Apply::Live, "{key}");
+        }
+        // O gnome-software --gapplication-service é o mesmo processo de uma janela aberta da loja: matá-lo a fecharia
+        assert_eq!(apply_for("update_notifier"), Apply::NextLogin);
+        assert!(SWITCHES.iter().filter(|s| apply_for(s.key) == Apply::Live).all(|s| live_command(s.key, true).is_some()));
+    }
+
+    #[test]
+    fn each_live_switch_names_what_turns_it_on_and_off() {
+        for key in ["dock", "app_grid", "switcher", "osd"] {
+            assert_eq!(live_command(key, true), Some(("sway-component", &["run", key][..])));
+            assert_eq!(live_command(key, false), Some(("sway-component", &["stop", key][..])));
+        }
+        // O off gravaria "off" como o modo escolhido; o suspend para o gammastep e deixa o modo para o restore
+        assert_eq!(live_command("nightlight", true), Some(("sway-nightlight", &["restore"][..])));
+        assert_eq!(live_command("nightlight", false), Some(("sway-nightlight", &["suspend"][..])));
+        // Desligado, o wallpaper do dia fica a imagem atual
+        assert_eq!(live_command("bing_wallpaper", true), Some(("bing-wallpaper", &["sway"][..])));
+        assert_eq!(live_command("bing_wallpaper", false), None);
+        assert_eq!(live_command("update_notifier", true), None);
+        assert_eq!(live_command("bar.weather", true), None);
+    }
+
+    #[test]
+    fn live_only_where_the_running_config_has_the_new_loops() {
+        let new = r#"{"config": "exec $bin/sway-if-enabled dock $bin/sway-after-env $bin/sway-component run dock\n"}"#;
+        let old = r#"{"config": "exec $bin/sway-if-enabled dock $bin/sway-after-env sh -c 'while swaymsg -t get_version >/dev/null 2>&1; do $bin/sway-dock; sleep 1; done'\n"}"#;
+        assert!(loads_sway_component(new));
+        assert!(!loads_sway_component(old), "uma sessão aberta antes da atualização: os laços antigos");
+        assert!(!loads_sway_component(r#"{"config": "exec swaydesk-sway-unit swaydesk-dock.service"}"#), "um Sway puro");
+        // Um comentário não conta
+        assert!(!loads_sway_component(r##"{"config": "# exec $bin/sway-component run dock\n"}"##));
+    }
+
+    #[test]
+    fn the_exec_line_quotes_the_program_and_refuses_a_quote() {
+        let line = exec_line(Path::new("/usr/lib/swaydesk/sway-component"), &["run", "dock"]);
+        assert_eq!(line.as_deref(), Some("'/usr/lib/swaydesk/sway-component' 'run' 'dock'"));
+        let home = exec_line(Path::new("/home/a b/.local/bin/sway-nightlight"), &["restore"]);
+        assert_eq!(home.as_deref(), Some("'/home/a b/.local/bin/sway-nightlight' 'restore'"));
+        // O Sway passa a linha ao sh: uma aspa no caminho a quebraria (ou rodaria outra coisa)
+        assert_eq!(exec_line(Path::new("/home/a'b/.local/bin/sway-component"), &["run", "dock"]), None);
     }
 }

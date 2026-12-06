@@ -83,8 +83,9 @@ exec $bin/sway-updates store
 # o sway-sessionmgr responde ao Reboot e ao Shutdown, e sai com o Sway
 exec $bin/sway-sessionmgr
 # Indicador de volume e brilho: o sway-osd muda o nível e avisa o sway-osd-bar, que aparece por 1 s.
-# O laço o reabre se ele cair e depois de uma troca de tema, que o encerra para ele ler as cores novas
-exec $bin/sway-if-enabled osd $bin/sway-after-env sh -c 'while swaymsg -t get_version >/dev/null 2>&1; do $bin/sway-osd-bar; sleep 1; done'
+# O laço (sway-component) o reabre se ele cair e depois de uma troca de tema, que o encerra para ele ler as cores
+# novas; a Central o liga e desliga na hora
+exec $bin/sway-if-enabled osd $bin/sway-after-env $bin/sway-component run osd
 # Agente de segredos (janela de senha). Ícone e menu próprios: waybar-network.
 # Sem ícone na bandeja: no Ubuntu e no Debian, em Wayland ele ignora o --no-indicator e se
 # registra nela. Em X11 (Xwayland) ele obedece, e o do Mint, sem appindicator, já roda assim.
@@ -98,7 +99,7 @@ exec $bin/sway-if-enabled clipboard_history wl-paste --type image --watch cliphi
 # O resto (um PDF ou arquivo copiado como bytes); texto e imagem ficam com os dois acima
 exec $bin/sway-if-enabled clipboard_history wl-paste --watch $bin/sway-clip-store
 # A ordem de uso das janelas para o Alt+Tab (sway-switcher, com o seletor na tela). O laço o reabre se cair
-exec $bin/sway-if-enabled switcher $bin/sway-after-env sh -c 'while swaymsg -t get_version >/dev/null 2>&1; do $bin/sway-switcher daemon; sleep 1; done'
+exec $bin/sway-if-enabled switcher $bin/sway-after-env $bin/sway-component run switcher
 # O layout de cada conjunto de monitores (o app Telas) ao plugar e desplugar. O laço o reabre se cair; o
 # código 3 (sem o swaydesk-displays, como nos dotfiles sem --rust) o encerra. Com displays = false no
 # [enabled], só os perfis automáticos (o serviço, a tampa e o resgate com todas as telas desligadas) param:
@@ -108,11 +109,12 @@ exec $bin/sway-if-enabled displays $bin/sway-after-env sh -c 'while swaymsg -t g
 bindswitch --reload --locked lid:on exec $bin/sway-if-enabled displays $bin/sway-displays apply
 bindswitch --reload --locked lid:off exec $bin/sway-if-enabled displays $bin/sway-displays apply
 # Grade de apps (sway-drawer) residente e escondida; o Super e o botão da dock só a mostram. No laço, como a
-# dock: se ela sair, volta (o sway-theme a reabre só com pkill). O 3 é a grade desligada no [enabled]
-exec $bin/sway-if-enabled app_grid $bin/sway-after-env sh -c 'while swaymsg -t get_version >/dev/null 2>&1; do $bin/sway-drawer start; [ $? -eq 3 ] && break; sleep 1; done'
+# dock: se ela sair, volta (o sway-theme a reabre só com pkill). O 3 é a grade desligada no [enabled]. O laço é o
+# do sway-component, que a Central liga e desliga na hora
+exec $bin/sway-if-enabled app_grid $bin/sway-after-env $bin/sway-component run app_grid
 # Dock (config em ~/.config/sway-dock/config.toml). O laço a reabre se cair
-# O laço termina junto com o Sway: sem isso sobreviveria ao logout e abriria um segundo dock
-exec $bin/sway-if-enabled dock $bin/sway-after-env sh -c 'while swaymsg -t get_version >/dev/null 2>&1; do $bin/sway-dock; sleep 1; done'
+# O laço (sway-component) termina junto com o Sway: sem isso sobreviveria ao logout e abriria um segundo dock
+exec $bin/sway-if-enabled dock $bin/sway-after-env $bin/sway-component run dock
 exec $bin/sway-if-enabled bing_wallpaper sh -c 'sleep 5; $bin/bing-wallpaper sway'
 # Bloqueio, tela e suspensão por inatividade: os tempos estão em sway-idle
 # (a cafeína troca o swayidle em execução; no login ela volta a desligada)
