@@ -1331,6 +1331,13 @@ pub fn effect_text(effects: &Effects, key: &str) -> Option<String> {
     })
 }
 
+/// A linha que o `effects` mostra quando o corner_radius em vigor não é o escrito (os cantos retos).
+pub fn effects_note(config: &Config) -> Option<String> {
+    let written = config.effects.corner_radius;
+    (config.window_effects().corner_radius != written)
+        .then(|| format!("# corners = \"square\": the default corner_radius ({written}) is in force as 0"))
+}
+
 /// As linhas do sway-theme effects: cada chave do [effects] com o valor em uso.
 pub fn effects_lines(effects: &Effects) -> Vec<String> {
     config::EFFECT_KEYS.iter().filter_map(|key| effect_text(effects, key).map(|text| format!("{key} = {text}"))).collect()
@@ -1576,6 +1583,18 @@ pub fn accent_auto() -> Result<Auto, Error> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_effects_output_says_when_square_corners_win_over_the_default_radius() {
+        let note = |text: &str| effects_note(&swaydesk_common::config::parse_config(text).0);
+        assert_eq!(note(""), None);
+        assert_eq!(note("corners = \"square\"\n[effects]\ncorner_radius = 4"), None);
+        assert_eq!(note("corners = \"square\"\n[effects]\ncorner_radius = 0"), None);
+        assert_eq!(
+            note("corners = \"square\"").as_deref(),
+            Some("# corners = \"square\": the default corner_radius (10) is in force as 0")
+        );
+    }
+
     #[test]
     fn herdr_reload_reads_the_json_status() {
         let failed = r#"{"id":"cli:server:reload-config","result":{"diagnostics":["x"],"status":"failed","type":"config_reload"}}"#;

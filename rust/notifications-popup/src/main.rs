@@ -29,20 +29,22 @@ const TEXT_CHARS: i32 = 32;
 const CALL_MS: i32 = 3000;
 
 const CSS: &str = r#"
-.box { background: #38383d; border-radius: 10px; padding: 6px; }
+.box { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 6px; }
 .notif-list { background: transparent; }
 .notif-list row {
   background: transparent; border: none; box-shadow: none; outline-style: none;
-  border-radius: 8px; padding: 7px 8px; margin-bottom: 2px;
+  border-radius: $r-control; padding: 7px 8px; margin-bottom: 2px;
 }
 .notif-list row:last-child { margin-bottom: 0; }
-.notif-list row.clickable:hover { background: #4c4c50; }
-.notif-list button.off { padding: 2px 5px; color: #8a8a8f; opacity: 0; }
+.notif-list row.clickable:hover { background: $bg-hover-card; color: $fg-hover; }
+.notif-list .notif-app, .notif-list .notif-time { color: $dim-card; }
+.notif-list row.clickable:hover .notif-app, .notif-list row.clickable:hover .notif-time { color: $dim-hover; }
+.notif-list button.off { padding: 2px 5px; color: $dim-hover; opacity: 0; }
 .notif-list row:hover button.off { opacity: 1; }
 .notif-list button.off:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
-.notif-list button.opt.action { background: #4c4c50; }
-.notif-list button.opt.action:hover { background: #5a5a5f; }
-.detail { color: #8a8a8f; font-size: 11px; }
+.notif-list button.opt.action { background: $bg-action; color: $fg-hover; }
+.notif-list button.opt.action:hover { background: $bg-action-hover; }
+.detail { color: $dim; font-size: 11px; }
 "#;
 
 fn now() -> f64 {

@@ -50,47 +50,47 @@ const CSS: &str = r#"
 window { background: rgba(0, 0, 0, 0.35); }
 .card {
   margin: 24px;  /* room for the box-shadow (otherwise clipped to a square) */
-  background: rgba(46, 46, 51, 0.98);
+  background: $bg-modal;
   border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
+  border-radius: $r-panel;
   padding: 16px 18px;
   color: #dadada;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
 }
-.head-icon { font-family: "Symbols Nerd Font"; font-size: 22px; color: @accent; }
-.head-icon.rec { color: #fc4138; }
+.head-icon { font-family: "Symbols Nerd Font"; font-size: 22px; color: @accent_text; }
+.head-icon.rec { color: $danger; }
 .title  { font-size: 16px; font-weight: bold; color: #ffffff; }
-.section { color: #8a8a8f; font-size: 12px; font-weight: bold; }
-.hint   { color: #8a8a8f; font-size: 11px; }
+.section { color: $dim; font-size: 12px; font-weight: bold; }
+.hint   { color: $dim; font-size: 11px; }
 button.target {
-  background: #38383d; border: none; box-shadow: none; color: #dadada;
-  border-radius: 10px; padding: 12px 6px; min-width: 104px;
+  background: $bg-card; border: none; box-shadow: none; color: $fg-card;
+  border-radius: $r-box; padding: 12px 6px; min-width: 104px;
 }
-button.target:hover { background: #4c4c50; }
+button.target:hover { background: $bg-hover; color: $fg-hover; }
 button.target:focus-visible, button.target:focus { outline: none; box-shadow: inset 0 0 0 2px @accent; }
 .t-icon { font-family: "Symbols Nerd Font"; font-size: 28px; }
 .t-name { font-size: 13px; }
 .key {
-  font-size: 10px; color: #8a8a8f; background: #2e2e33;
-  border-radius: 4px; padding: 0 5px;
+  font-size: 10px; color: $dim; background: $bg-keycap;
+  border-radius: $r-chip; padding: 0 5px;
 }
 button.seg {
-  background: #38383d; border: none; box-shadow: none; color: #dadada;
-  padding: 6px 4px; border-radius: 8px; min-height: 0; font-size: 13px;
+  background: $bg-card; border: none; box-shadow: none; color: $fg-card;
+  padding: 6px 4px; border-radius: $r-control; min-height: 0; font-size: 13px;
 }
-button.seg:hover { background: #4c4c50; }
+button.seg:hover { background: $bg-hover; color: $fg-hover; }
 button.seg.active { background: @accent; color: @on_accent; }
 button.seg.active:hover { background: @accent_hover; }
 .seg-icon { font-family: "Symbols Nerd Font"; font-size: 14px; }
-switch { background: #38383d; border: none; border-radius: 12px; min-width: 52px; min-height: 24px; }
+switch { background: $bg-card; border: none; border-radius: $r-switch; min-width: 52px; min-height: 24px; }
 switch:checked { background: @accent; }
-switch slider { background: #8a8a8f; border-radius: 12px; border: none; box-shadow: none; min-width: 26px; min-height: 24px; margin: 0; }
+switch slider { background: $dim-card; border-radius: $r-knob; border: none; box-shadow: none; min-width: 26px; min-height: 24px; margin: 0; }
 switch:checked slider { background: #ffffff; }
 switch image { color: transparent; }
 .row-icon { font-family: "Symbols Nerd Font"; font-size: 16px; }
 .link-icon { font-family: "Symbols Nerd Font"; font-size: 14px; }
 button.link {
-  background: transparent; border: none; box-shadow: none; color: #8a8a8f;
+  background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
 button.link:hover { color: #ffffff; }

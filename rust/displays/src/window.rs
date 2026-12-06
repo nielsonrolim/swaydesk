@@ -22,7 +22,7 @@ use crate::{identify, sway, take_preview_lock, warn};
 /// Quanto tempo a prévia espera antes de voltar sozinha
 const CONFIRM_SECONDS: u32 = 15;
 /// O aviso por cima do mapa: escuro e translúcido, legível no tema claro e no escuro
-const CSS: &str = ".displays-info { background-color: rgba(0, 0, 0, 0.75); color: white; border-radius: 8px; padding: 6px 12px; }";
+const CSS: &str = ".displays-info { background-color: rgba(0, 0, 0, 0.75); color: white; border-radius: $r-control; padding: 6px 12px; }";
 /// A margem do mapa e a distância de encaixe, em pixels da tela do app
 const MAP_MARGIN: f64 = 24.0;
 const SNAP_PIXELS: f64 = 12.0;
@@ -192,7 +192,7 @@ impl Page {
         let palette = config::palette(&config::load());
         let provider = gtk4::CssProvider::new();
         // O destaque da config nos widgets (o interruptor, o Aplicar), em qualquer tema
-        provider.load_from_string(&format!("{}{CSS}", config::accent_css(&palette)));
+        provider.load_from_string(&swaydesk_common::tokens::expand(&format!("{}{CSS}", config::accent_css(&palette))));
         if let Some(display) = gdk::Display::default() {
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
         }

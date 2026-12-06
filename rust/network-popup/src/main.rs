@@ -56,10 +56,10 @@ fn wifi_lock(bars: u8) -> &'static str {
 }
 
 const CSS: &str = r#"
-.box { background: #38383d; border-radius: 10px; padding: 6px; }
-button.dev:disabled { color: #8a8a8f; }
+.box { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 6px; }
+button.dev:disabled { color: $dim-card; }
 button.link {
-  background: transparent; border: none; box-shadow: none; color: #8a8a8f;
+  background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
 button.link:hover { color: #ffffff; }

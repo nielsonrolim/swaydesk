@@ -160,7 +160,8 @@ fn show_cursor_sizes() -> ExitCode {
 }
 
 fn show_effects() -> ExitCode {
-    for line in st::effects_lines(&load_config(&path()).0.effects) {
+    let config = load_config(&path()).0;
+    for line in st::effects_lines(&config.effects).into_iter().chain(st::effects_note(&config)) {
         out!("{line}");
     }
     ExitCode::SUCCESS

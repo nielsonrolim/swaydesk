@@ -45,37 +45,38 @@ const ICON_IMAGE: &str = "\u{f0976}";
 const ICON_BINARY: &str = "\u{f0224}";
 
 const CSS: &str = r#"
-.box { background: #38383d; border-radius: 10px; padding: 6px; }
+.box { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 6px; }
 .clip-list { background: transparent; }
 .clip-list row {
   background: transparent; border: none; box-shadow: none; outline-style: none;
-  border-radius: 8px; padding: 7px 10px; margin-bottom: 2px;
+  border-radius: $r-control; padding: 7px 10px; margin-bottom: 2px;
 }
 .clip-list row:last-child { margin-bottom: 0; }
-.clip-list row:hover { background: #4c4c50; }
+.clip-list row:hover { background: $bg-hover-card; color: $fg-hover; }
+.clip-list row:hover:not(:selected) .dev-sub { color: $dim-hover; }
 .clip-list row:selected { background: @accent; color: @on_accent; }
 .clip-list row:selected label { color: @on_accent; }
 .clip-list row:selected:hover { background: @accent_hover; }
 .clip-list row:selected .dev-sub { color: @accent_soft; }
-.clip-list button.off { padding: 2px 5px; color: #8a8a8f; opacity: 0; }
+.clip-list button.off { padding: 2px 5px; color: $dim-hover; opacity: 0; }
 .clip-list row:hover button.off, .clip-list row:selected button.off,
 .clip-list button.off.on { opacity: 1; }
 .clip-list button.off:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
-.clip-list button.off.on { color: @accent; }
-.clip-list button.trash:hover { color: #fc4138; }
+.clip-list button.off.on { color: @accent_text_hover; }
+.clip-list button.trash:hover { color: $danger-hover; }
 .clip-list row:selected button.off, .clip-list row:selected button.off label { color: @on_accent; }
 .clip-list row:selected button.off:hover { background: alpha(@on_accent, 0.15); }
 entry {
-  background: #38383d; color: #dadada; border: none; box-shadow: none; outline: none;
-  border-radius: 8px; font-size: 13px; min-height: 0; padding: 6px 10px;
+  background: $bg-card; color: $fg-card; border: none; box-shadow: none; outline: none;
+  border-radius: $r-control; font-size: 13px; min-height: 0; padding: 6px 10px;
 }
 entry:focus-within { box-shadow: inset 0 0 0 1px @accent; }
 button.link {
-  background: transparent; border: none; box-shadow: none; color: #8a8a8f;
+  background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
 button.link:hover { color: #ffffff; }
-button.link.danger, button.link.danger:hover { color: #fc4138; }
+button.link.danger, button.link.danger:hover { color: $danger; }
 "#;
 
 /// A prévia numa linha: os espaços do Python (`str.split`), e "(vazio)" sem nada.

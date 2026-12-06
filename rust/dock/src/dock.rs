@@ -50,36 +50,36 @@ window { background: transparent; }
    faixa e o ponteiro na borda não chega (a mesma lição dos catchers dos popups) */
 window.hotspot { background: rgba(0, 0, 0, 0.01); }
 #dock {
-  background: rgba(46, 46, 51, 0.90);
-  border-radius: 12px;
+  background: $bg-dock;
+  border-radius: $r-panel;
   margin-bottom: 6px;
   padding: 6px 10px;
 }
 .dock-item {
-  color: #dadada; border-radius: 8px;
+  color: #dadada; border-radius: $r-control;
   padding: 4px 4px 2px 4px; margin: 0 4px;
 }
-.dock-item:hover { background-color: #4c4c50; }
+.dock-item:hover { background-color: $bg-hover; }
 /* Arrastado, com a animação ligada: levantado (a escala e a opacidade vêm do DragView) */
-.dock-item.dragging { background-color: #4c4c50; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45); }
+.dock-item.dragging { background-color: $bg-hover; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45); }
 .glyph { font-family: "Symbols Nerd Font"; }
 .dots { min-height: 4px; }
 .dot { min-width: 4px; min-height: 4px; border-radius: 2px; background: #8a8a8f; }
 .focused .dot { background: @accent; }
 .urgent .dot { background: #f27835; }
 popover.menu > contents {
-  background: #2e2e33; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px; padding: 4px; box-shadow: none;
+  background: $bg-menu; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: $r-control; padding: 4px; box-shadow: none;
 }
 popover.menu button {
   background: none; border: none; box-shadow: none; color: #dadada;
-  padding: 5px 10px; border-radius: 6px; font-size: 13px; min-height: 0;
+  padding: 5px 10px; border-radius: $r-item; font-size: 13px; min-height: 0;
 }
-popover.menu button:hover { background: #4c4c50; color: #ffffff; }
+popover.menu button:hover { background: $bg-hover; color: #ffffff; }
 popover.menu button > label { font-weight: normal; }
 popover.menu separator { background: rgba(255, 255, 255, 0.06); min-height: 1px; margin: 4px 0; }
 popover.tip > contents {
-  background: rgba(0, 0, 0, 0.80); color: #ffffff; border-radius: 6px; padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.80); color: #ffffff; border-radius: $r-item; padding: 4px 8px;
   box-shadow: none; font-size: 12px;
 }
 "#;
@@ -1502,12 +1502,12 @@ impl App {
             warn(&message);
         }
         let palette = config::palette(&config::load());
-        self.provider.load_from_string(&format!(
+        self.provider.load_from_string(&swaydesk_common::tokens::expand_for(&format!(
             "{}{}{CSS}.glyph {{ font-size: {}px; }}\n",
             config::accent_css(&palette),
             config::font_css(system_font_family().as_deref()),
             (config.icon_size as f64 * GLYPH_SCALE) as i64
-        ));
+        ), palette.look));
         *self.config.borrow_mut() = config;
     }
 

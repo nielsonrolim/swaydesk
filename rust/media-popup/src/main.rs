@@ -39,22 +39,22 @@ const ICON_PLAY: &str = "\u{f040a}";
 const ICON_PAUSE: &str = "\u{f03e4}";
 
 const CSS: &str = r#"
-.cover { background: #38383d; border-radius: 8px; }
-.cover-glyph { font-family: "Symbols Nerd Font"; font-size: 72px; color: #8a8a8f; }
+.cover { background: $bg-card; border-radius: $r-control; }
+.cover-glyph { font-family: "Symbols Nerd Font"; font-size: 72px; color: $dim-card; }
 .media-title { font-size: 15px; font-weight: bold; }
 .media-artist { font-size: 13px; }
-.media-album, .media-time { color: #8a8a8f; font-size: 12px; }
-.media-empty { color: #8a8a8f; font-size: 13px; }
+.media-album, .media-time { color: $dim; font-size: 12px; }
+.media-empty { color: $dim; font-size: 13px; }
 button.ctl {
   background: transparent; border: none; box-shadow: none; color: #dadada;
   font-family: "Symbols Nerd Font"; font-size: 20px; min-height: 0; min-width: 0;
-  padding: 4px 10px; border-radius: 18px;
+  padding: 4px 10px; border-radius: $r-pill-button;
 }
-button.ctl:hover { background: #4c4c50; }
-button.ctl:disabled { color: #5a5a5f; }
+button.ctl:hover { background: $bg-hover; color: $fg-hover; }
+button.ctl:disabled { color: $faint; }
 button.ctl.main { background: @accent; color: @on_accent; font-size: 22px; padding: 6px 12px; }
 button.ctl.main:hover { background: @accent_hover; }
-button.ctl.main:disabled { background: #38383d; color: #5a5a5f; }
+button.ctl.main:disabled { background: $bg-card; color: $faint; }
 "#;
 
 /// O tamanho da capa: cabe na área, com a proporção da imagem, ampliada no máximo MAX_ZOOM vezes.

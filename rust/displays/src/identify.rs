@@ -7,7 +7,7 @@ use swaydesk_displays_logic::outputs::Output;
 const SECONDS: u32 = 3;
 const CSS: &str = r#"
 .displays-identify-window { background: transparent; }
-.displays-identify { background: rgba(20, 20, 24, 0.88); border-radius: 18px; padding: 18px 28px; }
+.displays-identify { background: rgba(20, 20, 24, 0.88); border-radius: $r-card; padding: 18px 28px; }
 .displays-identify label { color: #ffffff; }
 .displays-identify .name { font-size: 40px; font-weight: bold; }
 .displays-identify .model { font-size: 16px; }
@@ -16,7 +16,7 @@ const CSS: &str = r#"
 pub fn show(outputs: &[Output]) {
     let Some(display) = gdk::Display::default() else { return };
     let provider = gtk4::CssProvider::new();
-    provider.load_from_string(CSS);
+    provider.load_from_string(&swaydesk_common::tokens::expand_for(CSS, swaydesk_common::config::load().look()));
     gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
     let monitors = display.monitors();
     for i in 0..monitors.n_items() {

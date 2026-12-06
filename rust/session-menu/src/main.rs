@@ -64,23 +64,23 @@ const CSS: &str = r#"
 window { background: rgba(0, 0, 0, 0.45); }
 .card {
   margin: 24px;
-  background: rgba(46, 46, 51, 0.98);
+  background: $bg-modal;
   border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
+  border-radius: $r-panel;
   padding: 18px 20px;
   color: #dadada;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
 }
-.head-icon { font-family: "Symbols Nerd Font"; font-size: 30px; color: @accent; }
+.head-icon { font-family: "Symbols Nerd Font"; font-size: 30px; color: @accent_text; }
 .title  { font-size: 16px; font-weight: bold; color: #ffffff; }
-.sub    { color: #8a8a8f; font-size: 12px; }
-.hint   { color: #8a8a8f; font-size: 11px; }
+.sub    { color: $dim; font-size: 12px; }
+.hint   { color: $dim; font-size: 11px; }
 button.act {
-  background: #38383d; border: none; box-shadow: none; color: #dadada; outline: none;
-  border-radius: 10px; padding: 16px 8px 12px 8px; min-width: 104px;
+  background: $bg-card; border: none; box-shadow: none; color: $fg-card; outline: none;
+  border-radius: $r-box; padding: 16px 8px 12px 8px; min-width: 104px;
 }
 /* Só o botão com o foco tem cor: é o que o Enter ativa */
-button.act:hover { background: #4c4c50; color: #ffffff; }
+button.act:hover { background: $bg-hover; color: #ffffff; }
 button.act:focus { background: @accent; color: @on_accent; }
 button.act.warn:focus { background: #f27835; color: #ffffff; }
 button.act.danger:focus { background: #fc4138; color: #ffffff; }
@@ -88,17 +88,17 @@ button.act:focus { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
 .a-icon { font-family: "Symbols Nerd Font"; font-size: 32px; }
 .a-name { font-size: 13px; }
 .key {
-  font-size: 10px; color: #8a8a8f; background: rgba(0, 0, 0, 0.25);
-  border-radius: 4px; padding: 0 5px;
+  font-size: 10px; color: $dim-card; background: rgba(0, 0, 0, 0.25);
+  border-radius: $r-chip; padding: 0 5px;
 }
 button.act:hover .key, button.act.warn:focus .key, button.act.danger:focus .key { color: #ffffff; }
 button.act:focus .key { color: @on_accent; }
 .note { color: #dadada; font-size: 13px; }
 button.choice {
-  background: #38383d; border: none; box-shadow: none; color: #dadada; outline: none;
-  border-radius: 10px; padding: 10px 18px; min-width: 120px;
+  background: $bg-card; border: none; box-shadow: none; color: $fg-card; outline: none;
+  border-radius: $r-box; padding: 10px 18px; min-width: 120px;
 }
-button.choice:hover { background: #4c4c50; color: #ffffff; }
+button.choice:hover { background: $bg-hover; color: #ffffff; }
 button.choice:focus { background: @accent; color: @on_accent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
 button.choice.warn:focus { background: #f27835; color: #ffffff; }
 button.choice.danger:focus { background: #fc4138; color: #ffffff; }

@@ -30,21 +30,21 @@ const CSS: &str = r#"
 .help-top { padding: 10px 14px; }
 .help-page { padding: 6px 18px 18px 18px; }
 .help-section { font-weight: bold; color: @accent; margin: 14px 0 6px 2px; }
-.help-list { border-radius: 10px; border: 1px solid alpha(currentColor, 0.12); }
+.help-list { border-radius: $r-box; border: 1px solid alpha(currentColor, 0.12); }
 .help-list row { padding: 7px 12px; }
 .help-raw { font-family: monospace; opacity: 0.75; }
 .help-plus, .help-or { opacity: 0.55; font-size: smaller; }
 .keycap {
   border: 1px solid alpha(currentColor, 0.3);
   border-bottom-width: 2px;
-  border-radius: 6px;
+  border-radius: $r-item;
   padding: 1px 7px;
   background: alpha(currentColor, 0.07);
   font-weight: bold;
   font-size: smaller;
 }
 .help-card {
-  border-radius: 12px;
+  border-radius: $r-panel;
   border: 1px solid alpha(currentColor, 0.12);
   background: alpha(currentColor, 0.04);
   padding: 14px;
@@ -54,7 +54,7 @@ const CSS: &str = r#"
 .help-empty { opacity: 0.6; margin: 40px; }
 .help-notice.help-banner { margin: 0 14px 10px 14px; }
 .help-notice {
-  border-radius: 10px;
+  border-radius: $r-box;
   border: 1px solid alpha(@accent, 0.5);
   background: alpha(@accent, 0.1);
   padding: 10px 12px;
@@ -62,7 +62,7 @@ const CSS: &str = r#"
 }
 .help-off .help-card-title, .help-off image { opacity: 0.55; }
 .help-badge {
-  border-radius: 999px;
+  border-radius: $r-pill;
   padding: 0 8px;
   font-size: smaller;
   font-weight: bold;
@@ -603,7 +603,7 @@ fn build(app: &gtk4::Application) -> gtk4::ApplicationWindow {
 
     let provider = gtk4::CssProvider::new();
     // As cores do destaque e as fontes do desktop (swaydesk_ui::theme_css), como os outros apps
-    provider.load_from_string(&format!("{}{CSS}", swaydesk_ui::theme_css()));
+    provider.load_from_string(&swaydesk_common::tokens::expand(&format!("{}{CSS}", swaydesk_ui::theme_css())));
     if let Some(display) = gdk::Display::default() {
         gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }

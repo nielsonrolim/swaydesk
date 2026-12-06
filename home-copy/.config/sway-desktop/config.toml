@@ -54,6 +54,17 @@ shortcuts = "swaydesk"
 # também nos notebooks. "never": nunca. Com bateria, o popup da bateria continua com os botões. Vale ao abrir o popup
 power_profiles_in_system = "auto"
 
+# Os cantos dos componentes: "round" (arredondados) ou "square" (retos). Os círculos (o avatar, o radio, as amostras de
+# cor, o dia do calendário, o botão dos sliders, o ponto da dock) continuam redondos, e a tela de login não muda. No
+# SwayFX, "square" também deixa retas as janelas: o corner_radius do [effects] vale 0 se estiver no padrão, 10 (escrito
+# ou não); outro valor continua valendo
+corners = "round"
+
+# A opacidade dos fundos dos componentes, em % (80 a 100): a barra, a dock, a grade, os popups, as notificações, os
+# menus, o OSD, o alternador de janelas, o menu de sessão e a captura. Sem a chave, cada um fica com a de sempre. Com
+# ela, o texto secundário fica mais claro, para continuar legível. O login, o bloqueio e as janelas dos apps não mudam
+# component_opacity = 90
+
 # O tamanho do cursor, em pixels (16 a 96). O app Tema do Desktop só oferece os tamanhos que o tema do cursor tem.
 # Os apps novos (GTK 4, Qt 6) mudam na hora; os mais velhos (GTK 3, Qt 5, Electron, XWayland), ao abrir de novo
 cursor_size = 24
@@ -128,7 +139,8 @@ updates = true             # no Arch, o ícone das atualizações do pacman (som
 # desligado por padrão: na VM (virgl) apareceu lixo visual; ligue com layer_blur = true. Mudou? Rode
 # sway-desktop-config generate e swaymsg reload (ou entre de novo na sessão)
 [effects]
-corner_radius = 10   # os cantos das janelas e das camadas, em pixels, de 0 (retos) a 30
+corner_radius = 10   # os cantos das janelas e das camadas, em pixels, de 0 (retos) a 30; com corners = "square", 10
+                     # vale 0
 blur = true          # o blur atrás das janelas transparentes
 shadows = true       # uma sombra leve nas janelas
 layer_blur = false   # o blur atrás da Waybar, da dock, da grade, dos popups, das notificações e do OSD

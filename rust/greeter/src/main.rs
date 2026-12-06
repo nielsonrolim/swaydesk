@@ -62,15 +62,15 @@ window.greeter {
 .time { color: #f2f2f2; font-size: 96px; font-weight: 300; }
 .date { color: #b8b8bd; font-size: 20px; }
 .card {
-  background-color: rgba(46, 46, 51, 0.88); border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 18px; padding: 28px 30px 24px 30px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  background-color: $bg-greeter; border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: $r-card; padding: 28px 30px 24px 30px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
 }
 .avatar { min-width: 96px; min-height: 96px; border-radius: 48px; background: @accent; }
 .initials { color: @on_accent; font-size: 34px; font-weight: bold; }
 .name { color: #ffffff; font-size: 18px; font-weight: bold; }
 .prompt { font-size: 13px; color: #8a8a8f; }
 dropdown > button, entry.field {
-  min-height: 38px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08);
+  min-height: 38px; border-radius: $r-box; border: 1px solid rgba(255, 255, 255, 0.08);
   background-image: none; background-color: #38383d; color: #dadada; box-shadow: none; padding: 0 12px;
 }
 dropdown > button { font-size: 14px; }
@@ -80,13 +80,13 @@ entry.field:focus-within { border-color: @accent; box-shadow: 0 0 0 2px alpha(@a
 .status { color: #f2c94c; font-size: 13px; min-height: 18px; }
 .status.error { color: #ff8a80; }
 button.login {
-  min-height: 40px; border-radius: 10px; border: none; background-image: none; background-color: @accent;
+  min-height: 40px; border-radius: $r-box; border: none; background-image: none; background-color: @accent;
   color: @on_accent; font-size: 15px; font-weight: bold; box-shadow: none;
 }
 button.login:hover { background-color: @accent_hover; }
 button.flat-btn {
   background: transparent; border: none; box-shadow: none; color: #8a8a8f; padding: 6px 10px;
-  border-radius: 12px; min-height: 0;
+  border-radius: $r-flat; min-height: 0;
 }
 button.flat-btn:hover { background-color: rgba(255, 255, 255, 0.06); color: @accent_hover; }
 .glyph { font-family: "Symbols Nerd Font"; font-size: 22px; }
@@ -196,7 +196,9 @@ fn read_layout() -> (String, bool) {
 type Photo = (glib::Bytes, i32, i32, usize, bool);
 
 fn screen_css(config: &config::Config) -> String {
-    format!("{}{}{CSS}", config::font_css(None), config::accent_css(&config::palette(config)))
+    // Sem o corners: os cantos da tela de login são os de sempre
+    let palette = config::Palette { look: Default::default(), ..config::palette(config) };
+    format!("{}{}{CSS}", config::font_css(None), config::accent_css(&palette))
 }
 
 /// A foto da conta, só a do AccountsService (/var/lib/AccountsService/icons/<login>, do root, como no GDM):
@@ -1010,7 +1012,7 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let provider = gtk4::CssProvider::new();
-    provider.load_from_string(&screen_css(&config));
+    provider.load_from_string(&swaydesk_common::tokens::expand(&screen_css(&config)));
     #[allow(deprecated)] // sem substituto no GTK 4.18
     gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
     if let Some(settings) = gtk4::Settings::default() {
@@ -1084,6 +1086,13 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A tela de login não segue o corners: é outro usuário, e o greeter_up do tests/vm mede as cores dela.
+    #[test]
+    fn the_login_screen_ignores_the_square_corners() {
+        let square = config::Config { corners: "square".into(), ..config::Config::default() };
+        assert_eq!(screen_css(&square), screen_css(&config::Config::default()));
+    }
 
     /// Os filhos (swaymsg, systemctl) nascem sem sinais bloqueados, mesmo abertos de uma linha do GIO.
     #[test]

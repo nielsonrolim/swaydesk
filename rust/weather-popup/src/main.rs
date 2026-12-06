@@ -18,22 +18,22 @@ use swaydesk_weather::{self as weather, cached, description, fetched, icon_for, 
 const PROGRAM: &str = "waybar-weather";
 
 const CSS: &str = r#"
-.place  { color: #8a8a8f; font-size: 12px; }
+.place  { color: $dim; font-size: 12px; }
 .icon   { font-size: 40px; }
 .temp   { font-size: 34px; font-weight: bold; color: #ffffff; }
 .desc   { font-size: 15px; }
-.detail { color: #8a8a8f; font-size: 12px; }
-.box    { background: #38383d; border-radius: 10px; padding: 8px 10px; }
+.detail { color: $dim; font-size: 12px; }
+.box    { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 8px 10px; }
 .hour   { font-size: 12px; }
-.h, .d  { color: #8a8a8f; }
+.h, .d  { color: $dim-card; }
 .small-icon { font-size: 18px; }
-.rain   { color: @accent; font-size: 11px; }
+.rain   { color: @accent_text_card; font-size: 11px; }
 .day    { font-size: 13px; }
 .today  { color: #ffffff; font-weight: bold; }
-.foot   { color: #8a8a8f; font-size: 11px; }
-.foot link { color: @accent; }
-.foot link:hover { color: @accent_hover; }
-button.refresh { background: transparent; border: none; box-shadow: none; color: #8a8a8f; padding: 0 4px; min-height: 0; }
+.foot   { color: $dim; font-size: 11px; }
+.foot link { color: @accent_text; }
+.foot link:hover { color: @accent_hover_text; }
+button.refresh { background: transparent; border: none; box-shadow: none; color: $dim; padding: 0 4px; min-height: 0; }
 button.refresh:hover { color: #ffffff; }
 "#;
 

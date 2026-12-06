@@ -70,6 +70,8 @@ class Effects:
 
 MAX_CORNER_RADIUS = 30  # mais que isso, os cantos comem o conteúdo das janelas
 MAX_ANIMATION_DURATION_MS = 5000  # o limite do animation_duration_ms do SwayFX (5 segundos)
+COMPONENT_OPACITIES = range(80, 101)  # os valores do component_opacity
+CORNERS = ("round", "square")  # os valores do corners
 CURSOR_SIZES = range(16, 97)  # o tamanho do cursor aceito no cursor_size, em pixels (o padrão é o CURSOR_SIZE)
 # Os tempos do sway-idle, em minutos inteiros: bloquear, apagar a tela e suspender (só na bateria). O 0 é nunca
 IDLE_KEYS = ("lock_after", "screen_off_after", "suspend_after")
@@ -127,6 +129,8 @@ class Config:
     # Quando o popup Sistema mostra os perfis de energia, um dos POWER_IN_SYSTEM: "auto" (só sem bateria), "always"
     # ou "never"
     power_profiles_in_system: str = "auto"
+    corners: str = "round"  # os cantos dos componentes, um dos CORNERS
+    component_opacity: int | None = None  # só aceito aqui (o bloqueio não o segue): ver o COMPONENT_OPACITIES do Rust
     cursor_size: int = 24  # o tamanho do cursor, em pixels, de CURSOR_SIZES (o CURSOR_SIZE)
     # Os IDLE_KEYS: os minutos até bloquear, apagar a tela e suspender (na bateria); 0 é nunca
     lock_after: int = 10
@@ -274,6 +278,10 @@ def parse_config(data):
             config = replace(config, **{key: value})
         elif key in IDLE_KEYS:
             warnings.append(f"config: invalid {key} (use 0 to 1440 minutes; 0 is never)")
+        elif key == "component_opacity" and type(value) is int and value in COMPONENT_OPACITIES:
+            config = replace(config, component_opacity=value)
+        elif key == "component_opacity":
+            warnings.append("config: invalid component_opacity (use 80 to 100)")
         elif key == "cursor_size" and type(value) is int and value in CURSOR_SIZES:
             config = replace(config, cursor_size=value)
         elif key == "cursor_size":
@@ -299,6 +307,8 @@ def parse_config(data):
             warnings.append(f"config: invalid shortcuts: {value} (use swaydesk, i3, sway, hyprland, niri or dwm)")
         elif key == "power_profiles_in_system" and value not in POWER_IN_SYSTEM:
             warnings.append(f"config: invalid power_profiles_in_system: {value} (use auto, always or never)")
+        elif key == "corners" and value not in CORNERS:
+            warnings.append(f"config: invalid corners: {value} (use round or square)")
         elif key == "file_manager" and value and not COMMAND_NAME.fullmatch(value):
             warnings.append(f"config: invalid file manager: {value} (use the command name, like thunar)")
         elif key == "terminal" and value and not COMMAND_NAME.fullmatch(value):
@@ -563,6 +573,27 @@ WIDGET_CSS = (
     "color: @on_accent; }\n"
     "entry:focus { border-color: @accent; box-shadow: inset 0 0 0 1px @accent; }\n"
     "selection { background-color: @accent; color: @on_accent; }\n")
+
+
+# Os tokens do design system que o bloqueio em Python (sway-lock-gtk) usa, com os valores do swaydesk_common::tokens
+# (o tests/test_design_tokens.py confere). O CSS os escreve como $nome: o GTK 3 não tem o var()
+TOKENS = {
+    "r-panel": "12px",
+    "r-control": "8px",
+    "bg-lock-media": "rgba(46, 46, 51, 0.85)",
+}
+
+
+def expand_tokens(css, config=Config()):
+    """O CSS (bytes) com cada $nome da tabela trocado pelo valor: com corners = "square", os cantos viram 0. Um $ de
+    outra coisa fica como está."""
+    def value(match):
+        name = match[1].decode()
+        if name not in TOKENS:
+            return match[0]
+        return b"0" if config.corners == "square" and name.startswith("r-") else TOKENS[name].encode()
+
+    return re.sub(rb"\$([a-z0-9-]+)", value, css)
 
 
 def accent_css(colors):

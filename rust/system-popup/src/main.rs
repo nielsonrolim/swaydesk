@@ -37,32 +37,32 @@ const CONFIRM: Duration = Duration::from_secs(3);
 const WIDTH: i32 = 380;
 
 const CSS: &str = r#"
-levelbar trough { min-height: 6px; border-radius: 3px; background: #26262a; border: none; padding: 0; }
-levelbar block.filled { border-radius: 3px; background: @accent; border: none; }
+levelbar trough { min-height: 6px; border-radius: $r-bar; background: #26262a; border: none; padding: 0; }
+levelbar block.filled { border-radius: $r-bar; background: @accent; border: none; }
 levelbar.warn block.filled { background: #f27835; }
 levelbar block.empty { background: transparent; border: none; }
 .value { font-size: 12px; }
-.detail { color: #8a8a8f; font-size: 11px; }
+.detail { color: $dim; font-size: 11px; }
 .proc { font-size: 12px; }
-.proc-num { font-size: 12px; color: #8a8a8f; }
+.proc-num { font-size: 12px; color: $dim; }
 button.end {
-  background: #38383d; border: none; box-shadow: none; color: #dadada;
-  padding: 1px 8px; border-radius: 6px; min-height: 0; font-size: 11px;
+  background: $bg-card; border: none; box-shadow: none; color: $fg-card;
+  padding: 1px 8px; border-radius: $r-item; min-height: 0; font-size: 11px;
 }
-button.end:hover { background: #4c4c50; }
+button.end:hover { background: $bg-hover; color: $fg-hover; }
 button.end.armed { background: #f27835; color: #1d1d20; }
 button.end.force { background: #fc4138; color: #ffffff; }
-.status { color: #f27835; font-size: 11px; }
+.status { color: $warn; font-size: 11px; }
 button.link {
-  background: transparent; border: none; box-shadow: none; color: #8a8a8f;
+  background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
 button.link:hover { color: #ffffff; }
 button.prof {
-  background: #38383d; border: none; box-shadow: none; color: #dadada;
-  padding: 6px 4px; border-radius: 8px; min-height: 0; font-size: 13px;
+  background: $bg-card; border: none; box-shadow: none; color: $fg-card;
+  padding: 6px 4px; border-radius: $r-control; min-height: 0; font-size: 13px;
 }
-button.prof:hover { background: #4c4c50; }
+button.prof:hover { background: $bg-hover; color: $fg-hover; }
 button.prof.active { background: @accent; color: @on_accent; }
 button.prof.active:hover { background: @accent_hover; }
 "#;

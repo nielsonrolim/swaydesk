@@ -9,8 +9,8 @@ use gtk4::glib;
 /// Os sliders (brilho, volume).
 pub const CSS_SCALE: &str = r#"
 scale { padding: 0 4px; }
-scale trough { min-height: 4px; border-radius: 2px; background: #26262a; border: none; }
-scale highlight { background: @accent; border-radius: 2px; }
+scale trough { min-height: 4px; border-radius: $r-bar-thin; background: #26262a; border: none; }
+scale highlight { background: @accent; border-radius: $r-bar-thin; }
 scale slider {
   min-width: 14px; min-height: 14px; margin: -6px; border-radius: 7px;
   background: #dadada; border: none; box-shadow: none;
@@ -20,54 +20,56 @@ scale slider {
 /// Os botões de opção lado a lado, com o escolhido na cor de destaque.
 pub const CSS_OPT: &str = r#"
 button.opt {
-  background: #38383d; border: none; box-shadow: none; color: #dadada;
-  padding: 6px 4px; border-radius: 8px; min-height: 0; font-size: 13px;
+  background: $bg-card; border: none; box-shadow: none; color: $fg-card;
+  padding: 6px 4px; border-radius: $r-control; min-height: 0; font-size: 13px;
 }
-button.opt:hover { background: #4c4c50; }
+button.opt:hover { background: $bg-hover; color: $fg-hover; }
 button.opt.active { background: @accent; color: @on_accent; }
 button.opt.active:hover { background: @accent_hover; }
 "#;
 
 /// As linhas de aparelho (rede, Bluetooth), com o ativo na cor de destaque.
 pub const CSS_DEV: &str = r#"
-button.dev:hover { background: #4c4c50; }
+button.dev:hover { background: $bg-hover-card; color: $fg-hover; }
+button.dev:hover:not(.active):not(.busy) .dev-sub { color: $dim-hover; }
 button.dev.active { background: @accent; color: @on_accent; }
 button.dev.active:hover { background: @accent_hover; }
 .dev-name { font-size: 13px; }
-.dev-sub  { font-size: 11px; color: #8a8a8f; }
+.dev-sub  { font-size: 11px; color: $dim-card; }
 "#;
 
 /// As linhas, os interruptores, o botão de fechar (.off), o status, o vazio e a barra de rolagem.
 pub const CSS_LIST: &str = r#"
 button.dev {
-  background: transparent; border: none; box-shadow: none; color: #dadada;
-  padding: 5px 8px; border-radius: 8px; min-height: 0;
+  background: transparent; border: none; box-shadow: none; color: $fg-card;
+  padding: 5px 8px; border-radius: $r-control; min-height: 0;
 }
 .toggle { font-size: 13px; }
 .glyph { font-family: "Symbols Nerd Font"; font-size: 17px; min-width: 24px; }
-switch { background: #26262a; border: none; border-radius: 10px; min-height: 18px; min-width: 34px; }
+switch { background: #26262a; border: none; border-radius: $r-switch-small; min-height: 18px; min-width: 34px; }
 switch:checked { background: @accent; }
 switch:disabled { opacity: 0.5; }
 switch slider {
-  background: #dadada; border: none; box-shadow: none; border-radius: 8px;
+  background: #dadada; border: none; box-shadow: none; border-radius: $r-knob-small;
   min-width: 16px; min-height: 16px; margin: 1px;
 }
-button.dev.busy { background: #4c4c50; }
+button.dev.busy { background: $bg-hover-card; color: $fg-hover; }
 button.dev.active .dev-sub { color: @accent_soft; }
 button.dev.busy .dev-sub { color: @busy_sub; }
 button.off {
-  background: transparent; border: none; box-shadow: none; color: #dadada;
+  background: transparent; border: none; box-shadow: none; color: $fg-card;
   font-family: "Symbols Nerd Font"; font-size: 15px;
-  padding: 0 8px; min-height: 0; border-radius: 8px;
+  padding: 0 8px; min-height: 0; border-radius: $r-control;
 }
-button.off:hover { background: #4c4c50; color: #ffffff; }
-.key { color: #8a8a8f; font-size: 12px; }
+button.off:hover { background: $bg-hover-card; color: #ffffff; }
+.key { color: $dim; font-size: 12px; }
 .value { font-size: 12px; }
-.status { color: #f27835; font-size: 11px; }
-.empty { color: #8a8a8f; font-size: 12px; padding: 4px; }
+.status { color: $warn; font-size: 11px; }
+.empty { color: $dim; font-size: 12px; padding: 4px; }
+.box .key, .box .empty { color: $dim-card; }
 scrolledwindow undershoot, scrolledwindow overshoot { background: none; border: none; box-shadow: none; }
 scrollbar { background: transparent; border: none; }
-scrollbar slider { background: #4c4c50; border: none; border-radius: 3px; min-width: 4px; min-height: 20px; }
+scrollbar slider { background: $bg-hover; border: none; border-radius: $r-bar; min-width: 4px; min-height: 20px; }
 "#;
 
 /// A altura da rolagem dos popups de listas.

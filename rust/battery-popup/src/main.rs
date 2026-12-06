@@ -18,14 +18,12 @@ use std::time::Instant;
 use gtk4::prelude::*;
 use gtk4::{gio, glib, pango};
 use swaydesk_common::i18n::{decimal, ntr, tr};
-use swaydesk_common::{config, power, resident};
+use swaydesk_common::{config, power, resident, tokens};
 use swaydesk_ui::cmd::spawn_detached;
 use swaydesk_ui::{label, run_popup, PopupWindow};
 use upower::{duration, num, parse_upower, py_round, sh, HOURS};
 
 const PROGRAM: &str = "waybar-battery-popup";
-const ORANGE: &str = "#f27835";
-const RED: &str = "#fc4138";
 /// Material da Nerd Font: battery-10..90 e battery
 const LEVEL_ICONS: [&str; 10] = [
     "\u{f007a}", "\u{f007b}", "\u{f007c}", "\u{f007d}", "\u{f007e}", "\u{f007f}", "\u{f0080}", "\u{f0081}", "\u{f0082}", "\u{f0079}",
@@ -40,22 +38,22 @@ const CSS: &str = r#"
 .big-icon { font-family: "Symbols Nerd Font"; font-size: 40px; }
 .pct    { font-size: 34px; font-weight: bold; color: #ffffff; }
 .state  { font-size: 15px; }
-.detail { color: #8a8a8f; font-size: 12px; }
-.box    { background: #38383d; border-radius: 10px; padding: 8px 10px; }
-.k      { color: #8a8a8f; font-size: 12px; }
+.detail { color: $dim; font-size: 12px; }
+.box    { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 8px 10px; }
+.k      { color: $dim-card; font-size: 12px; }
 .v      { font-size: 12px; }
-.axis   { color: #8a8a8f; font-size: 10px; }
-levelbar trough { min-height: 6px; border-radius: 3px; background: #26262a; border: none; padding: 0; }
-levelbar block.filled { border-radius: 3px; background: #dadada; border: none; }
+.axis   { color: $dim-card; font-size: 10px; }
+levelbar trough { min-height: 6px; border-radius: $r-bar; background: #26262a; border: none; padding: 0; }
+levelbar block.filled { border-radius: $r-bar; background: #dadada; border: none; }
 levelbar.power block.filled { background: @accent; }
 levelbar.warning block.filled { background: #f27835; }
 levelbar.critical block.filled { background: #fc4138; }
 levelbar block.empty { background: transparent; border: none; }
 button.prof {
-  background: #38383d; border: none; box-shadow: none; color: #dadada;
-  padding: 6px 4px; border-radius: 8px; min-height: 0; font-size: 13px;
+  background: $bg-card; border: none; box-shadow: none; color: $fg-card;
+  padding: 6px 4px; border-radius: $r-control; min-height: 0; font-size: 13px;
 }
-button.prof:hover { background: #4c4c50; }
+button.prof:hover { background: $bg-hover; color: $fg-hover; }
 button.prof.active { background: @accent; color: @on_accent; }
 button.prof.active:hover { background: @accent_hover; }
 "#;
@@ -125,6 +123,8 @@ fn health_text(d: &HashMap<String, String>) -> String {
 struct Popup {
     popup: Rc<PopupWindow>,
     accent: String,
+    orange: String,
+    red: String,
     icon: gtk4::Label,
     pct: gtk4::Label,
     state: gtk4::Label,
@@ -149,7 +149,9 @@ struct Popup {
 impl Popup {
     fn new(main_loop: &glib::MainLoop) -> Rc<Popup> {
         let popup = PopupWindow::new(PROGRAM, "waybar-battery-popup", CSS, true, main_loop);
-        let accent = config::palette(&config::load()).accent;
+        let palette = config::palette(&config::load());
+        let look = palette.look;
+        let accent = look.colored_text(&palette.accent, tokens::PANEL);
         let card = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
         card.add_css_class("card");
         card.set_size_request(360, -1);
@@ -245,6 +247,8 @@ impl Popup {
         let this = Rc::new(Popup {
             popup,
             accent,
+            orange: tokens::expand_for("$warn", look),
+            red: tokens::expand_for("$danger", look),
             icon,
             pct: pct.clone(),
             state,
@@ -384,7 +388,7 @@ impl Popup {
                 let title = if state == "fully-charged" { tr("Charged") } else { tr("Not charging") };
                 ("plugged", PLUG_ICON, self.accent.as_str(), title, tr("Plugged in"))
             } else {
-                let color = if pct <= 10.0 { RED } else if pct <= 20.0 { ORANGE } else { "#dadada" };
+                let color = if pct <= 10.0 { self.red.as_str() } else if pct <= 20.0 { self.orange.as_str() } else { "#dadada" };
                 let left = duration(get("time to empty"));
                 let t = if left.is_empty() { tr("On battery") } else { tr("%s left").replace("%s", &left) };
                 ("battery", LEVEL_ICONS[level], color, tr("Discharging"), t)

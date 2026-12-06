@@ -63,13 +63,13 @@ window { background: #1e1e22; }
 .avatar { min-width: 96px; min-height: 96px; border-radius: 48px; background: @accent; }
 .initials { color: @on_accent; font-size: 34px; font-weight: bold; }
 entry.lock-password {
-  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: 8px;
+  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: $r-control;
   background: #38383d; color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.06);
   box-shadow: none; outline: none; caret-color: #ffffff;
 }
 entry.lock-password:focus-within { border-color: @accent; }
 button.unlock {
-  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: none; box-shadow: none;
+  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: $r-control; border: none; box-shadow: none;
   background: @accent; color: @on_accent; text-shadow: none;
 }
 button.unlock:disabled { opacity: 0.5; }
@@ -79,10 +79,10 @@ button.unlock:disabled { opacity: 0.5; }
 .glyph { font-family: "Symbols Nerd Font"; font-size: 16px; }
 button.flat-btn {
   background: transparent; border: none; box-shadow: none; color: #ffffff; padding: 2px 8px;
-  border-radius: 8px; min-height: 0;
+  border-radius: $r-control; min-height: 0;
 }
 button.flat-btn:hover { background: rgba(255, 255, 255, 0.12); }
-.media { background: rgba(46, 46, 51, 0.85); border-radius: 12px; padding: 10px 14px; color: #ffffff; }
+.media { background: $bg-lock-media; border-radius: $r-panel; padding: 10px 14px; color: #ffffff; }
 .media-title { font-weight: bold; font-size: 14px; }
 .media-artist { color: #c8c8c8; font-size: 12px; }
 "#;
@@ -1040,7 +1040,7 @@ fn main() -> ExitCode {
         settings.set_gtk_entry_select_on_focus(false);
     }
     let provider = gtk4::CssProvider::new();
-    provider.load_from_string(&format!("{}{CSS}", config::accent_css(&palette)));
+    provider.load_from_string(&swaydesk_common::tokens::expand_for(&format!("{}{CSS}", config::accent_css(&palette)), palette.look));
     gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
 
     let user = sl::current_user().unwrap_or(sl::User { name: String::new(), gecos: String::new(), dir: config::home() });

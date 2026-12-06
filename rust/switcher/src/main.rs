@@ -34,19 +34,19 @@ const ICON_SIZE: i32 = 32;
 const CSS: &str = r#"
 window { background: transparent; }
 .switcher {
-  background: rgba(46, 46, 51, 0.97);
+  background: $bg-popup;
   border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
+  border-radius: $r-panel;
   padding: 8px;
   min-width: 460px;
   color: #e8e8e8;
 }
-.switcher-row { padding: 6px 10px; border-radius: 8px; }
+.switcher-row { padding: 6px 10px; border-radius: $r-control; }
 .switcher-row.selected { background: @accent; color: @on_accent; }
 .switcher-title { font-size: 13px; }
 .switcher-workspace {
-  font-size: 11px; color: #8a8a8f; background: rgba(255, 255, 255, 0.06);
-  border-radius: 999px; padding: 1px 8px;
+  font-size: 11px; color: $dim; background: rgba(255, 255, 255, 0.06);
+  border-radius: $r-pill; padding: 1px 8px;
 }
 .switcher-row.selected .switcher-workspace { color: @on_accent; background: rgba(0, 0, 0, 0.15); }
 "#;
@@ -211,7 +211,8 @@ impl Switcher {
     /// Relê a cor de destaque e a fonte: o tema não reinicia o residente, que perderia a ordem de uso.
     /// Só recarrega o provider se o CSS mudou.
     fn refresh_theme(&self) {
-        let css = format!("{}{CSS}", swaydesk_ui::theme_css());
+        let look = swaydesk_common::config::load().look();
+        let css = swaydesk_common::tokens::expand_for(&format!("{}{CSS}", swaydesk_ui::theme_css()), look);
         if *self.css.borrow() != css {
             self.provider.load_from_string(&css);
             *self.css.borrow_mut() = css;

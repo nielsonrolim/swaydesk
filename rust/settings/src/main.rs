@@ -210,7 +210,7 @@ fn main() -> ExitCode {
     app.connect_startup(|_| {
         swaydesk_ui::follow_theme_stand_in();
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&swaydesk_ui::theme_css());
+        provider.load_from_string(&swaydesk_common::tokens::expand_for(&swaydesk_ui::theme_css(), swaydesk_common::config::load().look()));
         if let Some(display) = gtk4::gdk::Display::default() {
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
         }

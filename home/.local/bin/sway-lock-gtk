@@ -82,13 +82,13 @@ window { background: #1e1e22; }
 .name { color: #ffffff; font-size: 18px; font-weight: bold; }
 .initials { color: @on_accent; font-size: 34px; font-weight: bold; }
 entry.password {
-  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: 8px;
+  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: $r-control;
   background: #38383d; color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.06);
   box-shadow: none; caret-color: #ffffff;
 }
 entry.password:focus { border-color: @accent; }
 button.unlock {
-  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: 8px; border: none; box-shadow: none;
+  min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: $r-control; border: none; box-shadow: none;
   background: @accent; color: @on_accent; text-shadow: none;
 }
 button.unlock:disabled { opacity: 0.5; }
@@ -106,11 +106,11 @@ entry.password.shake { animation: shake 0.4s linear; }
 .glyph { font-family: "Symbols Nerd Font"; font-size: 16px; }
 button.flat-btn {
   background: transparent; border: none; box-shadow: none; color: #ffffff; padding: 2px 8px;
-  border-radius: 8px; min-height: 0;
+  border-radius: $r-control; min-height: 0;
 }
 button.flat-btn:hover { background: rgba(255, 255, 255, 0.12); }
 .media {
-  background: rgba(46, 46, 51, 0.85); border-radius: 12px; padding: 10px 14px; color: #ffffff;
+  background: $bg-lock-media; border-radius: $r-panel; padding: 10px 14px; color: #ffffff;
 }
 .media-title { font-weight: bold; font-size: 14px; }
 .media-artist { color: #c8c8c8; font-size: 12px; }
@@ -399,7 +399,7 @@ class LockApp:
         self.photo_path = sl.photo(user)
         self.avatar, self.avatar_text = initials_pixbuf(sl.initials(self.name), AVATAR, self.palette.accent)
         provider = Gtk.CssProvider()
-        provider.load_from_data(dc.accent_css(self.palette).encode() + CSS)
+        provider.load_from_data(dc.expand_tokens(dc.accent_css(self.palette).encode() + CSS, config))
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.display = Gdk.Display.get_default()

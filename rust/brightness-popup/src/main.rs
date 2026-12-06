@@ -30,11 +30,11 @@ const MODE_HOLD: Duration = Duration::from_secs(3);
 const CSS: &str = r#"
 .icon { font-family: "Symbols Nerd Font"; font-size: 17px; padding: 0 6px; }
 .pct { font-size: 12px; min-width: 38px; }
-.detail { color: #8a8a8f; font-size: 11px; }
-button.opt:disabled { color: #5c5c62; }
-.time-word { font-size: 12px; color: #8a8a8f; }
+.detail { color: $dim; font-size: 11px; }
+button.opt:disabled { color: $faint-card; }
+.time-word { font-size: 12px; color: $dim; }
 entry {
-  background: #38383d; color: #dadada; border: none; box-shadow: none; border-radius: 6px;
+  background: $bg-card; color: $fg-card; border: none; box-shadow: none; border-radius: $r-item;
   font-size: 12px; min-height: 0; padding: 2px 6px; outline: none;
 }
 entry:focus-within { box-shadow: inset 0 0 0 1px @accent; outline: none; }

@@ -27,7 +27,7 @@ impl ModalPanel {
     /// o fundo escurecido e o `.card` vêm dele).
     pub fn new(program: &'static str, namespace: &str, css: &str, card_spacing: i32, main_loop: &glib::MainLoop) -> Rc<ModalPanel> {
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&format!("{}{css}", crate::theme_css()));
+        provider.load_from_string(&swaydesk_common::tokens::expand_for(&format!("{}{css}", crate::theme_css()), swaydesk_common::config::load().look()));
         if let Some(display) = gdk::Display::default() {
             #[allow(deprecated)] // sem substituto no GTK 4.18
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);

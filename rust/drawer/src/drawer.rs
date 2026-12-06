@@ -48,14 +48,14 @@ const QALC_TIMEOUT: Duration = Duration::from_secs(2);
 const MENU_CLICK_GRACE: Duration = Duration::from_millis(300);
 const FALLBACK_ICON: &str = "application-x-executable";
 
-/// A paleta é a da Waybar e dos popups. O rodapé (.status) tem fundo opaco. A janela cobre a tela e a
+/// A paleta é a da Waybar e dos popups. O rodapé (.status) tem fundo próprio, transparente com o component_opacity. A janela cobre a tela e a
 /// escurece como o menu de sessão: as janelas de trás não recebem o teclado nem o mouse, e um clique
 /// fora do painel fecha a grade.
 const CSS: &str = r#"
 window#sway-drawer { background-color: rgba(0, 0, 0, 0.45); color: #dadada; }
 #panel {
-  background-color: #2e2e33; border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px; padding: 20px 24px 12px 24px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+  background-color: $bg-grid; border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: $r-panel; padding: 20px 24px 12px 24px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
 }
 #panel separator { background-color: rgba(255, 255, 255, 0.08); min-height: 1px; }
 /* Mais apps embaixo: uma sombra na borda da área que rola, que some no fim */
@@ -64,21 +64,22 @@ window#sway-drawer { background-color: rgba(0, 0, 0, 0.45); color: #dadada; }
 }
 label { color: #dadada; }
 entry {
-  background-color: #38383d; color: #dadada; caret-color: #dadada;
-  border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px;
+  background-color: $bg-card; color: $fg-card; caret-color: $fg-card;
+  border: 1px solid rgba(255, 255, 255, 0.06); border-radius: $r-control;
   padding: 6px 10px; min-height: 16px; box-shadow: none; outline: none; font-size: 15px;
 }
 entry:focus-within { border-color: @accent; }
-entry image { color: #8a8a8f; }
+entry image { color: $dim-card; }
 entry text selection, entry text selection:focus-within { background-color: @accent; color: @on_accent; }
 button {
   background: none; border: none; box-shadow: none; text-shadow: none; color: #dadada;
-  border-radius: 8px; padding: 4px; outline: none;
+  border-radius: $r-control; padding: 4px; outline: none;
 }
-button:hover { background-color: #4c4c50; }
+button:hover { background-color: $bg-hover; }
+button:hover label, flowboxchild:focus label, flowboxchild:selected label, flowboxchild.default label { color: $fg-hover; }
 button:active { background-color: @accent; color: @on_accent; }
 flowbox, flowboxchild { background: none; }
-flowboxchild { border-radius: 8px; padding: 0; outline: none; }
+flowboxchild { border-radius: $r-control; padding: 0; outline: none; }
 flowboxchild:focus, flowboxchild:selected, flowboxchild.default { background-color: alpha(@accent, 0.35); }
 /* O GTK 4 mede o texto um pouco mais largo que o GTK 3: com 4px dos lados, "KDE Connect SMS" quebrava */
 button.app { padding: 4px 1px; }
@@ -89,29 +90,33 @@ button.group.current label, button.group.current image { color: @on_accent; }
 .app-name { font-size: 13px; }
 #pinned { padding-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 #files {
-  padding: 6px; background-color: #38383d;
-  border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 8px;
+  padding: 6px; background-color: $bg-card;
+  border: 1px solid rgba(255, 255, 255, 0.06); border-radius: $r-control;
 }
 button.file { padding: 4px 8px; }
+button.file label { color: $fg-card; }
+button.file:hover { background-color: $bg-hover-card; }
+button.file:hover label { color: $fg-hover; }
 button.file:focus, button.file:focus-visible { background-color: alpha(@accent, 0.35); }
-button.calc label { font-weight: bold; font-size: 18px; color: @accent; }
-.status { color: #8a8a8f; font-size: 12px; background-color: #2e2e33; }
-.empty { color: #8a8a8f; font-size: 14px; }
+button.calc label { font-weight: bold; font-size: 18px; color: @accent_text; }
+button.calc:hover label { color: @accent_text_hover; }
+.status { color: $dim; font-size: 12px; background-color: $bg-grid-status; }
+.empty { color: $dim; font-size: 14px; }
 scrolledwindow undershoot.top, scrolledwindow undershoot.bottom,
 scrolledwindow overshoot.top, scrolledwindow overshoot.bottom { background: none; box-shadow: none; }
 scrollbar, scrollbar trough { background: none; border: none; }
-scrollbar slider { background-color: #4c4c50; border-radius: 8px; min-width: 6px; border: none; }
+scrollbar slider { background-color: $bg-hover; border-radius: $r-control; min-width: 6px; border: none; }
 scrollbar slider:hover { background-color: #8a8a8f; }
 popover.menu > contents {
-  background: #2e2e33; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px; padding: 4px; box-shadow: none;
+  background: $bg-menu; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: $r-control; padding: 4px; box-shadow: none;
 }
-popover.menu button, popover.menu checkbutton { padding: 5px 10px; border-radius: 6px; font-size: 13px; }
-popover.menu button:hover, popover.menu checkbutton:hover { background: #4c4c50; color: #ffffff; }
-popover.menu .section { color: #8a8a8f; font-size: 12px; padding: 4px 10px 0 10px; }
+popover.menu button, popover.menu checkbutton { padding: 5px 10px; border-radius: $r-item; font-size: 13px; }
+popover.menu button:hover, popover.menu checkbutton:hover { background: $bg-hover; color: #ffffff; }
+popover.menu .section { color: $dim; font-size: 12px; padding: 4px 10px 0 10px; }
 popover.name > contents {
-  background: #2e2e33; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 8px; padding: 8px; box-shadow: none;
+  background: $bg-menu; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: $r-control; padding: 8px; box-shadow: none;
 }
 "#;
 
@@ -401,7 +406,7 @@ impl Drawer {
         let palette = config::palette(config);
         let css = format!("{}{}{CSS}", config::accent_css(&palette), config::font_css(system_font_family().as_deref()));
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&css);
+        provider.load_from_string(&swaydesk_common::tokens::expand_for(&css, palette.look));
         if let Some(display) = gdk::Display::default() {
             #[allow(deprecated)] // sem substituto no GTK 4.18
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);

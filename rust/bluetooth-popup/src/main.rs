@@ -83,16 +83,16 @@ fn kind_of(icon: &str) -> Option<String> {
 }
 
 const CSS: &str = r#"
-.box { background: #38383d; border-radius: 10px; padding: 6px; }
-button.dev:disabled { color: #dadada; }
+.box { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 6px; }
+button.dev:disabled { color: $fg-card; }
 button.action {
-  background: #38383d; border: none; box-shadow: none; color: #dadada;
-  padding: 5px 10px; min-height: 0; border-radius: 8px; font-size: 12px;
+  background: $bg-card; border: none; box-shadow: none; color: $fg-card;
+  padding: 5px 10px; min-height: 0; border-radius: $r-control; font-size: 12px;
 }
-button.action:hover { background: #4c4c50; }
+button.action:hover { background: $bg-hover; color: $fg-hover; }
 button.action.danger { background: #fc4138; color: #ffffff; }
 button.link {
-  background: transparent; border: none; box-shadow: none; color: #8a8a8f;
+  background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
 button.link:hover { color: #ffffff; }

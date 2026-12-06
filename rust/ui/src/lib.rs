@@ -45,15 +45,15 @@ window { background: transparent; }
    fica sem buffer, o Sway não a mapeia e o clique fora não chega (visto no WAYLAND_DEBUG da VM) */
 window.catcher { background: rgba(0, 0, 0, 0.01); }
 .card {
-  background: rgba(46, 46, 51, 0.97);
+  background: $bg-popup;
   border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
+  border-radius: $r-panel;
   padding: 14px 16px;
   color: #dadada;
 }
-.section { color: #8a8a8f; font-size: 12px; font-weight: bold; }
+.section { color: $dim; font-size: 12px; font-weight: bold; }
 button.link {
-  background: transparent; border: none; box-shadow: none; color: #8a8a8f;
+  background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
 button.link:hover { color: #ffffff; }
@@ -165,7 +165,7 @@ impl PopupWindow {
     /// comum e das cores da config.
     pub fn new(program: &'static str, namespace: &str, css: &str, right: bool, main_loop: &glib::MainLoop) -> Rc<PopupWindow> {
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&format!("{}{BASE_CSS}{css}", theme_css()));
+        provider.load_from_string(&swaydesk_common::tokens::expand_for(&format!("{}{BASE_CSS}{css}", theme_css()), swaydesk_common::config::load().look()));
         if let Some(display) = gdk::Display::default() {
             #[allow(deprecated)] // sem substituto no GTK 4.18
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);

@@ -20,8 +20,8 @@ pub const ICON_CLOSE: &str = "\u{f0156}"; // close
 pub const CSS_NOTIF: &str = r#"
 .notif-summary { font-size: 13px; font-weight: bold; }
 .notif-body { font-size: 12px; }
-.notif-app { color: #8a8a8f; font-size: 11px; font-weight: bold; }
-.notif-time { color: #8a8a8f; font-size: 11px; }
+.notif-app { color: $dim; font-size: 11px; font-weight: bold; }
+.notif-time { color: $dim; font-size: 11px; }
 .card.critical { border-color: #fc4138; }
 button.opt.action { padding: 4px 8px; font-size: 12px; font-weight: bold; } /* como o Adwaita do GTK 3 */
 "#;

@@ -34,21 +34,21 @@ const BRIGHTNESS_ICONS: [&str; 3] = ["\u{f00df}", "\u{f00e0}", "\u{f00e1}"];
 const CSS: &str = r#"
 window { background: transparent; }
 .osd {
-  background: rgba(46, 46, 51, 0.97);
+  background: $bg-popup;
   border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
+  border-radius: $r-panel;
   padding: 10px 16px;
   color: #dadada;
 }
 .osd-icon { font-family: "Symbols Nerd Font"; font-size: 18px; min-width: 24px; }
 .osd-value { font-size: 13px; font-feature-settings: "tnum"; }
 .osd progressbar trough {
-  min-height: 6px; min-width: 200px; border-radius: 3px; background: #26262a; border: none;
+  min-height: 6px; min-width: 200px; border-radius: $r-bar; background: #26262a; border: none;
 }
 /* O Adwaita do GTK 4 dá margin: 0 -1px ao progress: a largura mínima saía -2, com um aviso do GTK */
-.osd progressbar progress { min-height: 6px; border-radius: 3px; border: none; margin: 0; background: @accent; }
+.osd progressbar progress { min-height: 6px; border-radius: $r-bar; border: none; margin: 0; background: @accent; }
 .osd.muted progressbar progress { background: #8a8a8f; }
-.osd.muted .osd-icon, .osd.muted .osd-value { color: #8a8a8f; }
+.osd.muted .osd-icon, .osd.muted .osd-value { color: $dim-state; }
 .osd.brightness progressbar progress { background: #ffffff; }
 "#;
 
@@ -136,7 +136,7 @@ struct Osd {
 impl Osd {
     fn new() -> Rc<Osd> {
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&format!("{}{CSS}", swaydesk_ui::theme_css()));
+        provider.load_from_string(&swaydesk_common::tokens::expand_for(&format!("{}{CSS}", swaydesk_ui::theme_css()), swaydesk_common::config::load().look()));
         if let Some(display) = gdk::Display::default() {
             #[allow(deprecated)] // sem substituto no GTK 4.18
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);

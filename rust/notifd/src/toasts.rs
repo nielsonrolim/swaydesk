@@ -115,12 +115,12 @@ impl ToastWindow {
     pub fn new(service: Weak<Service>) -> ToastWindow {
         let palette = config::palette(&config::load());
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&format!(
+        provider.load_from_string(&swaydesk_common::tokens::expand_for(&format!(
             "{}{}{BASE_CSS}{}",
             config::accent_css(&palette),
             config::font_css(system_font_family().as_deref()),
             css()
-        ));
+        ), palette.look));
         if let Some(display) = gdk::Display::default() {
             #[allow(deprecated)] // sem substituto no GTK 4.18
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);

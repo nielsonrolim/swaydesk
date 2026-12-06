@@ -25,22 +25,22 @@ const PROGRAM: &str = "waybar-calendar";
 
 const CSS: &str = r#"
 .title  { font-size: 16px; font-weight: bold; color: #ffffff; }
-.box    { background: #38383d; border-radius: 10px; padding: 8px 10px; }
-.wd     { color: #8a8a8f; font-size: 11px; }
+.box    { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 8px 10px; }
+.wd     { color: $dim-card; font-size: 11px; }
 .day    { font-size: 13px; min-width: 28px; min-height: 28px; border-radius: 14px; }
-.other  { color: #5c5c62; }
-.weekend { color: #b0b0b5; }
-.holiday { color: #f27835; font-weight: bold; }
-.optional { color: #f27835; }
+.other  { color: $faint-card; }
+.weekend { color: $soft-card; }
+.holiday { color: $warn-card; font-weight: bold; }
+.optional { color: $warn-card; }
 .today  { background: @accent; color: @on_accent; font-weight: bold; }
-.hol-date { color: #f27835; font-size: 12px; }
+.hol-date { color: $warn-card; font-size: 12px; }
 .hol-name { font-size: 12px; }
-.foot   { color: #8a8a8f; font-size: 12px; }
+.foot   { color: $dim; font-size: 12px; }
 button.nav {
   background: transparent; border: none; box-shadow: none; color: #dadada;
-  padding: 2px 10px; min-height: 0; border-radius: 8px; font-size: 16px;
+  padding: 2px 10px; min-height: 0; border-radius: $r-control; font-size: 16px;
 }
-button.nav:hover { background: #4c4c50; }
+button.nav:hover { background: $bg-hover; color: $fg-hover; }
 "#;
 
 fn month_name(month: u32) -> String {

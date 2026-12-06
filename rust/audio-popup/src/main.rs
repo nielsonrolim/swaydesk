@@ -32,23 +32,24 @@ const RETRIES: u32 = 5;
 const VOLUME_DELAY: Duration = Duration::from_millis(50);
 
 const CSS: &str = r#"
-.box    { background: #38383d; border-radius: 10px; padding: 6px; }
+.box    { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 6px; }
 .pct    { font-size: 12px; min-width: 38px; }
 button.mute {
   background: transparent; border: none; box-shadow: none; color: #dadada;
   font-family: "Symbols Nerd Font"; font-size: 17px; padding: 0 6px; min-height: 0;
-  border-radius: 8px;
+  border-radius: $r-control;
 }
-button.mute:hover { background: #4c4c50; }
-button.mute.muted { color: #8a8a8f; }
+button.mute:hover { background: $bg-hover; color: $fg-hover; }
+button.mute.muted { color: $dim-state; }
+button.mute.muted:hover { color: $dim-hover; }
 scale.muted highlight { background: #8a8a8f; }
 button.dev {
-  background: transparent; border: none; box-shadow: none; color: #dadada;
-  padding: 6px 10px; border-radius: 8px; min-height: 0;
+  background: transparent; border: none; box-shadow: none; color: $fg-card;
+  padding: 6px 10px; border-radius: $r-control; min-height: 0;
 }
 button.dev.active .dev-sub { color: @accent_soft; }
 button.link {
-  background: transparent; border: none; box-shadow: none; color: #8a8a8f;
+  background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
 button.link:hover { color: #ffffff; }

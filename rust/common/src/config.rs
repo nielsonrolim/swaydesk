@@ -3,6 +3,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use crate::tokens::{self, Look};
+
 pub const DEFAULT_ACCENT: &str = "#199ca8";
 /// Abaixo disso, texto preto: todas as cores do Mint-Y ficam com branco, como nos temas.
 const MIN_WHITE_CONTRAST: f64 = 2.4;
@@ -11,7 +13,8 @@ pub const ICON_FONT: &str = "Symbols Nerd Font";
 // As mesmas chaves do Config do desktop_config.py
 const KNOWN: &[&str] = &[
     "locale", "weather_location", "holidays", "accent", "accent_auto", "gtk_theme", "icon_theme", "folder_color", "file_manager", "terminal",
-    "components", "enabled", "effects", "shortcuts", "power_profiles_in_system", "cursor_size", "cursor_theme",
+    "components", "enabled", "effects", "shortcuts", "power_profiles_in_system", "cursor_size", "cursor_theme", "corners",
+    "component_opacity",
     "lock_after", "screen_off_after", "suspend_after",
 ];
 /// As chaves do [enabled]: os componentes da sessão que podem ser desligados (o ENABLED_KEYS do Python).
@@ -48,6 +51,10 @@ pub const EFFECT_KEYS: &[&str] = &["corner_radius", "blur", "shadows", "layer_bl
 pub const MAX_CORNER_RADIUS: i64 = 30;
 /// O limite do animation_duration_ms do SwayFX (5 segundos)
 pub const MAX_ANIMATION_DURATION_MS: i64 = 5000;
+/// Os valores do component_opacity: com menos, o texto não chega a 4,5:1 sobre um papel de parede branco
+pub const COMPONENT_OPACITIES: std::ops::RangeInclusive<i64> = 80..=100;
+/// Os valores do corners
+pub const CORNERS: &[&str] = &["round", "square"];
 /// O tamanho do cursor aceito no cursor_size, em pixels (o padrão é o cursor::CURSOR_SIZE)
 pub const CURSOR_SIZES: std::ops::RangeInclusive<i64> = 16..=96;
 /// Os tempos do sway-idle, em minutos inteiros: bloquear, apagar a tela e suspender (só na bateria). O 0 é nunca
@@ -108,6 +115,11 @@ pub struct Config {
     /// Quando o popup Sistema mostra os perfis de energia, um dos power::IN_SYSTEM: "auto" (só sem bateria),
     /// "always" ou "never"; "auto" sem a chave ou com um valor inválido
     pub power_profiles_in_system: String,
+    /// Os cantos dos componentes, um dos CORNERS; "round" sem a chave ou com um valor inválido
+    pub corners: String,
+    /// A opacidade dos fundos dos componentes, em %, de COMPONENT_OPACITIES; None (sem a chave ou com um valor
+    /// inválido): a de sempre de cada um
+    pub component_opacity: Option<u8>,
     /// O tamanho do cursor, em pixels, de CURSOR_SIZES; o cursor::CURSOR_SIZE sem a chave ou com um valor inválido
     pub cursor_size: u32,
     /// Os IDLE_KEYS: os minutos até bloquear, apagar a tela e suspender (na bateria); 0 é nunca
@@ -144,6 +156,21 @@ impl Config {
             "suspend_after" => Some(&mut self.suspend_after),
             _ => None,
         }
+    }
+
+    /// O visual dos componentes (os tokens do CSS).
+    pub fn look(&self) -> Look {
+        Look { square: self.corners == "square", opacity: self.component_opacity }
+    }
+
+    /// Os efeitos em vigor: com os cantos retos, o corner_radius padrão vira 0. Escrito ou não: o config.toml modelo
+    /// o escreve. Um valor diferente do padrão é escolha do usuário, e vence.
+    pub fn window_effects(&self) -> Effects {
+        let mut effects = self.effects.clone();
+        if self.look().square && effects.corner_radius == Effects::default().corner_radius {
+            effects.corner_radius = 0;
+        }
+        effects
     }
 
     /// Se o componente está ligado. Um nome desconhecido conta como ligado.
@@ -310,6 +337,8 @@ impl Default for Config {
             components: "auto".to_string(),
             shortcuts: "swaydesk".to_string(),
             power_profiles_in_system: "auto".to_string(),
+            corners: "round".to_string(),
+            component_opacity: None,
             cursor_size: crate::cursor::CURSOR_SIZE,
             lock_after: 10,
             screen_off_after: 15,
@@ -346,6 +375,8 @@ pub struct Palette {
     pub on_accent: String,
     /// O tema do GTK desenha o switch numa imagem (theme_draws_switch_image_in): o accent_css fica sem o SWITCH_CSS
     pub image_switch: bool,
+    /// O visual dos componentes (Config::look), para os tokens do accent_css
+    pub look: Look,
 }
 
 fn env_dir(name: &str, fallback: &str) -> PathBuf {
@@ -487,6 +518,13 @@ pub fn parse_config(text: &str) -> (Config, Vec<String>) {
             }
             continue;
         }
+        if key == "component_opacity" {
+            match value {
+                toml::Value::Integer(n) if COMPONENT_OPACITIES.contains(n) => config.component_opacity = Some(*n as u8),
+                _ => warnings.push("config: invalid component_opacity (use 80 to 100)".to_string()),
+            }
+            continue;
+        }
         if key == "cursor_size" {
             match value {
                 toml::Value::Integer(n) if CURSOR_SIZES.contains(n) => config.cursor_size = *n as u32,
@@ -542,6 +580,10 @@ pub fn parse_config(text: &str) -> (Config, Vec<String>) {
                 "config: invalid power_profiles_in_system: {value} (use auto, always or never)"
             )),
             "power_profiles_in_system" => config.power_profiles_in_system = value.to_string(),
+            "corners" if !CORNERS.contains(&value) => {
+                warnings.push(format!("config: invalid corners: {value} (use round or square)"))
+            }
+            "corners" => config.corners = value.to_string(),
             "file_manager" if !value.is_empty() && !is_name(value, false) => {
                 warnings.push(format!("config: invalid file manager: {value} (use the command name, like thunar)"))
             }
@@ -745,6 +787,7 @@ pub fn palette(config: &Config) -> Palette {
             soft: "#e0f4f6".into(),
             on_accent: "#ffffff".into(),
             image_switch,
+            look: config.look(),
         };
     }
     let on_accent = if contrast_with_white(&accent) >= MIN_WHITE_CONTRAST { "#ffffff" } else { "#000000" };
@@ -755,6 +798,7 @@ pub fn palette(config: &Config) -> Palette {
         on_accent: on_accent.into(),
         accent,
         image_switch,
+        look: config.look(),
     }
 }
 
@@ -764,6 +808,20 @@ pub fn css_colors(colors: &Palette) -> String {
         "@define-color accent {};\n@define-color accent_hover {};\n@define-color accent_soft {};\n\
          @define-color on_accent {};\n@define-color busy_sub #e0f4f6;\n",
         colors.accent, colors.hover, colors.soft, colors.on_accent
+    )
+}
+
+/// O destaque como texto num painel, num cartão e com o mouse em cima: o próprio destaque, clareado com o
+/// component_opacity. O accent_hover_text é o dos links com o mouse em cima.
+fn accent_text_css(colors: &Palette) -> String {
+    let text = |color: &str, over: f64| colors.look.colored_text(color, over);
+    format!(
+        "@define-color accent_text {};\n@define-color accent_text_card {};\n\
+         @define-color accent_text_hover {};\n@define-color accent_hover_text {};\n",
+        text(&colors.accent, tokens::PANEL),
+        text(&colors.accent, tokens::CARD),
+        text(&colors.accent, tokens::HOVER),
+        text(&colors.hover, tokens::PANEL)
     )
 }
 
@@ -873,18 +931,21 @@ pub const SEARCH_COMPACT_CLASS: &str = "search-compact";
 /// campo de janela não cresce se a grade crescer. Fora do css_colors, que também é o waybar/accent.css, só com
 /// @define-color.
 pub const SEARCH_CSS: &str = "\
-entry.swaydesk-search { min-height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid alpha(currentColor, 0.15); \
+entry.swaydesk-search { min-height: 38px; padding: 0 12px; border-radius: $r-control; border: 1px solid alpha(currentColor, 0.15); \
 box-shadow: none; outline: none; font-size: 13pt; }
 entry.swaydesk-search:focus-within { border-color: @accent; box-shadow: none; outline: none; }
 entry.swaydesk-search > image:first-child { color: @accent; opacity: 1; -gtk-icon-size: 16px; margin-right: 4px; }
 entry.swaydesk-search > image:last-child:not(:first-child) { color: #8a8a8f; -gtk-icon-size: 16px; }
 entry.swaydesk-search > text > placeholder { color: #8a8a8f; }
-entry.swaydesk-search.search-dark { background: #38383d; color: #e8e8e8; caret-color: #e8e8e8; border-color: rgba(255, 255, 255, 0.06); }
+entry.swaydesk-search.search-dark { background: $bg-card; color: #e8e8e8; caret-color: #e8e8e8; border-color: rgba(255, 255, 255, 0.06); }
 entry.swaydesk-search.search-dark:focus-within { border-color: @accent; }
+entry.swaydesk-search.search-dark > image:first-child { color: @accent_text_card; }
+entry.swaydesk-search.search-dark > image:last-child:not(:first-child) { color: $dim-card; }
+entry.swaydesk-search.search-dark > text > placeholder { color: $dim-card; }
 entry.swaydesk-search text selection { background-color: @accent; color: @on_accent; }
-entry.swaydesk-search.search-regular { min-height: 34px; padding: 0 12px; font-size: inherit; }
+entry.swaydesk-search.search-regular { min-height: 34px; padding: 0 12px; border-radius: $window-control; font-size: inherit; }
 entry.swaydesk-search.search-regular > image:first-child { -gtk-icon-size: 16px; }
-entry.swaydesk-search.search-compact { min-height: 32px; padding: 0 10px; border-radius: 6px; font-size: inherit; }
+entry.swaydesk-search.search-compact { min-height: 32px; padding: 0 10px; border-radius: $r-item; font-size: inherit; }
 entry.swaydesk-search.search-compact > image:first-child { -gtk-icon-size: 14px; margin-right: 2px; }
 entry.swaydesk-search.search-compact > image:last-child:not(:first-child) { -gtk-icon-size: 14px; }
 ";
@@ -892,7 +953,9 @@ entry.swaydesk-search.search-compact > image:last-child:not(:first-child) { -gtk
 /// As cores com nome, as do GTK 4, os widgets e os campos de busca: o CSS do destaque dos apps do Swaydesk.
 pub fn accent_css(colors: &Palette) -> String {
     let switch = if colors.image_switch { "" } else { SWITCH_CSS };
-    format!("{}{}{switch}{WIDGET_CSS}{SEARCH_CSS}", css_colors(colors), gtk4_accent_css(colors))
+    let css =
+        format!("{}{}{}{switch}{WIDGET_CSS}{SEARCH_CSS}", css_colors(colors), accent_text_css(colors), gtk4_accent_css(colors));
+    tokens::expand_for(&css, colors.look)
 }
 
 /// As famílias, em ordem: a do texto, a do sistema, a dos ícones e a genérica.
@@ -924,9 +987,14 @@ mod tests {
         let colors = palette(&Config::default());
         let css = accent_css(&colors);
         assert!(css.starts_with(&css_colors(&colors)));
-        assert!(css.ends_with(SEARCH_CSS));
+        assert!(css.ends_with(&crate::tokens::expand(SEARCH_CSS)));
         assert!(SEARCH_CSS.contains(&format!("entry.{SEARCH_CLASS} > image:first-child {{ color: @accent;")));
-        assert!(SEARCH_CSS.contains(&format!("entry.{SEARCH_CLASS}.{SEARCH_DARK_CLASS} {{ background: #38383d;")));
+        assert!(SEARCH_CSS.contains(&format!("entry.{SEARCH_CLASS}.{SEARCH_DARK_CLASS} {{ background: $bg-card;")));
+        // O destaque como texto: o próprio, e mais claro com o component_opacity
+        assert!(css.contains("@define-color accent_text #199ca8;"));
+        let colors80 = palette(&Config { component_opacity: Some(80), ..Config::default() });
+        assert!(!accent_css(&colors80).contains("@define-color accent_text #199ca8;"));
+        assert!(accent_css(&colors80).contains("@define-color accent #199ca8;"));
         // O waybar/accent.css continua só com as cores
         assert!(!css_colors(&colors).contains("entry"));
     }
@@ -950,6 +1018,12 @@ mod tests {
             let (config, warnings) = parse_config(&format!("terminal = \"{bad}\"\n"));
             assert_eq!((config.terminal.as_str(), warnings.len()), ("", 1), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_accent_css_has_no_marker_left() {
+        // Lido pelo app Tema, que não passa pelo tokens::expand
+        assert!(!accent_css(&palette(&Config::default())).contains('$'));
     }
 
     #[test]
@@ -990,7 +1064,7 @@ mod tests {
             assert!(rule.contains("@accent"), "{rule}");
         }
         // Antes da busca, que tem a sua borda no foco
-        assert!(css.find(WIDGET_CSS) < css.find(SEARCH_CSS));
+        assert!(css.find(WIDGET_CSS).unwrap() < css.find(&crate::tokens::expand(SEARCH_CSS)).unwrap());
         // Nenhum fundo ou borda de ligado sem o :not(:disabled) (o contorno do foco não importa: desligado não tem
         // foco); nada no levelbar (low, high e full têm cores do tema, e os popups da
         // bateria e do sistema pintam os seus com seletores menos específicos)
@@ -1440,6 +1514,67 @@ mod tests {
             assert_eq!(config.cursor_size, crate::cursor::CURSOR_SIZE, "{value}");
             assert_eq!(warnings, ["config: invalid cursor_size (use 16 to 96)"], "{value}");
         }
+    }
+
+    #[test]
+    fn corners() {
+        // Os mesmos casos do test_corners do Python
+        assert_eq!(parse_config("").0.corners, "round");
+        for value in ["round", "square"] {
+            let (config, warnings) = parse_config(&format!("corners = \"{value}\""));
+            assert_eq!((config.corners.as_str(), warnings.len()), (value, 0));
+            assert_eq!(palette(&config).look.square, value == "square");
+        }
+        let (config, warnings) = parse_config("corners = \"oval\"");
+        assert_eq!(config.corners, "round");
+        assert_eq!(warnings, ["config: invalid corners: oval (use round or square)"]);
+        assert_eq!(parse_config("corners = 0").1, ["config: invalid value in corners"]);
+    }
+
+    #[test]
+    fn component_opacity() {
+        assert_eq!(parse_config("").0.component_opacity, None);
+        for value in [80, 93, 100] {
+            let (config, warnings) = parse_config(&format!("component_opacity = {value}"));
+            assert_eq!((config.component_opacity, warnings.len()), (Some(value), 0));
+            assert_eq!(config.look().opacity, Some(value));
+        }
+        for value in ["79", "101", "0.9", "\"90\"", "true"] {
+            let (config, warnings) = parse_config(&format!("component_opacity = {value}"));
+            assert_eq!(config.component_opacity, None, "{value}");
+            assert_eq!(warnings, ["config: invalid component_opacity (use 80 to 100)"], "{value}");
+        }
+    }
+
+    #[test]
+    fn square_corners_reach_the_accent_css() {
+        let css = |corners: &str| accent_css(&palette(&Config { corners: corners.into(), ..Config::default() }));
+        assert!(css("round").contains("border-radius: 8px;"));
+        // Só o campo de busca das janelas de app (o $window-control) fica redondo
+        let square = css("square");
+        let rounded: Vec<&str> = square.lines().filter(|line| line.contains("border-radius: 8px;")).collect();
+        assert!(rounded.len() == 1 && rounded[0].starts_with("entry.swaydesk-search.search-regular "), "{rounded:?}");
+        assert!(square.contains("border-radius: 0;"));
+        assert!(css("square").contains("border-radius: 100%;"), "the radio stays round");
+    }
+
+    #[test]
+    fn square_takes_only_the_default_corner_radius_to_zero() {
+        // O config.toml modelo escreve o padrão (10): escrito ou não, o padrão segue o square; outro valor vence
+        for (text, radius) in [
+            ("corners = \"square\"", 0),
+            ("corners = \"square\"\n[effects]\ncorner_radius = 10", 0),
+            ("corners = \"square\"\n[effects]\ncorner_radius = 4", 4),
+            ("corners = \"square\"\n[effects]\ncorner_radius = 0", 0),
+            ("[effects]\ncorner_radius = 10", 10),
+            ("", 10),
+        ] {
+            let (config, warnings) = parse_config(text);
+            assert_eq!((config.window_effects().corner_radius, warnings.len()), (radius, 0), "{text}");
+        }
+        // O resto dos efeitos não muda
+        let (config, _) = parse_config("corners = \"square\"\n[effects]\nblur = false");
+        assert_eq!(config.window_effects(), Effects { corner_radius: 0, blur: false, ..Effects::default() });
     }
 
     #[test]

@@ -17,7 +17,7 @@ use swaydesk_ui::list::{Options, CSS_OPT};
 use swaydesk_ui::{label, run_popup, PopupWindow};
 
 const PROGRAM: &str = "waybar-caffeine-popup";
-const CSS: &str = ".detail { color: #8a8a8f; font-size: 11px; }\n";
+const CSS: &str = ".detail { color: $dim; font-size: 11px; }\n";
 
 /// O que o `sway-caffeine status` diz.
 #[derive(Debug, PartialEq)]

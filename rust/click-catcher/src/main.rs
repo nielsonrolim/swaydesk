@@ -63,7 +63,7 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
     let provider = gtk4::CssProvider::new();
-    provider.load_from_string(swaydesk_ui::BASE_CSS);
+    provider.load_from_string(&swaydesk_common::tokens::expand(swaydesk_ui::BASE_CSS));
     if let Some(display) = gdk::Display::default() {
         gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
