@@ -11,6 +11,7 @@ name = "swaydesk-audio-popup"
 path = "src/main.rs"
 
 [dependencies]
+swaydesk-audio-logic.workspace = true
 swaydesk-common.workspace = true
 swaydesk-ui.workspace = true
 gtk4.workspace = true

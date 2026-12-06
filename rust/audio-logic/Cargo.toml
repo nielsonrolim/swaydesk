@@ -1,0 +1,14 @@
+[package]
+name = "swaydesk-audio-logic"
+description = "A placa de áudio num perfil só de saída (o microfone some), sem GTK"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "swaydesk_audio_logic"
+path = "src/lib.rs"
+
+[dependencies]
+serde_json.workspace = true

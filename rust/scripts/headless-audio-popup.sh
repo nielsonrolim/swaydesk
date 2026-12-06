@@ -20,13 +20,17 @@ cat > /tmp/fakebin/pw-dump <<'SCRIPT'
 #!/bin/sh
 extra=
 [ -e /tmp/lineout ] && extra=',{"index": 2, "direction": "Output", "device": 1, "name": "analog-output-lineout", "description": "Line Out", "profiles": [1], "devices": [1], "available": "yes"}'
+# Com /tmp/outonly, a placa está num perfil só de saída e oferece o duplex
+active=output:analog-stereo+input:analog-stereo
+[ -e /tmp/outonly ] && active=output:analog-stereo
 cat <<JSON
 [{"id": 40, "type": "PipeWire:Interface:Device",
-  "info": {"props": {"device.description": "Built-in Audio"},
+  "info": {"props": {"device.name": "alsa_card.pci", "device.description": "Built-in Audio"},
            "params": {"EnumRoute": [{"index": 0, "direction": "Output", "device": 1, "name": "analog-output-speaker", "description": "Speakers", "profiles": [1], "devices": [1], "available": "yes"},
                                     {"index": 1, "direction": "Output", "device": 1, "name": "analog-output-headphones", "description": "Headphones", "profiles": [1], "devices": [1], "available": "yes"}$extra],
                       "Route": [{"index": 0, "direction": "Output", "device": 1, "props": {"channelVolumes": [0.343, 0.343], "mute": false}}],
-                      "Profile": [{"index": 1}]}}},
+                      "EnumProfile": [{"index": 1, "name": "output:analog-stereo+input:analog-stereo", "priority": 6565, "available": "yes"}],
+                      "Profile": [{"index": 1, "name": "$active"}]}}},
  {"id": 50, "type": "PipeWire:Interface:Node",
   "info": {"props": {"media.class": "Audio/Sink", "node.name": "alsa_output.pci", "device.id": 40, "card.profile.device": 1, "node.description": "Built-in Audio Analog Stereo"},
            "params": {"Props": [{"channelVolumes": [0.343, 0.343], "mute": false}]}}},
@@ -57,10 +61,11 @@ expect() {
 }
 click() { /bin/swaydesk-vpointer --size 1280x720 move "$1" "$2" click sleep 200; sleep 0.6; }
 impls="rust python"
+MIC_ON="1230 339"  # o botão do aviso: quem mudar o popup mede de novo no audio-rust-micoff.png
 # O waybar-audio em Python precisa do python3-cairo, que o contêiner pode não ter
 python3 -c 'import cairo' 2>/dev/null || { impls=rust; echo "python: pulado (sem o python3-cairo)"; }
 for impl in $impls; do
-  : >/tmp/calls; rm -f /tmp/lineout; : >/tmp/events
+  : >/tmp/calls; rm -f /tmp/lineout /tmp/outonly; : >/tmp/events
   SWAY_AUDIO_IMPL=$impl "$HOME/.local/bin/waybar-audio" 2>>/tmp/popup.err & popup=$!
   sleep 2
   echo "$impl: popup $(readlink /proc/$popup/exe)"
@@ -87,6 +92,24 @@ for impl in $impls; do
   # O popup fecha com o clique; se não fechou (uma falha acima), não fica esperando para sempre
   for _ in $(seq $ticks); do kill -0 "$popup" 2>/dev/null || break; sleep 0.1; done
   kill "$popup" 2>/dev/null; wait $popup 2>/dev/null
+  # A placa num perfil só de saída: o aviso aparece embaixo das entradas, e o botão pede o perfil duplex (só em
+  # Rust: o Python está congelado)
+  if [ "$impl" = rust ]; then
+    touch /tmp/outonly; : >/tmp/events; : >/tmp/calls
+    SWAY_AUDIO_IMPL=$impl "$HOME/.local/bin/waybar-audio" 2>>/tmp/popup.err & popup=$!
+    sleep 2
+    grim "/out/audio-$impl-micoff.png"
+    expect "$impl: nada troca sozinho" "" "$(cat /tmp/calls)"
+    click $MIC_ON
+    expect "$impl: o botão liga o microfone" "pactl set-card-profile alsa_card.pci output:analog-stereo+input:analog-stereo" "$(cat /tmp/calls)"
+    rm -f /tmp/outonly; echo "Event 'change' on card #40" >>/tmp/events; sleep 1.5
+    grim "/out/audio-$impl-micon.png"
+    # Sem o aviso, o "More options" sobe para onde estava o botão
+    : >"$XDG_RUNTIME_DIR/waybar-popups.log"
+    click $MIC_ON
+    expect "$impl: o aviso some com o microfone ligado" "pavucontrol" "$(tail -n 1 "$XDG_RUNTIME_DIR/waybar-popups.log" | grep -o 'pavucontrol\|clique fora')"
+    kill $popup 2>/dev/null; wait $popup 2>/dev/null; sleep 0.5
+  fi
   SWAY_AUDIO_IMPL=$impl "$HOME/.local/bin/waybar-audio" 2>>/tmp/popup.err & popup=$!
   sleep 2
   click 1100 650  # abaixo do cartão, ainda dentro da superfície de 900 px

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use serde_json::{Map, Value};
+use swaydesk_audio_logic::{mics_off, MicOff};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -54,6 +55,8 @@ pub struct State {
     pub sources: Vec<Entry>,
     pub current_sink: Option<Node>,
     pub current_source: Option<Node>,
+    /// As placas com o microfone desligado pelo perfil
+    pub mics_off: Vec<MicOff>,
 }
 
 /// Os objetos do `pw-dump`, com as mudanças que chegaram durante a leitura já aplicadas: a saída pode
@@ -202,7 +205,7 @@ pub fn read_state(dump: &[Value]) -> State {
 
     // Uma entrada por saída/entrada; numa placa com várias portas disponíveis (alto-falantes, fones),
     // uma por porta
-    let mut state = State::default();
+    let mut state = State { mics_off: mics_off(dump), ..State::default() };
     for mut n in nodes.clone() {
         let dev = n.device.and_then(|d| devices.get(&d));
         route_volume(&mut n, dev);

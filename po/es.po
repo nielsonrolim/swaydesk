@@ -2886,6 +2886,14 @@ msgstr "indicador de volumen y brillo: sway-osd-bar en lugar de wob"
 msgid "volume and brightness indicator: log in to Sway again to open the sway-osd-bar"
 msgstr "indicador de volumen y brillo: vuelve a iniciar sesión en Sway para abrir sway-osd-bar"
 
+#: rust/audio-popup/src/main.rs
+msgid "The microphone of %s is turned off by the card profile"
+msgstr "El micrófono de %s está desactivado por el perfil de la tarjeta"
+
+#: rust/audio-popup/src/main.rs
+msgid "Turn on"
+msgstr "Activar"
+
 #: rust/displays/src/lib.rs rust/help/src/cards.rs
 #: rust/settings-logic/src/lib.rs
 msgid "Displays"
@@ -3560,6 +3568,10 @@ msgid "Terminal"
 msgstr "Terminal"
 
 #: rust/settings/src/desktop.rs
+msgid "The change was saved, but not applied"
+msgstr "El cambio se guardó, pero no se aplicó"
+
+#: rust/settings/src/desktop.rs
 msgid "The bar did not restart"
 msgstr "La barra no se reinició"
 
@@ -3578,10 +3590,6 @@ msgstr "Los cambios se aplican cuando la barra se reinicie"
 #: rust/settings/src/desktop.rs rust/settings/src/region.rs
 msgid "Changes apply at the next login"
 msgstr "Los cambios se aplican en el próximo inicio de sesión"
-
-#: rust/settings/src/desktop.rs
-msgid "The change was saved, but not applied"
-msgstr "El cambio se guardó, pero no se aplicó"
 
 #: rust/settings/src/desktop.rs rust/settings/src/power.rs
 msgid "Not installed (%(package)s)"

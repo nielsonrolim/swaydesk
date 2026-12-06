@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use gtk4::prelude::*;
 use gtk4::{gio, glib, pango};
 use pipewire::{Entry, Kind, Node, State};
+use swaydesk_audio_logic::MicOff;
 use swaydesk_common::i18n::tr;
 use swaydesk_ui::cmd::spawn_detached;
 use swaydesk_ui::list::{CSS_DEV, CSS_SCALE};
@@ -72,8 +73,10 @@ fn run(program: &str, args: &[&str]) {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
-    if let Err(err) = ok {
-        log(PROGRAM, &format!("{program}: {err}"));
+    match ok {
+        Ok(status) if status.success() => {}
+        Ok(status) => log(PROGRAM, &format!("{program} {}: {status}", args.join(" "))),
+        Err(err) => log(PROGRAM, &format!("{program}: {err}")),
     }
 }
 
@@ -309,6 +312,9 @@ struct Popup {
     card: gtk4::Box,
     out: Rc<Section>,
     inp: Rc<Section>,
+    /// Os avisos de microfone desligado pelo perfil, embaixo da seção Entrada
+    notices: gtk4::Box,
+    shown_notices: RefCell<Vec<MicOff>>,
     pending: Cell<bool>,
     reading: Cell<bool>,
     again: Cell<bool>,
@@ -333,6 +339,9 @@ impl Popup {
         let inp = Section::new(Kind::Source, &tr("Input"));
         card.append(&out.widget);
         card.append(&inp.widget);
+        let notices = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+        notices.set_visible(false);
+        inp.widget.append(&notices);
         let foot = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         let spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
@@ -348,6 +357,8 @@ impl Popup {
             card,
             out,
             inp,
+            notices,
+            shown_notices: RefCell::new(Vec::new()),
             pending: Cell::new(false),
             reading: Cell::new(false),
             again: Cell::new(false),
@@ -411,6 +422,7 @@ impl Popup {
                 let empty = tr("No device");
                 self.out.update(&state.sinks, state.current_sink.as_ref(), &empty, Some(started));
                 self.inp.update(&state.sources, state.current_source.as_ref(), &empty, Some(started));
+                self.update_notices(&state.mics_off);
             }
             Err(err) => {
                 self.failures.set(self.failures.get() + 1);
@@ -438,6 +450,36 @@ impl Popup {
         if self.again.replace(false) {
             self.schedule();
         }
+    }
+
+    /// Uma linha por placa, com o botão que troca para o perfil com a entrada; nada troca sozinho.
+    fn update_notices(&self, mics: &[MicOff]) {
+        if *self.shown_notices.borrow() == mics {
+            return;
+        }
+        self.shown_notices.replace(mics.to_vec());
+        while let Some(child) = self.notices.first_child() {
+            self.notices.remove(&child);
+        }
+        for mic in mics {
+            let text = tr("The microphone of %s is turned off by the card profile").replace("%s", &mic.desc);
+            let label = swaydesk_ui::label(&text, &["dev-sub"], 0.0);
+            label.set_wrap(true);
+            label.set_wrap_mode(pango::WrapMode::WordChar);
+            label.set_max_width_chars(1); // o texto quebra sem alargar o cartão
+            label.set_hexpand(true);
+            let button = gtk4::Button::with_label(&tr("Turn on"));
+            button.add_css_class("link");
+            button.set_valign(gtk4::Align::Center);
+            button.update_property(&[gtk4::accessible::Property::Description(&text)]);
+            let (card, profile) = (mic.card.clone(), mic.profile.clone());
+            button.connect_clicked(move |_| run("pactl", &["set-card-profile", &card, &profile]));
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+            row.append(&label);
+            row.append(&button);
+            self.notices.append(&row);
+        }
+        self.notices.set_visible(!mics.is_empty());
     }
 
     /// Agrupa a rajada de eventos num refresh só.
