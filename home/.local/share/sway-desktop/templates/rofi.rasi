@@ -2,7 +2,8 @@
  * Sway Desktop: o lançador (sway-launcher), no Alt+Espaço.
  * Gerado pelo sway-desktop-config: edite o modelo em home/.local/share/sway-desktop/templates/
  *
- * O cartão dos popups: escuro nos dois estilos, cantos arredondados, o destaque na seleção.
+ * O cartão dos popups: escuro nos dois estilos, os cantos dos componentes (os $r-* viram 0 com corners = "square"),
+ * o destaque na seleção.
  * Vale para o rofi 1.7 (Debian 13, pelo Xwayland) e o 2.0 (Wayland).
  */
 
@@ -30,7 +31,7 @@ window {
     background-color: @bg;
     border:           1px;
     border-color:     @border;
-    border-radius:    12px;
+    border-radius:    $r-panel;
     padding:          14px;
 }
 
@@ -45,7 +46,7 @@ inputbar {
     background-color: #38383d;
     border:           1px;
     border-color:     @accent;
-    border-radius:    8px;
+    border-radius:    $r-control;
     padding:          10px 14px;
     spacing:          10px;
     /* A lupa no lugar do prompt, que mostraria o nome do modo (os botões embaixo já o mostram) */
@@ -69,7 +70,7 @@ entry {
 
 message {
     background-color: @field;
-    border-radius:    10px;
+    border-radius:    $r-box;
     padding:          8px 12px;
 }
 
@@ -84,7 +85,7 @@ listview {
 
 element {
     padding:       8px 10px;
-    border-radius: 10px;
+    border-radius: $r-box;
     spacing:       12px;
 }
 
@@ -118,7 +119,7 @@ mode-switcher {
 button {
     expand:           false;
     padding:          6px 12px;
-    border-radius:    10px;
+    border-radius:    $r-box;
     background-color: @field;
     text-color:       @dim;
     font:             "Noto Sans 9";

@@ -7,7 +7,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use crate::choice::{Choice, Custom};
-use crate::{choice, cursor, effects, outside, preview};
+use crate::{choice, components, cursor, effects, outside, preview};
 use gtk4::prelude::*;
 use gtk4::{gdk, gio, glib, pango};
 use swaydesk_common::config::{self, load_config, papirus_color, Config, PAPIRUS_COLORS};
@@ -221,6 +221,8 @@ pub(crate) struct Page {
     /// O tamanho do cursor, numa seção própria que aplica ao escolher (cursor.rs)
     cursor_size: Rc<cursor::CursorSize>,
     outside: Rc<outside::OutsideApps>,
+    /// Os cantos e a opacidade dos componentes, aplicados ao mudar (components.rs)
+    components: Rc<components::ComponentsSection>,
     /// Os efeitos do SwayFX, só no SwayFX, aplicados ao mudar (effects.rs)
     effects: Rc<effects::EffectsSection>,
     /// Os temas de ícones da faixa, um por nome (a busca de cada ícone usa a herança do tema)
@@ -469,6 +471,8 @@ impl Page {
             dim(&note);
             content.append(&note);
         }
+        let components = components::ComponentsSection::new();
+        content.append(&components.root);
         let outside = outside::OutsideApps::new();
         content.append(&outside.section);
         let summary = gtk4::Label::new(None);
@@ -544,6 +548,7 @@ impl Page {
             icons_dropdown,
             cursor_size,
             outside,
+            components,
             effects,
             icon_lookups: RefCell::new(HashMap::new()),
             strip_papirus: RefCell::new(String::new()),
@@ -788,7 +793,8 @@ impl Page {
         self.accent_provider.load_from_string(&format!("{}{STYLE_TOGGLE_CSS}", config::accent_css(&config::palette(&config))));
         self.cursor_size.load(&config);
         self.outside.load(&config);
-        self.effects.load(&config.effects);
+        self.components.load(&config);
+        self.effects.load(&config);
         // Sem a chave no config, o interruptor desligado e intocado não grava o false no Aplicar
         self.choice.borrow_mut().auto_inferred = !config.accent_auto_set;
         *self.config.borrow_mut() = config;

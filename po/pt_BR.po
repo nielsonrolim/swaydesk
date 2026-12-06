@@ -3891,6 +3891,26 @@ msgstr "Feriados"
 msgid "A country code such as BR, or none. Empty: the language's country"
 msgstr "Um código de país, como BR, ou none. Vazio: o país do idioma"
 
+#: rust/theme-app/src/components.rs
+msgid "Components"
+msgstr "Componentes"
+
+#: rust/theme-app/src/components.rs
+msgid "Square corners"
+msgstr "Cantos retos"
+
+#: rust/theme-app/src/components.rs
+msgid "Same opacity for all the components"
+msgstr "A mesma opacidade em todos os componentes"
+
+#: rust/theme-app/src/components.rs
+msgid "Opacity (%)"
+msgstr "Opacidade (%)"
+
+#: rust/theme-app/src/components.rs
+msgid "On SwayFX, with the blur behind the bar, dock and popups on, what is behind shows blurred. The login and lock screens keep their opacity."
+msgstr "No SwayFX, com o desfoque atrás da barra, da dock e dos popups ligado, o que está atrás aparece desfocado. As telas de login e de bloqueio mantêm a opacidade delas."
+
 #: rust/theme-app/src/effects.rs
 msgid "SwayFX effects"
 msgstr "Efeitos do SwayFX"
@@ -3922,6 +3942,10 @@ msgstr "Animações (ms, 0 as desliga)"
 #: rust/theme-app/src/effects.rs
 msgid "Animations need SwayFX 0.6 or newer"
 msgstr "As animações precisam do SwayFX 0.6 ou mais novo"
+
+#: rust/theme-app/src/effects.rs
+msgid "With square corners, the default %s counts as 0"
+msgstr "Com os cantos retos, o padrão %s conta como 0"
 
 #: rust/theme/src/local_conf.rs
 msgid ""
@@ -4043,6 +4067,14 @@ msgstr "Dois arquivos de configuração do Sway"
 #: rust/theme/src/setup.rs
 msgid "System keyboard (%s): written again at each login. Choose another one in Settings or in 99-local.conf"
 msgstr "Teclado do sistema (%s): regravado a cada login. Escolha outro nas Configurações ou no 99-local.conf"
+
+#: rust/theme/src/themes.rs
+msgid "invalid %(key)s: %(value)s"
+msgstr "%(key)s inválido: %(value)s"
+
+#: rust/theme/src/themes.rs
+msgid "Notifications change at the next login"
+msgstr "As notificações mudam no próximo login"
 
 #: home/.config/sway/keys/base.conf
 msgid "Session and apps"

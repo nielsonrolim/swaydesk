@@ -32,4 +32,7 @@ fn load_prints_each_warning_once_per_process() {
     assert!(out.status.success(), "{stderr}");
     assert_eq!(stderr.matches("config: invalid theme name in cursor_theme: Breeze Light").count(), 1, "{stderr}");
     assert_eq!(stderr.matches("config: invalid accent color: red").count(), 1, "{stderr}");
+    // Com o arquivo: um grep acha a chave e o arquivo a corrigir
+    let line = stderr.lines().find(|line| line.starts_with("config: invalid accent color: red")).unwrap();
+    assert!(line.ends_with(&format!(" ({})", file.display())), "{line}");
 }

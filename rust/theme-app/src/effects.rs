@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use gtk4::prelude::*;
 use gtk4::{gio, glib};
-use swaydesk_common::config::{self, load_config, Effects, MAX_ANIMATION_DURATION_MS, MAX_CORNER_RADIUS};
+use swaydesk_common::config::{self, load_config, Config, MAX_ANIMATION_DURATION_MS, MAX_CORNER_RADIUS};
 use swaydesk_common::i18n::tr;
 use swaydesk_theme::effects::EffectQueue;
 use swaydesk_theme::themes as st;
@@ -25,6 +25,8 @@ pub struct EffectsSection {
     pub root: gtk4::Box,
     note: gtk4::Label,
     corner_radius: gtk4::SpinButton,
+    /// Os cantos retos põem o corner_radius padrão em vigor como 0
+    corner_note: gtk4::Label,
     blur: gtk4::Switch,
     shadows: gtk4::Switch,
     layer_blur: gtk4::Switch,
@@ -40,7 +42,7 @@ pub struct EffectsSection {
 
 /// Uma linha: o rótulo à esquerda, ligado ao controle pelo mnemonic (que também é o nome dele no leitor de tela), e o
 /// controle à direita.
-fn row(text: &str, control: &impl IsA<gtk4::Widget>) -> gtk4::Box {
+pub(crate) fn row(text: &str, control: &impl IsA<gtk4::Widget>) -> gtk4::Box {
     let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
     let label = gtk4::Label::new(Some(text));
     label.set_xalign(0.0);
@@ -51,7 +53,7 @@ fn row(text: &str, control: &impl IsA<gtk4::Widget>) -> gtk4::Box {
     row
 }
 
-fn switch() -> gtk4::Switch {
+pub(crate) fn switch() -> gtk4::Switch {
     let switch = gtk4::Switch::new();
     switch.set_valign(gtk4::Align::Center);
     switch
@@ -76,6 +78,12 @@ impl EffectsSection {
         dim_inactive.set_draw_value(true);
         let animation_duration_ms = gtk4::SpinButton::with_range(0.0, MAX_ANIMATION_DURATION_MS as f64, 50.0);
         root.append(&row(&tr("Rounded corners (px)"), &corner_radius));
+        let corner_note = gtk4::Label::new(None);
+        corner_note.set_xalign(0.0);
+        corner_note.set_wrap(true);
+        corner_note.set_visible(false);
+        corner_note.add_css_class("dim-label");
+        root.append(&corner_note);
         root.append(&row(&tr("Blur behind windows"), &blur));
         root.append(&row(&tr("Window shadows"), &shadows));
         root.append(&row(&tr("Blur behind the bar, dock and popups"), &layer_blur));
@@ -97,6 +105,7 @@ impl EffectsSection {
             root,
             note,
             corner_radius,
+            corner_note,
             blur,
             shadows,
             layer_blur,
@@ -167,10 +176,16 @@ impl EffectsSection {
 
     /// Os controles com o [effects] do config. Com mudanças esperando ou aplicando, nada: desfaria o que o usuário
     /// mexeu, e o fim da aplicação recarrega.
-    pub fn load(&self, effects: &Effects) {
+    pub fn load(&self, config: &Config) {
+        let effects = &config.effects;
         if self.queue.borrow().busy() {
             return;
         }
+        let shadowed = config.window_effects().corner_radius != effects.corner_radius;
+        if shadowed {
+            self.corner_note.set_text(&fill_one(&tr("With square corners, the default %s counts as 0"), &effects.corner_radius.to_string()));
+        }
+        self.corner_note.set_visible(shadowed);
         self.updating.set(true);
         self.corner_radius.set_value(f64::from(effects.corner_radius));
         self.blur.set_active(effects.blur);
@@ -223,7 +238,7 @@ impl EffectsSection {
             // padrão, que não é o de ninguém: aí ficam como estão
             let (config, problems) = load_config(&config::path());
             if !problems.iter().any(|p| p.contains("could not read")) {
-                me.load(&config.effects);
+                me.load(&config);
             }
         });
     }

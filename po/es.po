@@ -3891,6 +3891,26 @@ msgstr "Festivos"
 msgid "A country code such as BR, or none. Empty: the language's country"
 msgstr "Un código de país, como BR, o none. Vacío: el país del idioma"
 
+#: rust/theme-app/src/components.rs
+msgid "Components"
+msgstr "Componentes"
+
+#: rust/theme-app/src/components.rs
+msgid "Square corners"
+msgstr "Esquinas rectas"
+
+#: rust/theme-app/src/components.rs
+msgid "Same opacity for all the components"
+msgstr "La misma opacidad en todos los componentes"
+
+#: rust/theme-app/src/components.rs
+msgid "Opacity (%)"
+msgstr "Opacidad (%)"
+
+#: rust/theme-app/src/components.rs
+msgid "On SwayFX, with the blur behind the bar, dock and popups on, what is behind shows blurred. The login and lock screens keep their opacity."
+msgstr "En SwayFX, con el desenfoque detrás de la barra, la dock y los popups activado, lo que hay detrás se ve desenfocado. Las pantallas de inicio de sesión y de bloqueo mantienen su opacidad."
+
 #: rust/theme-app/src/effects.rs
 msgid "SwayFX effects"
 msgstr "Efectos de SwayFX"
@@ -3922,6 +3942,10 @@ msgstr "Animaciones (ms, 0 las desactiva)"
 #: rust/theme-app/src/effects.rs
 msgid "Animations need SwayFX 0.6 or newer"
 msgstr "Las animaciones necesitan SwayFX 0.6 o más reciente"
+
+#: rust/theme-app/src/effects.rs
+msgid "With square corners, the default %s counts as 0"
+msgstr "Con las esquinas rectas, el valor predeterminado %s cuenta como 0"
 
 #: rust/theme/src/local_conf.rs
 msgid ""
@@ -4044,6 +4068,14 @@ msgstr "Dos archivos de configuración de Sway"
 #: rust/theme/src/setup.rs
 msgid "System keyboard (%s): written again at each login. Choose another one in Settings or in 99-local.conf"
 msgstr "Teclado del sistema (%s): se vuelve a escribir en cada inicio de sesión. Elija otro en Configuración o en 99-local.conf"
+
+#: rust/theme/src/themes.rs
+msgid "invalid %(key)s: %(value)s"
+msgstr "%(key)s no válido: %(value)s"
+
+#: rust/theme/src/themes.rs
+msgid "Notifications change at the next login"
+msgstr "Las notificaciones cambian en el próximo inicio de sesión"
 
 #: home/.config/sway/keys/base.conf
 msgid "Session and apps"

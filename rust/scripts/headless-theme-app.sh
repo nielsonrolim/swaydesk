@@ -256,6 +256,33 @@ if grep -q '^background #' "$HOME/.config/kitty/swaydesk-theme.conf" 2>/dev/null
 else
   fail "o interruptor do kitty não escreveu as cores: $(ls -la "$HOME/.config/kitty" 2>&1)"
 fi
+# Os componentes, sem o Aplicar: os cantos e a opacidade gravam a chave; desligar a opacidade a tira
+rm -f /tmp/reloads
+pointer move $((wx + 1232)) $((wy + 409)) sleep 100 click sleep 100
+for _ in $(seq $ticks); do [ -s /tmp/reloads ] && break; sleep 0.1; done
+sleep 1
+pointer move $((wx + 1232)) $((wy + 441)) sleep 100 click sleep 100
+for _ in $(seq $ticks); do config | grep -qx 'component_opacity = 90' && break; sleep 0.1; done
+sleep 2
+shot 17-componentes
+if config | grep -qx 'corners = "square"' && config | grep -qx 'component_opacity = 90' && [ -s /tmp/reloads ] \
+  && grep -q 'window#waybar:not(.no-opacity) { background: rgba(46, 46, 51, 0.90); }' "$HOME/.config/waybar/accent.css"; then
+  ok "os cantos e a opacidade gravam as chaves, recarregam o Sway e mudam a barra"
+else
+  fail "os componentes: $(config) / reloads: $(cat /tmp/reloads 2>/dev/null | wc -l)"
+fi
+pointer move $((wx + 1232)) $((wy + 441)) sleep 100 click sleep 100
+for _ in $(seq $ticks); do config | grep -q '^component_opacity' || break; sleep 0.1; done
+sleep 1
+pointer move $((wx + 1232)) $((wy + 409)) sleep 100 click sleep 100
+for _ in $(seq $ticks); do config | grep -qx 'corners = "round"' && break; sleep 0.1; done
+sleep 1
+if ! config | grep -q '^component_opacity' && config | grep -qx 'corners = "round"' && ! grep -q no-opacity "$HOME/.config/waybar/accent.css"; then
+  ok "desligar a opacidade tira a chave, e os cantos voltam a redondos"
+else
+  fail "os componentes não voltaram: $(config)"
+fi
+pointer move $((wx + 600)) $((wy + 400)) sleep 100 scroll 20 sleep 500  # a nota dos componentes cresceu a página
 # Um config.toml que não se lê (sem permissão): o clique no btop não grava, e o interruptor volta a desligado
 chmod 000 "$HOME/.config/swaydesk/config.toml"
 pointer move $((wx + 288)) $((wy + 591)) sleep 100 click sleep 800  # o interruptor do btop

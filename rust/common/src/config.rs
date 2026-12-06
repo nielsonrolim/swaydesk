@@ -638,16 +638,19 @@ pub fn load_system(file: &Path) -> (Config, Vec<String>) {
 /// A config do usuário, com a camada do sistema por baixo do [enabled]; os avisos vão para o stderr (o sway.log),
 /// cada um uma vez por processo: um componente lê a config várias vezes (a paleta, as traduções, cada recarga), e
 /// o mesmo aviso saía de novo a cada leitura. Um aviso novo (o arquivo mudou) ainda sai; o mesmo texto, corrigido e
-/// depois de volta, só sai de novo quando o processo reinicia. O load do desktop_config.py.
+/// depois de volta, só sai de novo quando o processo reinicia. Cada um termina com o arquivo, entre parênteses. O load
+/// do desktop_config.py.
 pub fn load() -> Config {
-    let (config, mut warnings) = load_config(&path());
-    let (system, system_warnings) = load_system(&system_path());
-    warnings.extend(system_warnings);
+    let (user_file, system_file) = (path(), system_path());
+    let (config, warnings) = load_config(&user_file);
+    let (system, system_warnings) = load_system(&system_file);
     static PRINTED: std::sync::Mutex<BTreeSet<String>> = std::sync::Mutex::new(BTreeSet::new());
     let mut printed = PRINTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    for warning in warnings {
+    // Com o arquivo no fim: um grep acha a chave e o arquivo a corrigir
+    let all = warnings.into_iter().map(|w| (w, &user_file)).chain(system_warnings.into_iter().map(|w| (w, &system_file)));
+    for (warning, file) in all {
         if !printed.contains(&warning) {
-            eprintln!("{warning}");
+            eprintln!("{warning} ({})", file.display());
             printed.insert(warning);
         }
     }

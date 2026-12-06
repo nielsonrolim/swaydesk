@@ -359,13 +359,15 @@ def load():
     """A config do usuário, com a camada do sistema por baixo do [enabled]; os avisos vão para o stderr, cada um uma
     vez por processo: um componente lê a config várias vezes (a paleta, as traduções, cada recarga), e o mesmo aviso
     saía de novo no sway.log a cada leitura. Um aviso novo (o arquivo mudou) ainda sai; o mesmo texto, corrigido e
-    depois de volta, só sai de novo quando o processo reinicia. O load do config.rs."""
+    depois de volta, só sai de novo quando o processo reinicia. Cada um termina com o arquivo, entre parênteses. O load
+    do config.rs."""
     config, warnings = load_config(path())
     system, system_warnings = load_system(system_path())
-    for warning in warnings + system_warnings:
+    # Com o arquivo no fim: um grep acha a chave e o arquivo a corrigir
+    for warning, file in [(w, path()) for w in warnings] + [(w, system_path()) for w in system_warnings]:
         if warning not in _PRINTED:
             _PRINTED.add(warning)
-            print(warning, file=sys.stderr)
+            print(f"{warning} ({file})", file=sys.stderr)
     return with_system(config, system)
 
 
@@ -575,10 +577,11 @@ WIDGET_CSS = (
     "selection { background-color: @accent; color: @on_accent; }\n")
 
 
-# Os tokens do design system que o bloqueio em Python (sway-lock-gtk) usa, com os valores do swaydesk_common::tokens
-# (o tests/test_design_tokens.py confere). O CSS os escreve como $nome: o GTK 3 não tem o var()
+# Os tokens do design system que o bloqueio em Python (sway-lock-gtk) e o modelo do tema do rofi usam, com os valores
+# do swaydesk_common::tokens (o tests/test_design_tokens.py confere). O CSS os escreve como $nome: o GTK 3 não tem o var()
 TOKENS = {
     "r-panel": "12px",
+    "r-box": "10px",
     "r-control": "8px",
     "bg-lock-media": "rgba(46, 46, 51, 0.85)",
 }
@@ -639,12 +642,13 @@ def _theme_draws_switch_image(theme, dirs):
     return theme_draws_switch_image_in(theme, dirs)
 
 
-def render_template(name, colors):
-    """O modelo com as cores, em hexadecimal sem o #: cada programa pede um formato."""
+def render_template(name, colors, config=None):
+    """O modelo com as cores, em hexadecimal sem o #: cada programa pede um formato. Os $r-* (os cantos do tema do
+    rofi) seguem o corners da config. O render_template do desktop.rs."""
     text = (TEMPLATES / name).read_text(encoding="utf-8")
     for key, value in (("accent", colors.accent), ("on_accent", colors.on_accent), ("bright", colors.bright)):
         text = text.replace("{{" + key + "}}", value.removeprefix("#"))
-    return text
+    return expand_tokens(text.encode(), config or Config()).decode()
 
 
 def data_home():
@@ -1326,7 +1330,7 @@ def generated_files(colors, config=None, fonts=None):
         "sway/config.d/00-keys.conf": sway_keys(config),
         "sway/config.d/10-effects.conf": sway_effects(config.effects, is_swayfx()),
         "waybar/fonts.css": fonts_css,
-        "swaylock/config": render_template("swaylock.conf", colors),
+        "swaylock/config": render_template("swaylock.conf", colors, config),
         "gtk-3.0/settings.ini": settings,
         "gtk-4.0/settings.ini": gtk4_settings(config),
         "sway-mimeapps.list": mimeapps(config),
@@ -1564,8 +1568,8 @@ def generate(config):
         write_file(generated_path(base, name), content)
     kept += sync_gtk_css(base, colors, other_desktops())
     # O tema do rofi do sway-launcher (Alt+Espaço)
-    write_file(data_dir() / ROFI_THEME, render_template("rofi.rasi", colors))
-    write_file(data_dir() / GTKLOCK_STYLE, render_template("gtklock.css", colors))
+    write_file(data_dir() / ROFI_THEME, render_template("rofi.rasi", colors, config))
+    write_file(data_dir() / GTKLOCK_STYLE, render_template("gtklock.css", colors, config))
     # A Waybar sem os módulos desligados. Com ele quebrado, o sway-waybar usa o modelo. Sem modelo (o Sway puro sem
     # Waybar), nada a gerar nem a avisar
     if waybar_template().is_file():

@@ -54,11 +54,11 @@ shortcuts = "swaydesk"
 # também nos notebooks. "never": nunca. Com bateria, o popup da bateria continua com os botões. Vale ao abrir o popup
 power_profiles_in_system = "auto"
 
-# Os cantos dos componentes: "round" (arredondados) ou "square" (retos). Os círculos (o avatar, o radio, as amostras de
-# cor, o dia do calendário, o botão dos sliders, o ponto da dock) continuam redondos, e a tela de login não muda. No
-# SwayFX, "square" também deixa retas as janelas: o corner_radius do [effects] vale 0 se estiver no padrão, 10 (escrito
-# ou não); outro valor continua valendo
-corners = "round"
+# Os cantos dos componentes: "round" (arredondados, o padrão, sem a chave) ou "square" (retos). Os círculos (o
+# avatar, o radio, as amostras de cor, o dia do calendário, o botão dos sliders, o ponto da dock) continuam redondos,
+# e a tela de login não muda. No SwayFX, "square" também deixa retas as janelas: o corner_radius do [effects] vale 0
+# se estiver no padrão, 10 (escrito ou não); outro valor continua valendo
+# corners = "square"
 
 # A opacidade dos fundos dos componentes, em % (80 a 100): a barra, a dock, a grade, os popups, as notificações, os
 # menus, o OSD, o alternador de janelas, o menu de sessão e a captura. Sem a chave, cada um fica com a de sempre. Com

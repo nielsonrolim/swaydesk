@@ -1409,6 +1409,41 @@ pub fn apply_effects(changes: &[(String, String)]) -> Result<Applied, Error> {
     Ok(Applied { notes, failures: Vec::new() })
 }
 
+/// As escolhas da seção Componentes como mudanças no config.toml: corners ("round" ou "square") e component_opacity (de
+/// COMPONENT_OPACITIES; vazia tira a chave, e cada componente volta à sua). Erro antes de mudar qualquer coisa.
+fn component_edits(changes: &[(String, String)]) -> Result<Vec<Edit>, Error> {
+    let edit = |(key, text): &(String, String)| match key.as_str() {
+        "corners" if config::CORNERS.contains(&text.as_str()) => Some(Edit::Set(key.clone(), config_edit::Value::Str(text.clone()))),
+        "component_opacity" if text.is_empty() => Some(Edit::Remove(key.clone())),
+        "component_opacity" => {
+            let value = text.parse::<i64>().ok().filter(|v| config::COMPONENT_OPACITIES.contains(v))?;
+            Some(Edit::Set(key.clone(), config_edit::Value::Int(value)))
+        }
+        _ => None,
+    };
+    changes
+        .iter()
+        .map(|change| edit(change).ok_or_else(|| Error::Value(fill(&tr("invalid %(key)s: %(value)s"), &[("key", &change.0), ("value", &change.1)]))))
+        .collect()
+}
+
+/// Grava as escolhas da seção Componentes de uma vez e as aplica: os arquivos gerados, o reload do Sway (os cantos das
+/// janelas no SwayFX) e os componentes no ar, que leem o config ao abrir.
+pub fn apply_components(changes: &[(String, String)]) -> Result<Applied, Error> {
+    let edits = component_edits(changes)?;
+    let file = config::path();
+    let problems = load_config(&file).1;
+    if problems.iter().any(|p| p.contains("could not read")) {
+        return Err(Error::Value(fill_one(&tr("fix the file first: %s"), &problems[0])));
+    }
+    config_edit::write(&file, &edits).map_err(|err| Error::Value(fill_one(&tr("fix the file first: %s"), &err)))?;
+    dc::generate(&load_config(&file).0)?;
+    if !dc::reload_sway() {
+        return Ok(Applied { notes: vec![tr("No Sway session: the rest changes when you log in to it")], failures: Vec::new() });
+    }
+    Ok(Applied { notes: vec![tr("Notifications change at the next login")], failures: restart_desktop() })
+}
+
 /// Grava o cursor_size e o aplica: os arquivos gerados (o seat do Sway e os settings.ini), o gsettings da base do
 /// Sway e, numa sessão do Sway aberta, o seat na hora e o XCURSOR_* do systemd e do D-Bus. Um tamanho fora do
 /// CURSOR_SIZES é erro antes de mudar qualquer coisa. O mesmo do apply_cursor_size do sway_themes.py.
@@ -1583,6 +1618,25 @@ pub fn accent_auto() -> Result<Auto, Error> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_component_choices_become_config_edits() {
+        let written = |text: &str, changes: &[(&str, &str)]| {
+            let changes: Vec<(String, String)> = changes.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            component_edits(&changes).map(|edits| config_edit::apply(text, &edits).unwrap()).map_err(|err| err.to_string())
+        };
+        assert_eq!(written("", &[("corners", "square"), ("component_opacity", "85")]).unwrap(), "corners = \"square\"\ncomponent_opacity = 85\n");
+        // Sem opacidade, a chave sai: cada componente volta à de sempre
+        assert_eq!(written("accent = \"#199ca8\"\ncomponent_opacity = 85\n", &[("component_opacity", "")]).unwrap(), "accent = \"#199ca8\"\n");
+        for (key, value) in [("corners", "oval"), ("component_opacity", "79"), ("component_opacity", "101"), ("component_opacity", "x"), ("accent", "#ffffff")] {
+            let error = written("", &[(key, value)]).unwrap_err();
+            assert!(error.contains(key), "{key} {value}: {error}");
+        }
+        // O que se grava é o que o config aceita
+        let text = written("", &[("corners", "square"), ("component_opacity", "80")]).unwrap();
+        let (config, warnings) = swaydesk_common::config::parse_config(&text);
+        assert_eq!((config.corners.as_str(), config.component_opacity, warnings.len()), ("square", Some(80), 0));
+    }
+
     #[test]
     fn the_effects_output_says_when_square_corners_win_over_the_default_radius() {
         let note = |text: &str| effects_note(&swaydesk_common::config::parse_config(text).0);

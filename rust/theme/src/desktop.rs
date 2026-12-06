@@ -217,14 +217,20 @@ pub const ROFI_THEME: &str = "rofi/sway-desktop.rasi";
 pub const GTKLOCK_STYLE: &str = "gtklock/style.css";
 
 /// O modelo com as cores, em hexadecimal sem o #. O erro diz o caminho, como o do Python.
-pub fn render_template(name: &str, colors: &Palette) -> std::io::Result<String> {
+pub fn render_template(name: &str, colors: &Palette, config: &Config) -> std::io::Result<String> {
     let path = templates().join(name);
-    let mut text = std::fs::read_to_string(&path)
+    let text = std::fs::read_to_string(&path)
         .map_err(|err| std::io::Error::new(err.kind(), format!("{err}: '{}'", path.display())))?;
+    Ok(fill_template(text, colors, config))
+}
+
+/// As cores, em hexadecimal sem o #, e os cantos ($r-*, que o corners = "square" zera; o tema do rofi). Só os cantos:
+/// o rofi não é GTK, e os fundos dele ficam fora do component_opacity. O render_template do desktop_config.py.
+fn fill_template(mut text: String, colors: &Palette, config: &Config) -> String {
     for (key, value) in [("accent", &colors.accent), ("on_accent", &colors.on_accent), ("bright", &colors.bright)] {
         text = text.replace(&format!("{{{{{key}}}}}"), value.trim_start_matches('#'));
     }
-    Ok(text)
+    swaydesk_common::tokens::expand_for(&text, swaydesk_common::tokens::Look { square: config.look().square, opacity: None })
 }
 
 /// O settings.ini do GTK 3. prefer-dark sempre 0: os temas escuros já são escuros, e o GTK só lê esse valor ao
@@ -764,7 +770,7 @@ pub fn generated_files(colors: &Palette, config: &Config, fonts: &Fonts) -> std:
         ("sway/config.d/00-keys.conf", sway_keys(config, &swaydesk_common::config::keys_dir())),
         ("sway/config.d/10-effects.conf", sway_effects(config, is_swayfx())),
         ("waybar/fonts.css", fonts_css),
-        ("swaylock/config", render_template("swaylock.conf", colors)?),
+        ("swaylock/config", render_template("swaylock.conf", colors, config)?),
         ("gtk-3.0/settings.ini", settings),
         ("gtk-4.0/settings.ini", gtk4_settings(config)),
         ("sway-mimeapps.list", mimeapps(config)),
@@ -930,9 +936,9 @@ pub fn generate_with(config: &Config, fonts: &Fonts) -> std::io::Result<Vec<Stri
     }
     kept.extend(sync_gtk_css(&base, &colors, &other_desktops())?);
     // O tema do rofi do sway-launcher (Alt+Espaço)
-    write_file(&swaydesk_common::dirs::data_dir().join(ROFI_THEME), &render_template("rofi.rasi", &colors)?)?;
+    write_file(&swaydesk_common::dirs::data_dir().join(ROFI_THEME), &render_template("rofi.rasi", &colors, config)?)?;
     // O do gtklock, o bloqueio onde o próprio não sobe (o sway-gtklock)
-    write_file(&swaydesk_common::dirs::data_dir().join(GTKLOCK_STYLE), &render_template("gtklock.css", &colors)?)?;
+    write_file(&swaydesk_common::dirs::data_dir().join(GTKLOCK_STYLE), &render_template("gtklock.css", &colors, config)?)?;
     Ok(kept)
 }
 
@@ -999,6 +1005,20 @@ pub fn reload_sway() -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_rofi_theme_follows_the_corners() {
+        let template = include_str!("../../../home/.local/share/sway-desktop/templates/rofi.rasi");
+        let radii = |text: &str| -> Vec<String> {
+            let config = swaydesk_common::config::parse_config(text).0;
+            let filled = super::fill_template(template.to_string(), &swaydesk_common::config::palette(&config), &config);
+            filled.split("border-radius:").skip(1).map(|rest| rest[..rest.find(';').unwrap()].trim().to_string()).collect()
+        };
+        assert_eq!(radii(""), ["12px", "8px", "10px", "10px", "10px"]);
+        assert_eq!(radii("corners = \"square\"\n"), ["0"; 5]);
+        // Só os cantos: a opacidade não chega ao rofi
+        assert_eq!(radii("component_opacity = 80\n"), ["12px", "8px", "10px", "10px", "10px"]);
+    }
+
     #[test]
     fn get_gives_the_idle_minutes_to_the_scripts() {
         let config = swaydesk_common::config::parse_config("lock_after = 0\nsuspend_after = 45\n").0;
