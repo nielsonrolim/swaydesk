@@ -71,7 +71,7 @@ shot() {
 
 RED=#e01b24 GREEN=#00ff00
 # O interruptor "Ligada", à direita da lista das telas, na janela de 1280 × 800; ligado, tem uns 494 pixels da cor
-SWITCH="1200,525 80x40" ENOUGH=300
+SWITCH="1200,456 80x40" ENOUGH=300
 # O Aplicar, embaixo à direita: desligado ao abrir (nada mudou), com a cor do tema para desligado, sem o destaque
 APPLY="1190,748 80x40" FEW=20
 

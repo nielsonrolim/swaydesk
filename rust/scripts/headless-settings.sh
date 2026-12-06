@@ -670,7 +670,7 @@ keys -k Escape; sleep 0.5
 # XDG_RUNTIME_DIR, e a janela do app e o painel são dois processos: com a trava num outro (o flock, no lugar de uma
 # janela do app com a pergunta aberta), o Aplicar do painel não mexe na tela; com a pergunta do painel aberta,
 # outro processo não pega a trava. As posições valem para a janela na tela toda (1280x800, uma saída)
-DISPLAYS_SCALE_UP="1076 675" DISPLAYS_APPLY="1226 765"
+DISPLAYS_SCALE_UP="1076 606" DISPLAYS_APPLY="1226 765"
 preview_lock=$XDG_RUNTIME_DIR/sway-displays-preview.lock
 scale() { swaymsg -r -t get_outputs | python3 -c 'import json, sys; print(round(json.load(sys.stdin)[0]["scale"], 2))'; }
 asking() { swaymsg -t get_tree | grep -c '"name": "Keep these display settings?"'; }
