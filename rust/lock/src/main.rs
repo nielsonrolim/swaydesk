@@ -207,6 +207,14 @@ impl LockWindow {
         entry.add_css_class("lock-password");
         entry.set_halign(gtk4::Align::Center);
         entry.set_margin_top(8);
+        // O buffer do App, o mesmo em todas as telas: o Sway deixa o teclado na primeira superfície do bloqueio, e um
+        // clique noutra tela não o move (sway#7790). Assim o que se digita aparece no campo de todas. O de senha do
+        // GTK: memória fora do swap, zerada ao apagar
+        if let Some(text) = entry.delegate().and_downcast::<gtk4::Text>() {
+            share_password(&text, &app.password);
+        } else {
+            log("the password field has no GtkText: this screen keeps its own text");
+        }
         {
             let app = Rc::downgrade(app);
             entry.connect_activate(move |entry| {
@@ -424,6 +432,8 @@ struct App {
     pam_notice: RefCell<Option<String>>,
     /// Na ordem em que os monitores chegaram: o primeiro é o principal (o canto e a mídia)
     windows: RefCell<Vec<Rc<LockWindow>>>,
+    /// A senha: uma só para todas as telas (LockWindow::new)
+    password: gtk4::PasswordEntryBuffer,
     name: String,
     initials: String,
     user: String,
@@ -787,15 +797,9 @@ impl App {
         self.set_status(&if self.caps_lock() { tr("Caps Lock is on") } else { String::new() }, false);
     }
 
-    /// O botão de uma tela: o campo dela ou, vazio, o de outra tela que tenha texto (o submit limpa todos). Pelo
-    /// tamanho, sem mais uma cópia da senha.
+    /// O botão de uma tela: a senha é a mesma em todas (um buffer só).
     fn submit_from(self: &Rc<Self>, own: &gtk4::PasswordEntry) {
-        let has_text = |entry: &gtk4::PasswordEntry| {
-            entry.delegate().and_downcast::<gtk4::Text>().is_some_and(|text| text.text_length() > 0)
-        };
-        let other = self.windows.borrow().iter().map(|window| window.entry.clone()).find(has_text);
-        let entry = if has_text(own) { own.clone() } else { other.unwrap_or_else(|| own.clone()) };
-        self.submit(&entry);
+        self.submit(own);
     }
 
     fn submit(self: &Rc<Self>, entry: &gtk4::PasswordEntry) {
@@ -807,9 +811,7 @@ impl App {
         // A cópia do texto que o GTK devolveu é nossa (g_strdup): zerada antes do g_free
         unsafe { zero(text.as_ptr() as *mut u8, text.len()) };
         drop(text);
-        for window in self.windows.borrow().iter() {
-            window.entry.set_text("");
-        }
+        self.password.set_text("");
         if secret.is_empty() {
             return;
         }
@@ -1033,6 +1035,10 @@ fn main() -> ExitCode {
     }
     let palette = config::palette(&config);
     let display = gdk::Display::default().expect("display");
+    // O foco nunca seleciona a senha: selecionada, a próxima tecla a trocaria inteira
+    if let Some(settings) = gtk4::Settings::default() {
+        settings.set_gtk_entry_select_on_focus(false);
+    }
     let provider = gtk4::CssProvider::new();
     provider.load_from_string(&format!("{}{CSS}", config::accent_css(&palette)));
     gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -1055,6 +1061,7 @@ fn main() -> ExitCode {
         wait_until: Cell::new(None),
         pam_notice: RefCell::new(None),
         windows: RefCell::new(Vec::new()),
+        password: gtk4::PasswordEntryBuffer::new(),
         initials: sl::initials(&name),
         name,
         photo_path: sl::photo(&user, accounts),
@@ -1116,6 +1123,48 @@ fn main() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// O campo de uma tela passa a mostrar a senha de todas (o buffer do App). O cursor de cada campo é dele, e o texto é
+/// de todos: o campo que recebe o teclado (a saída que o tinha desligou) tem de continuar depois do que já foi
+/// digitado. Ao nascer, a cada foco e a cada mudança no buffer, o cursor de quem não tem o foco vai para o fim: no
+/// Arch, quando a saída com o teclado desliga, a outra janela só fica ativa, sem foco novo no campo, e o "enter" do
+/// foco não chega
+fn share_password(text: &gtk4::Text, buffer: &gtk4::PasswordEntryBuffer) {
+    text.set_buffer(buffer);
+    text.set_position(-1);
+    let focus = gtk4::EventControllerFocus::new();
+    let weak = text.downgrade();
+    focus.connect_enter(move |_| {
+        if let Some(text) = weak.upgrade() {
+            text.set_position(-1);
+        }
+    });
+    text.add_controller(focus);
+    // O texto mudou (digitado noutra tela, ou nesta): quem não tem o foco fica com o cursor no fim. Depois (after)
+    // do GtkText, que também ouve o buffer e soma ao próprio cursor o que entrou antes dele
+    let handlers: Vec<glib::SignalHandlerId> = ["inserted-text", "deleted-text"]
+        .into_iter()
+        .map(|signal| {
+            let weak = text.downgrade();
+            buffer.connect_local(signal, true, move |_| {
+                if let Some(text) = weak.upgrade() {
+                    if !text.has_focus() {
+                        text.set_position(-1);
+                    }
+                }
+                None
+            })
+        })
+        .collect();
+    // A janela de uma saída que sai some, e o buffer (do App) fica: as ligações saem com o campo
+    let handlers = RefCell::new(handlers);
+    let owner = buffer.clone();
+    text.connect_destroy(move |_| {
+        for handler in handlers.take() {
+            owner.disconnect(handler);
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1156,5 +1205,29 @@ mod tests {
         assert_eq!(parse_args(&args(&[])), None);
         assert_eq!(parse_args(&args(&["--notify-fd", "-1"])), None);
         assert_eq!(parse_args(&args(&["--notify-fd", "5", "x"])), None);
+    }
+    /// Dois campos com o buffer de todos: o que se digita num põe o cursor do outro no fim (achado na VM do Arch,
+    /// caso A: a saída com o teclado desliga, a outra tela recebe o teclado sem foco novo no campo e o resto da
+    /// senha entrava no começo). Precisa de uma tela Wayland: sem ela, pula (rodar com um Sway headless)
+    #[test]
+    fn typing_in_one_field_keeps_the_others_cursor_at_the_end() {
+        if gtk4::init().is_err() {
+            eprintln!("SKIP: no display for GTK");
+            return;
+        }
+        let buffer = gtk4::PasswordEntryBuffer::new();
+        let typed = gtk4::Text::new();
+        let other = gtk4::Text::new();
+        share_password(&typed, &buffer);
+        share_password(&other, &buffer);
+        typed.insert_text("ab", &mut typed.position());
+        assert_eq!(other.position(), 2);
+        // O meio da senha também (o campo com o teclado pode ter o cursor antes do fim)
+        typed.set_position(1);
+        typed.insert_text("X", &mut 1);
+        assert_eq!(buffer.text(), "aXb");
+        assert_eq!(other.position(), 3);
+        typed.delete_text(0, 1);
+        assert_eq!(other.position(), 2);
     }
 }

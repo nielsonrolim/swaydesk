@@ -207,12 +207,21 @@ class LockWindow(Gtk.Window):
         name.set_ellipsize(Pango.EllipsizeMode.END)
         name.set_max_width_chars(40)
         center.pack_start(name, False, False, 0)
-        self.entry = Gtk.Entry(visibility=False, halign=Gtk.Align.CENTER, margin_top=8,
+        # O foco nunca seleciona a senha: selecionada, a próxima tecla a trocaria inteira
+        Gtk.Settings.get_default().props.gtk_entry_select_on_focus = False
+        # O buffer do App, o mesmo em todas as telas: o Sway deixa o teclado na primeira superfície do bloqueio, e um
+        # clique noutra tela não o move (sway#7790). Assim o que se digita aparece no campo de todas
+        self.entry = Gtk.Entry(buffer=app.password, visibility=False, halign=Gtk.Align.CENTER, margin_top=8,
                                placeholder_text=_("Password"))
         self.entry.get_style_context().add_class("password")
         self.entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
         self.entry.get_accessible().set_name(_("Password"))  # o placeholder não é nome
         self.entry.connect("activate", lambda entry: app.submit(entry))
+        # O cursor de cada campo é dele, e o texto é de todos: o campo que recebe o teclado (a saída que o tinha desligou)
+        # põe o cursor no fim, e o resto da senha entra depois do que já foi digitado
+        self.entry.connect_after("focus-in-event", lambda entry, _event: entry.set_position(-1))
+        # Uma saída que volta com a senha pela metade: o campo novo já começa no fim
+        self.entry.set_position(-1)
         # O Enter de um teclado virtual (o wtype): o GTK 3 traduz a tecla, mas o "activate" procura o Return no mapa
         # e não o acha. O connect_after só roda com uma tecla que o campo não tratou, então o Enter comum não
         # submete duas vezes
@@ -374,6 +383,8 @@ class LockApp:
         # O aviso do PAM da tentativa que abriu a espera (a conta travada pelo faillock): fica depois dela
         self.pam_notice = None
         self.windows = {}
+        # A senha: uma só para todas as telas (LockWindow)
+        self.password = Gtk.EntryBuffer()
         config = dc.load()
         self.palette = dc.palette(config)
         # A data no locale efetivo (o da config, LC_ALL, LC_TIME ou LANG) e, sem ele gerado, na língua dos textos
@@ -629,17 +640,14 @@ class LockApp:
         self.set_status(_("Caps Lock is on") if caps else "")
 
     def submit_from(self, window):
-        """O botão de uma tela: o campo dela ou, vazio, o de outra tela que tenha texto (o submit limpa todos). Pelo
-        tamanho, sem mais uma cópia da senha."""
-        entries = [window.entry, *(w.entry for w in self.windows.values() if w is not window)]
-        self.submit(next((e for e in entries if e.get_text_length()), window.entry))
+        """O botão de uma tela: a senha é a mesma em todas (um buffer só)."""
+        self.submit(window.entry)
 
     def submit(self, entry):
         if self.busy or self.wait_until or not self.locked:
             return
         secret = bytearray(entry.get_text().encode())
-        for window in self.windows.values():
-            window.entry.set_text("")
+        self.password.set_text("", 0)
         if not secret:
             return
         self.busy = True
