@@ -51,7 +51,7 @@ O `swaydesk-widgets`, o `swaydesk-theme` e o `swaydesk-session`, os nomes dos pa
 
 Os pacotes vêm de um repositório no [Open Build Service](https://build.opensuse.org/), assinado com a chave do projeto. O desktop que você já tem continua na tela de login, e as atualizações chegam com o `apt upgrade` ou o `pacman -Syu` de sempre.
 
-Precisa de Debian 13 ou testing, Ubuntu 26.04, Linux Mint 27 ou Arch Linux, de 64 bits (x86_64), e de uma placa de vídeo Intel, AMD ou NVIDIA com driver para Wayland. Escolha a sua distro e rode um passo por vez:
+Precisa de Debian 13 ou testing, Ubuntu 26.04, Linux Mint 27 ou Arch Linux (o CachyOS também é testado), de 64 bits (x86_64), e de uma placa de vídeo Intel, AMD ou NVIDIA com driver para Wayland. Escolha a sua distro e rode um passo por vez:
 
 Os mesmos passos, com um botão de copiar em cada comando, estão na [página de instalação](https://swaydesk.org/pt-br/install/).
 
@@ -221,6 +221,8 @@ sudo apt install language-pack-gnome-pt
 A sessão do Swaydesk avisa uma vez, com o comando da sua língua, quando elas faltam. O Debian não precisa disso: ele traz essas traduções junto com o GTK.
 
 ### Arch Linux
+
+O CachyOS também é testado, com estes mesmos passos. Ele já vem com o `jack2`: tire o `pipewire-jack` do comando, e o `jack2` fica; o pacman não pergunta nada sobre ele.
 
 1. Adicione o repositório ao fim do `/etc/pacman.conf` (uma vez só).
 

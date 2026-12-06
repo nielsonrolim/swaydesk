@@ -51,7 +51,7 @@ Each component installs on its own. A few packages install groups:
 
 The packages come from a repository on the [Open Build Service](https://build.opensuse.org/), signed with the project's key. The desktop you already have stays on the login screen, and updates come with your usual `apt upgrade` or `pacman -Syu`.
 
-You need Debian 13 or testing, Ubuntu 26.04, Linux Mint 27 or Arch Linux, 64-bit (x86_64), and an Intel, AMD or NVIDIA graphics card with a Wayland driver. Pick your distribution and run one step at a time:
+You need Debian 13 or testing, Ubuntu 26.04, Linux Mint 27 or Arch Linux (CachyOS is tested too), 64-bit (x86_64), and an Intel, AMD or NVIDIA graphics card with a Wayland driver. Pick your distribution and run one step at a time:
 
 The same steps, with a copy button on each command, are on the [install page](https://swaydesk.org/en-us/install/).
 
@@ -221,6 +221,8 @@ sudo apt install language-pack-gnome-pt
 The Swaydesk session reminds you once, with the command for your language, when they're missing. Debian doesn't need this: it ships these translations with GTK.
 
 ### Arch Linux
+
+CachyOS is tested too, with these same steps. It comes with `jack2`: leave `pipewire-jack` out of the command, and your `jack2` stays; pacman asks nothing about it.
 
 1. Add the repository to the end of `/etc/pacman.conf` (only once).
 
