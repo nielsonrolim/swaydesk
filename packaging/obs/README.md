@@ -130,6 +130,12 @@ relatado, e o usuário decide se atualiza. Um pacote de terceiros novo entra no 
    não muda. Fora do `--dry-run`, qualquer modo segura um flock (`$XDG_RUNTIME_DIR/swaydesk-release.lock`):
    duas execuções nesta máquina não mexem no Release ao mesmo tempo; quem usa outra máquina avisa antes.
 
+8. **Logo depois das ISOs**, o PR do site com a versão e as ISOs (no repositório do site, com o ok do usuário, como
+   o resto da publicação): o `data/isos.toml` com a tag, os nomes das duas ISOs, o sha256 de cada uma tirado do
+   `SHA256SUMS` do Release (conferido contra o `digest` que o GitHub dá a cada arquivo) e a versão dos pacotes, e as
+   páginas de download e de instalação (`content/*/download.md` e `install.md`, nas três línguas) com a versão nova.
+   Sem ele, o site segue apontando as ISOs da versão anterior, como aconteceu na 0.2.0.2.
+
 ### Uma revisão só do empacotamento (X.Y.Z-N)
 
 Quando os pacotes de um lançamento precisam sair de novo sem mudar o código (um rebuild, um conserto do
