@@ -2,6 +2,50 @@
 
 Each release is published as packages and, shortly after, as install images. Updates arrive through `apt upgrade` or `pacman -Syu`.
 
+## 0.2.1 — 2026-12-07
+
+A release of choices: the theme gets square corners and one opacity for the components, Displays gets VRR and tearing per monitor, your own Sway file now wins over Settings, other apps can follow the theme, and the launcher gets session actions and a dimmed backdrop.
+
+### Upgrading
+
+- **From 0.2.0, 0.2.0.1 or 0.2.0.2:** `sudo apt upgrade` or `pacman -Syu`. From an older version, read the 0.2.0 notes below.
+- **Your Sway file is now `99-local.conf`, read last.** At the first login `50-local.conf` is renamed with its content intact, and a notification tells you once which lines now win. An old output, keyboard or mouse line in it now wins over what you chose in Settings or Displays, so a monitor mode or the keyboard can change at that login. A file of yours numbered between the two (for example `70-mine.conf`) no longer wins over it.
+- **kitty and herdr followed the theme on their own up to 0.2.0.2; now they only do with their switch on** (Theme app, or `swaydesk-theme apps kitty on` / `swaydesk-theme apps herdr on`).
+- **The login screen now always uses its own accent** (the default, or the one in `/etc/swaydesk-greeter/config.toml`), not each account's. The change shows at the next start of the login screen; a value stored before stays unread in the account's AccountsService file.
+
+### Security
+
+- **The login screen no longer reads a per-user accent,** and no maintainer script restarts accounts-daemon any more: less surface at the one screen that runs before login.
+
+### Added
+
+- **Session actions in the launcher.** Type Lock, Log out, Suspend, Restart or Shut down in the launcher or in the app grid's search. Log out, restart and shut down ask first and wait for your click.
+- **The launcher dims the screen behind it** (the bar and the dock too), as the app grid does, and a click outside closes it. On SwayFX the dim has no blur.
+- **Displays: VRR and tearing per monitor.** Each screen has an Adaptive sync (VRR) switch and a Tearing switch, both off by default.
+- **Other apps can follow the theme,** one switch per installed app in the Theme app or with `swaydesk-theme apps <app> on|off`: kitty, herdr, Alacritty, Ghostty, WezTerm, foot and btop. All start off. They get a 16-color terminal palette made from the style and the accent, and switching one off removes only what the theme added. For WezTerm, Swaydesk writes the color scheme and shows the line to add to your configuration. After a foot upgrade, until the next login (or Apply), new foot windows may show a configuration error.
+- **Theme: square corners and one opacity for the components.** A new Components section in the Theme app (and in Settings → Appearance) has a Square corners switch and a Same opacity for all the components switch with a slider from 80 to 100 %. They write the `corners` and `component_opacity` keys, which you can also set by hand. The launcher follows the corners; its colors stay outside the opacity. Colored text and icons lighten only to 3:1 contrast, so the color keeps its meaning.
+- **A "Sway" shortcut profile,** with the keys of Sway's default config (H/J/K/L and the arrows, Super+Shift+number without following, the resize mode, the scratchpad). It has 9 workspaces, so Sway's workspace 10 (Super+0) is left out.
+- **The Pause and Stop media keys,** as in the stock Sway config, also while locked.
+- **Audio popup: a warning when a card's profile turns its microphone off,** with a Turn on button. Nothing switches by itself.
+- **Accessibility names:** popups, menus, switches, sliders and login fields have names for screen readers. The lock screen and the iwd password window still run without accessibility, and so does the login screen.
+- **CachyOS is listed as a tested distribution.** It comes with jack2, so leave `pipewire-jack` out of the Arch install command there.
+
+### Changed
+
+- **Your Sway file is 99-local.conf, read last,** so it wins over Settings (Keyboard, Mouse and touchpad) and Displays; the panels show which of its lines win. Displays applies your output lines again after every profile check, so they also win on reload and when a monitor is plugged in. The system keyboard has its own file, `10-system-keyboard.conf`, written again at each login (an untouched keyboard block leaves your file; an edited one stays).
+- **Settings → Desktop: the Dock, App grid, window switcher and OSD switches act at once,** without waiting for the next login.
+- **Settings lists only the installed shortcut profiles.** The profile in use stays selected, with a note naming the package that brings it if its file is missing.
+- **Input method: the fcitx5 tray icon is hidden** (Sway switches the layout, and the icon didn't list the Settings center's layouts); its settings stay in the app grid, and the Arch ISO now ships `fcitx5-configtool`.
+- **The Screenshot and Record Screen entries no longer name a shortcut,** which differs between profiles.
+- **The network popup keeps accessibility when NetworkManager is running;** it turns it off only to act as the iwd password agent.
+- **Configuration warnings start with the program's name and end with the file** (`<program>: config: … (<file>)`), are printed once per process, and the query calls the session scripts make at login (`get`, `enabled`, `waybar`) no longer print them.
+
+### Fixed
+
+- **Lock screen with two screens: one password for all.** What you type shows on every screen and any screen's button submits it; before, the keyboard stayed on the first screen.
+- **A screen plugged in or turned back on while locked gets its background** on the Python lock (Debian 13, Ubuntu); it stayed grey.
+- **The notification server refuses an unknown argument** instead of starting a second daemon that waited for the bus name forever.
+
 ## 0.2.0.2 — 2026-12-05
 
 Fixes on top of 0.2.0.1 for machines that also have KDE or JACK: the KDE wallet opens with the login password, KDE no longer shows a second Bluetooth icon, and on Arch an installed jack2 stays.
