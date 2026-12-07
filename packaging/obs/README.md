@@ -80,6 +80,13 @@ relatado, e o usuário decide se atualiza. Um pacote de terceiros novo entra no 
    curl -s -o /dev/null -w '%{http_code}\n' https://raw.githubusercontent.com/BlackArch/blackarch/master/packages/paku/PKGBUILD
    ```
 5. Publique o espelho com a tag (`packaging/mirror.sh --tag vX.Y.Z`, antes com `--dry-run`) e crie o Release no espelho público com a entrada do `packaging/public/CHANGELOG.md`. Pode ser depois do passo 6: com a `main` já adiante da tag, o `mirror.sh` (de uma worktree em `origin/main`) monta a árvore da tag e põe a tag no commit do espelho que tem exatamente essa árvore, o publicado no merge do commit da tag; sem um (ou com mais de um) desses commits, ele recusa e nada é enviado.
+   Uma versão cortada numa branch `release/X.Y.Z` antes de sair (o RC na branch, enquanto a `main` segue com a
+   próxima): a tag vai no merge do PR de lançamento nessa branch, e o espelho sai de uma worktree em
+   `origin/release/X.Y.Z` com `packaging/mirror.sh --branch release/X.Y.Z --tag vX.Y.Z` (antes com `--dry-run`).
+   A branch do espelho nasce no commit da `main` do espelho publicado do corte (o commit mais novo da linha da `origin/main`
+   que a branch contém); sem ele (ou com mais de um), nada é enviado, e `MIRROR_BRANCH_BASE=<commit da main do espelho>`
+   escolhe a base à mão (o corte nunca espelhado sozinho, ou as regras da árvore mudaram depois). O Release usa essa tag. Depois, as notas da versão entram na
+   `main` num PR à parte (o `CHANGELOG`, os READMEs e o `debian/changelog`), junto com o aumento de versão do passo 6.
 6. **Logo em seguida**, no próximo commit do `main`, suba a versão:
    - a `workspace.package.version` do `rust/Cargo.toml` (e o `Cargo.lock`);
    - uma entrada `X.Y.(Z+1)-1 UNRELEASED` no `debian/changelog`;

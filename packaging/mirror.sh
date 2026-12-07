@@ -27,6 +27,14 @@
 #                                         origin/release/X.Y.Z do privado) na branch release/X.Y.Z do espelho,
 #                                         criada na primeira vez a partir da tag vX.Y.Z do espelho. A main do
 #                                         espelho fica como está
+#      packaging/mirror.sh [--dry-run] --branch release/X.Y.Z --tag vX.Y.Z
+#                                         uma versão cortada na própria branch antes de sair (a main já
+#                                         seguiu): a tag no HEAD (= a origin/release/X.Y.Z); a branch do
+#                                         espelho nasce no único commit da main do espelho com a árvore do
+#                                         corte (o commit mais novo da linha da origin/main que a branch contém), e
+#                                         recebe o HEAD com a tag. Sem esse commit (ou com mais de um), nada
+#                                         é enviado; MIRROR_BRANCH_BASE=<commit da main do espelho> escolhe
+#                                         a base à mão (feito pelo noreply). A main do espelho fica como está
 #      packaging/mirror.sh --check-identity CLONE
 #                                         só confere os commits do CLONE que a origin/main ainda não tem
 # MIRROR_URL troca o destino (padrão: git@github.com:nielsonrolim/swaydesk.git)
@@ -76,9 +84,10 @@ if [[ -n $branch && ! $branch =~ ^release/[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "mirror: the branch must be release/X.Y.Z, not $branch" >&2
   exit 2
 fi
-# Uma correção (vX.Y.Z.W) só vai na branch release/X.Y.Z, e essa branch só recebe tags dela
-if [[ -n $branch && -n $tag && $tag != v${branch#release/}.+([0-9]) ]]; then
-  echo "mirror: $branch takes only a tag v${branch#release/}.W, not $tag" >&2
+# Uma correção (vX.Y.Z.W) só vai na branch release/X.Y.Z, e essa branch só recebe tags dela, ou a própria vX.Y.Z
+# (a versão cortada na branch antes de sair)
+if [[ -n $branch && -n $tag && $tag != v${branch#release/} && $tag != v${branch#release/}.+([0-9]) ]]; then
+  echo "mirror: $branch takes only v${branch#release/} or a tag v${branch#release/}.W, not $tag" >&2
   exit 2
 fi
 if [[ -z $branch && $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -126,16 +135,21 @@ cleanup() { if ((dry)); then echo "mirror: dry run kept in $work"; else rm -rf "
 trap cleanup EXIT
 
 # A árvore: o commit inteiro numa pasta, e dela só a lista (o --sources do próprio commit)
-git -C "$root" archive --format=tar --prefix=full/ "$src" | tar -x -C "$work"
-{ printf '%s\n' rust packaging debian po LICENSE; "$work/full/packaging/install-tree.sh" --sources; } > "$work/list"
-mkdir "$work/tree"
-tar -C "$work/full" -c --verbatim-files-from -T "$work/list" | tar -x -C "$work/tree"
-rm -rf "$work/tree/packaging/public" "$work/tree/rust/vendor" "$work/tree/rust/target"
-# Todos os .md de packaging/public (os READMEs, o CHANGELOG.md): um documento novo ali entra sozinho
-# (e fica público: packaging/public é só para documentos públicos)
-cp "$work/full/packaging/public/"*.md "$work/tree/"
-printf '%s\n' '# Compilação do Cargo' 'rust/target/' > "$work/tree/.gitignore"
-rm -rf "${work:?}/full"
+build_tree() {  # COMMIT DEST
+  local commit=$1 dest=$2
+  rm -rf "${work:?}/full"
+  git -C "$root" archive --format=tar --prefix=full/ "$commit" | tar -x -C "$work"
+  { printf '%s\n' rust packaging debian po LICENSE; "$work/full/packaging/install-tree.sh" --sources; } > "$work/list"
+  mkdir "$dest"
+  tar -C "$work/full" -c --verbatim-files-from -T "$work/list" | tar -x -C "$dest"
+  rm -rf "$dest/packaging/public" "$dest/rust/vendor" "$dest/rust/target"
+  # Todos os .md de packaging/public (os READMEs, o CHANGELOG.md): um documento novo ali entra sozinho
+  # (e fica público: packaging/public é só para documentos públicos)
+  cp "$work/full/packaging/public/"*.md "$dest/"
+  printf '%s\n' '# Compilação do Cargo' 'rust/target/' > "$dest/.gitignore"
+  rm -rf "${work:?}/full"
+}
+build_tree "$src" "$work/tree"
 
 # A mensagem: o título do squash, sem os números de PR e de issue do privado, e uma linha fixa
 subject=$(git -C "$root" log -1 --format=%s "$src" | sed -E 's/ \(#[0-9]+\)$//; s/#[0-9]+//g; s/  +/ /g; s/ +$//')
@@ -187,11 +201,53 @@ if [[ -n $branch ]]; then
     git clone -q --depth 1 --branch "$branch" "$url" "$work/mirror"
   else
     released=v${branch#release/}
-    [[ -n $(git ls-remote --tags "$url" "refs/tags/$released") ]] || {
-      echo "mirror: the mirror has neither $branch nor $released to start it from" >&2; exit 1; }
-    git -c advice.detachedHead=false clone -q --depth 1 --branch "$released" "$url" "$work/mirror"
-    git -C "$work/mirror" switch -q -c "$branch"
-    echo "mirror: $branch starts at the mirror's $released"
+    if [[ -n $(git ls-remote --tags "$url" "refs/tags/$released") ]]; then
+      git -c advice.detachedHead=false clone -q --depth 1 --branch "$released" "$url" "$work/mirror"
+      git -C "$work/mirror" switch -q -c "$branch"
+      echo "mirror: $branch starts at the mirror's $released"
+    elif [[ $tag == "$released" ]]; then
+      # The release cut on its branch: start at the one commit of the mirror's main with the cut's tree (the one
+      # published from it), made by the noreply identity. None or several: nothing is sent
+      git -C "$root" fetch -q origin main || { echo "mirror: cannot fetch origin/main; nothing sent" >&2; exit 1; }
+      # The cut: the newest commit of main's first-parent line that HEAD contains (a later merge of the branch
+      # into main doesn't move it, unlike the merge-base)
+      cut=
+      while read -r c; do
+        if git -C "$root" merge-base --is-ancestor "$c" HEAD; then cut=$c; break; fi
+      done < <(git -C "$root" rev-list --first-parent origin/main)
+      [[ -n $cut ]] || { echo "mirror: $branch has no commit of origin/main's line; nothing sent" >&2; exit 1; }
+      git clone -q "$url" "$work/mirror"
+      if [[ -n ${MIRROR_BRANCH_BASE:-} ]]; then
+        # Chosen by hand: a commit of the mirror's main
+        matches=$(git -C "$work/mirror" rev-parse -q --verify "${MIRROR_BRANCH_BASE}^{commit}" || true)
+        if [[ -z $matches ]] || ! git -C "$work/mirror" merge-base --is-ancestor "$matches" HEAD; then
+          echo "mirror: MIRROR_BRANCH_BASE=$MIRROR_BRANCH_BASE is not a commit of the mirror's main; nothing sent" >&2
+          exit 1
+        fi
+      else
+        build_tree "$cut" "$work/cut"
+        find "$work/mirror" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+        cp -a "$work/cut/." "$work/mirror/"
+        git -C "$work/mirror" add -A
+        want=$(git -C "$work/mirror" write-tree)
+        matches=$(git -C "$work/mirror" log --format='%H %T' HEAD | awk -v t="$want" '$2 == t { print $1 }')
+        count=$(grep -c . <<<"$matches" || true)
+        if ((count != 1)); then
+          echo "mirror: $((count)) commits of the mirror's main have the cut's tree ($(git -C "$root" rev-parse --short "$cut"); it needs exactly one); nothing sent." \
+            "If the cut was never mirrored on its own, or the tree rules changed since, pick the base with MIRROR_BRANCH_BASE=<mirror commit>" >&2
+          exit 1
+        fi
+      fi
+      if [[ $(git -C "$work/mirror" log -1 --format='%an <%ae>%n%cn <%ce>' "$matches" | sort -u) != "$name <$email>" ]]; then
+        echo "mirror: the mirror commit for the cut has another author or committer; nothing sent" >&2
+        exit 1
+      fi
+      git -C "$work/mirror" reset -q --hard
+      git -C "$work/mirror" switch -q -c "$branch" "$matches"
+      echo "mirror: $branch starts at the mirror's $(git -C "$work/mirror" rev-parse --short "$matches"), published from the cut $(git -C "$root" rev-parse --short "$cut")"
+    else
+      echo "mirror: the mirror has neither $branch nor $released to start it from" >&2; exit 1
+    fi
   fi
   base=$(git -C "$work/mirror" rev-parse HEAD)
 elif ((published)); then
