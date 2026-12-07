@@ -203,6 +203,7 @@ pub fn get(config: &Config, key: &str) -> Option<String> {
         "folder_color" => config.folder_color.clone(),
         "components" => config.components.clone(),
         "shortcuts" => config.shortcuts.clone(),
+        "auto_tiling" => config.auto_tiling.clone(),
         key if config.idle_minutes(key).is_some() => config.idle_minutes(key)?.to_string(),
         "cursor_theme" => config.cursor_theme.clone(),
         _ => return None,

@@ -127,6 +127,9 @@ exec $bin/sway-if-enabled autostart $bin/sway-after-env $bin/sway-autostart star
 # O fcitx5 como método de entrada ([enabled] input_method, desligado por padrão; as ISOs ligam): o ç e os acentos
 # no Chromium, no Chrome, no Vivaldi e no Electron, que no Wayland ignoram o ~/.XCompose (sway-input-method)
 exec $bin/sway-if-enabled input_method $bin/sway-after-env $bin/sway-input-method
+# A organização automática das janelas (auto_tiling do config.toml, "none" por padrão). exec_always: o swaymsg reload
+# aplica a mudança, como a do Sway Tweaks (sway-autotiling)
+exec_always $bin/sway-after-env $bin/sway-autotiling apply
 
 # --- Regras de janela ---
 for_window [app_id="^(pavucontrol|blueman-manager|nm-connection-editor|org.gnome.Weather)$"] floating enable

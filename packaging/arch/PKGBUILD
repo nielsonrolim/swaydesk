@@ -304,7 +304,8 @@ package_swaydesk-desktop() {
   # gnome-keyring guarda as senhas dos apps (navegador, git, NetworkManager); no Debian, ele e o PAM vêm com o
   # desktop ou pelo Recommends do swaydesk-greeter. O PAM de quem entra pelo greetd está no .install do greeter.
   # A exceção, por decisão do usuário: o editor de texto do botão Abrir da Ajuda (o 99-local.conf) fica nos
-  # optdepends, porque sem ele a Ajuda abre o arquivo num editor do terminal (o $EDITOR, o nano ou o vi)
+  # optdepends, porque sem ele a Ajuda abre o arquivo num editor do terminal (o $EDITOR, o nano ou o vi). O mesmo
+  # com o autotiling (recomendado no Debian): só serve com auto_tiling = "spiral", e a ISO o instala
   arch=(any)
   license=(MIT)
   install=swaydesk-desktop.install
@@ -342,7 +343,8 @@ package_swaydesk-desktop() {
   optdepends=("gnome-text-editor: the Help's Open button, for 99-local.conf"
               'nano: the same in the terminal, without a graphical editor'
               'fcitx5: dead keys and ç in Chromium and Electron apps, with input_method = true'
-              'fcitx5-configtool: the settings of fcitx5, whose tray icon the session hides')
+              'fcitx5-configtool: the settings of fcitx5, whose tray icon the session hides'
+              'autotiling: the spiral window arrangement, with auto_tiling = "spiral"')
   # O portal do gtk por um drop-in na unit: o dbus-broker avisa de um segundo .service com o mesmo nome
   # O us-intl.map do console (o kbd, nos depends, tem o us-acentos que ele inclui)
   SWAYDESK_LIBEXEC=/usr/lib SWAYDESK_PORTAL_GTK=systemd SWAYDESK_CONSOLE_KEYMAPS=/usr/share/kbd/keymaps/xkb \

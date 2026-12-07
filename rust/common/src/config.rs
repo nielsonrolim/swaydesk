@@ -15,8 +15,11 @@ const KNOWN: &[&str] = &[
     "locale", "weather_location", "holidays", "accent", "accent_auto", "gtk_theme", "icon_theme", "folder_color", "file_manager", "terminal",
     "components", "enabled", "effects", "shortcuts", "power_profiles_in_system", "cursor_size", "cursor_theme", "corners",
     "component_opacity",
-    "lock_after", "screen_off_after", "suspend_after",
+    "lock_after", "screen_off_after", "suspend_after", "auto_tiling",
 ];
+/// A organização automática das janelas (o auto_tiling): "none" ou "spiral" (o autotiling da distro). O AUTO_TILING
+/// do Python.
+pub const AUTO_TILING: &[&str] = &["none", "spiral"];
 /// As chaves do [enabled]: os componentes da sessão que podem ser desligados (o ENABLED_KEYS do Python).
 pub const ENABLED_KEYS: &[&str] = &[
     "dock", "app_grid", "switcher", "notifications", "osd", "clipboard_history", "nightlight", "bing_wallpaper",
@@ -112,6 +115,8 @@ pub struct Config {
     pub components: String,
     /// O perfil de atalhos, um dos SHORTCUT_PROFILES; "swaydesk" sem a chave ou com um nome inválido
     pub shortcuts: String,
+    /// A organização automática das janelas, um dos AUTO_TILING; "none" sem a chave ou com um valor inválido
+    pub auto_tiling: String,
     /// Quando o popup Sistema mostra os perfis de energia, um dos power::IN_SYSTEM: "auto" (só sem bateria),
     /// "always" ou "never"; "auto" sem a chave ou com um valor inválido
     pub power_profiles_in_system: String,
@@ -336,6 +341,7 @@ impl Default for Config {
             terminal: String::new(),
             components: "auto".to_string(),
             shortcuts: "swaydesk".to_string(),
+            auto_tiling: "none".to_string(),
             power_profiles_in_system: "auto".to_string(),
             corners: "round".to_string(),
             component_opacity: None,
@@ -576,6 +582,10 @@ pub fn parse_config(text: &str) -> (Config, Vec<String>) {
                 "config: invalid shortcuts: {value} (use swaydesk, i3, sway, hyprland, niri or dwm)"
             )),
             "shortcuts" => config.shortcuts = value.to_string(),
+            "auto_tiling" if !AUTO_TILING.contains(&value) => {
+                warnings.push(format!("config: invalid auto_tiling: {value} (use none or spiral)"))
+            }
+            "auto_tiling" => config.auto_tiling = value.to_string(),
             "power_profiles_in_system" if !crate::power::IN_SYSTEM.contains(&value) => warnings.push(format!(
                 "config: invalid power_profiles_in_system: {value} (use auto, always or never)"
             )),
@@ -1465,6 +1475,18 @@ mod tests {
         let (config, warnings) = parse_config("holidays = \"br\"");
         assert_eq!((config.holidays.as_str(), warnings.len()), ("", 1));
         assert_eq!(parse_config("holidays = \"\"").1.len(), 0);
+    }
+
+    #[test]
+    fn auto_tiling() {
+        // Os mesmos casos do AutoTilingTests do tests/test_desktop_config.py
+        assert_eq!(parse_config("").0.auto_tiling, "none");
+        let (config, warnings) = parse_config("auto_tiling = \"spiral\"");
+        assert_eq!((config.auto_tiling.as_str(), warnings.len()), ("spiral", 0));
+        let (config, warnings) = parse_config("auto_tiling = \"grid\"");
+        assert_eq!(config.auto_tiling, "none");
+        assert_eq!(warnings, ["config: invalid auto_tiling: grid (use none or spiral)"]);
+        assert_eq!(parse_config("auto_tiling = true").1, ["config: invalid value in auto_tiling"]);
     }
 
     #[test]

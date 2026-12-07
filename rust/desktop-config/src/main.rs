@@ -7,6 +7,7 @@
 //!      sway-desktop-config enabled <nome> sai com 0 se o componente está ligado no [enabled], 1 se não
 //!      sway-desktop-config waybar [MODELO] grava o config da Waybar sem os módulos desligados e mostra o caminho
 //!      sway-desktop-config keys          grava só o config.d/00-keys.conf (os includes do perfil de atalhos)
+//!      sway-desktop-config set auto_tiling <valor> grava a chave no config.toml, para os apps (o Sway Tweaks)
 //!      sway-desktop-config setup         (só em Rust) cada login na sessão do pacote swaydesk-desktop: copia do
 //!                                        skel o que falta no ~, acerta o teclado e o ~/.XCompose e faz o generate
 //! --check: só confere que o binário carrega.
@@ -17,6 +18,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use swaydesk_common::config::{self, css_colors, palette, Config};
+use swaydesk_common::config_edit::{self, Edit, Value};
 use swaydesk_common::i18n::tr;
 use swaydesk_common::resident;
 use swaydesk_theme::{desktop as dc, fill_one, setup, themes as st, Error};
@@ -189,8 +191,26 @@ const USAGE: &str = concat!(
     "       swaydesk-desktop-config css            prints the accent colors as GTK CSS\n",
     "       swaydesk-desktop-config enabled NAME   exits 0 if the component is on in [enabled], 1 if not\n",
     "       swaydesk-desktop-config waybar [MODEL] writes the Waybar config without the components turned off\n",
+    "       swaydesk-desktop-config set auto_tiling VALUE  writes none or spiral to config.toml\n",
     "       swaydesk-desktop-config setup          at each login in the Swaydesk session",
 );
+
+/// As chaves que o set grava, com os valores que cada uma aceita.
+const SETTABLE: &[(&str, &[&str])] = &[("auto_tiling", config::AUTO_TILING)];
+
+/// Grava uma chave no config.toml, com os comentários e o resto como estão. O erro traz o código de saída: 2 para
+/// uma chave ou um valor que não vale, 1 para um arquivo que não deu para ler ou gravar.
+fn set_option(file: &Path, key: &str, value: &str) -> Result<(), (u8, String)> {
+    let Some((_, values)) = SETTABLE.iter().find(|(name, _)| *name == key) else {
+        let names: Vec<&str> = SETTABLE.iter().map(|(name, _)| *name).collect();
+        return Err((2, format!("set only takes {}, not {key}", names.join(", "))));
+    };
+    if !values.contains(&value) {
+        return Err((2, format!("invalid {key}: {value} (use {})", values.join(" or "))));
+    }
+    let edit = Edit::Set(key.to_string(), Value::Str(value.to_string()));
+    config_edit::write(file, &[edit]).map_err(|err| (1, err))
+}
 
 fn main() -> ExitCode {
     swaydesk_common::early_args!(USAGE);
@@ -258,6 +278,13 @@ fn main() -> ExitCode {
                 }
             }
         }
+        ["set", key, value] => match set_option(&config::path(), key, value) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err((code, message)) => {
+                eprintln!("{PROGRAM}: {message}");
+                ExitCode::from(code)
+            }
+        },
         ["css"] => {
             print!("{}", css_colors(&palette(&config)));
             ExitCode::SUCCESS
@@ -303,6 +330,30 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn set_writes_auto_tiling_and_keeps_the_rest() {
+        let dir = std::env::temp_dir().join(format!("swaydesk-set-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("config.toml");
+        // Sem o arquivo (nem a pasta), nasce só com a chave
+        assert_eq!(set_option(&file, "auto_tiling", "spiral"), Ok(()));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "auto_tiling = \"spiral\"\n");
+        std::fs::write(&file, "# meu\naccent = \"#aabbcc\"\nauto_tiling = \"spiral\"\n[enabled]\ndock = false\n").unwrap();
+        assert_eq!(set_option(&file, "auto_tiling", "none"), Ok(()));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(),
+                   "# meu\naccent = \"#aabbcc\"\nauto_tiling = \"none\"\n[enabled]\ndock = false\n");
+        // Valor ou chave que não vale: nada muda
+        assert_eq!(set_option(&file, "auto_tiling", "grid"),
+                   Err((2, "invalid auto_tiling: grid (use none or spiral)".to_string())));
+        assert_eq!(set_option(&file, "accent", "#000000"), Err((2, "set only takes auto_tiling, not accent".to_string())));
+        assert!(std::fs::read_to_string(&file).unwrap().contains("auto_tiling = \"none\""));
+        // Um arquivo que não é TOML é da pessoa: fica como está
+        std::fs::write(&file, "auto_tiling = ").unwrap();
+        assert_eq!(set_option(&file, "auto_tiling", "spiral").unwrap_err().0, 1);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "auto_tiling = ");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     const ALL: Parts = Parts { popups: true, waybar: true, drawer: true, osd: true, dock: true, notifications: true };
     const NONE: Parts = Parts { popups: false, waybar: false, drawer: false, osd: false, dock: false, notifications: false };

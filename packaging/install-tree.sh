@@ -54,7 +54,7 @@ SESSION_SCRIPTS=(sway-after-env sway-if-enabled sway-component sway-waybar sway-
                  sway-language-packs
                  blueman-agent bing-wallpaper sway-super sway-resize sway-master sway-ws sway-launcher
                  sway-portal-gtk sway-has-display sway-updates waybar-updates sway-autostart
-                 sway-input-method sway-kwallet-init)
+                 sway-input-method sway-kwallet-init sway-autotiling)
 share=/usr/share/swaydesk-desktop
 
 rust_components() {  # os componentes em Rust de todos os pacotes

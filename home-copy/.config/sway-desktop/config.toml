@@ -49,6 +49,10 @@ components = "auto"
 # e swaymsg reload. O config.d/99-local.conf vale mais que qualquer perfil
 shortcuts = "swaydesk"
 
+# A organização automática das janelas: "none" (a manual do Sway) ou "spiral" (o autotiling, se instalado, que
+# alterna a divisão a cada janela pelo formato da janela, e pode desfazer uma divisão escolhida à mão). Vale no swaymsg reload
+# auto_tiling = "spiral"
+
 # Os perfis de energia (Economia, Equilibrado, Desempenho) no popup Sistema da barra. "auto": só num
 # computador sem bateria, onde o ícone da bateria não aparece e os botões do popup dela somem junto. "always":
 # também nos notebooks. "never": nunca. Com bateria, o popup da bateria continua com os botões. Vale ao abrir o popup

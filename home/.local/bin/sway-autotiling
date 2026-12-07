@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# A organização automática das janelas (o auto_tiling do config.toml): "spiral" roda o autotiling da distro, que
+# alterna a divisão a cada janela; "none" (o padrão) deixa o tiling manual do Sway. O config do Sway o chama por
+# exec_always: vale no login e a cada swaymsg reload.
+#   - Só para o que ele mesmo iniciou nesta sessão (o PID num arquivo por SWAYSOCK, no XDG_RUNTIME_DIR).
+#   - Um autotiling (ou autotiling-rs) que a pessoa inicia no config dela fica como está: não sobe um segundo, que
+#     brigaria com o dela, nem o para.
+#   - Para iniciar, ele vira o autotiling (exec); o autotiling sai sozinho quando o Sway sai.
+# uso: sway-autotiling apply
+set -uo pipefail
+self=$(readlink -f "$0")
+proc=${SWAY_DESKTOP_PROC:-/proc}
+
+note() {
+  echo "sway-autotiling: $*" >&2
+  command -v logger >/dev/null && logger -t sway-autotiling "$*" 2>/dev/null
+  return 0
+}
+
+if [[ ${1-} != apply ]]; then
+  echo "usage: sway-autotiling apply" >&2
+  exit 2
+fi
+[[ -n ${SWAYSOCK-} && -n ${XDG_RUNTIME_DIR-} ]] || exit 0
+
+# O irmão: o de ~/.local/bin (os dotfiles) ou, na sessão do pacote, o da pasta deste script (como no sway-if-enabled)
+sibling() {
+  if [[ ${SWAYDESK_SESSION-} != package && -x $HOME/.local/bin/$1 ]]; then
+    printf '%s' "$HOME/.local/bin/$1"
+  else
+    printf '%s' "${self%/*}/$1"
+  fi
+}
+# Sem resposta (um binário de antes da chave), nada muda
+value=$("$(sibling sway-desktop-config)" get auto_tiling 2>/dev/null) || exit 0
+
+pidfile=$XDG_RUNTIME_DIR/swaydesk-autotiling-${SWAYSOCK##*/}.pid
+
+# O PID é um autotiling desta sessão: a linha de comando e o SWAYSOCK. Um arquivo velho pode apontar para outro
+# processo, que nunca é tocado
+is_autotiling_here() {
+  local args environ
+  args=$(tr '\0' ' ' <"$proc/$1/cmdline" 2>/dev/null) || return 1
+  [[ $args =~ (^|/)autotiling(-rs)?\  ]] || return 1
+  environ=$(tr '\0' '\n' <"$proc/$1/environ" 2>/dev/null) || return 1
+  grep -qxF "SWAYSOCK=$SWAYSOCK" <<<"$environ"
+}
+
+# Dois reloads seguidos não sobem dois: a conferência e a escrita do PID sob o mesmo lock
+exec 9>"$pidfile.lock" || exit 0
+flock 9 || exit 0
+own=
+[[ -r $pidfile ]] && read -r own <"$pidfile"
+[[ $own =~ ^[0-9]+$ ]] && is_autotiling_here "$own" || own=
+
+if [[ $value != spiral ]]; then
+  [[ -z $own ]] || kill "$own" 2>/dev/null
+  rm -f "$pidfile"
+  exit 0
+fi
+[[ -z $own ]] || exit 0
+if ! command -v autotiling >/dev/null; then
+  note "auto_tiling = \"spiral\", but autotiling is not installed"
+  exit 0
+fi
+# No login, o exec do config da pessoa vem depois do nosso: um instante para o dela aparecer
+sleep "${SWAY_DESKTOP_AUTOTILING_WAIT:-2}"
+for pid in $(pgrep -u "$(id -u)" -f '(^|/)autotiling(-rs)?( |$)'); do
+  if is_autotiling_here "$pid"; then
+    note "an autotiling is already running in this session (PID $pid): not starting another"
+    exit 0
+  fi
+done
+echo $$ >"$pidfile"
+# O lock não vai para o autotiling: o próximo reload esperaria por ele para sempre
+exec autotiling 9>&-

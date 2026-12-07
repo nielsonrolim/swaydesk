@@ -126,6 +126,7 @@ class Config:
     terminal: str = ""  # comando, como "foot"; vazio: o kitty ou o primeiro instalado de TERMINALS
     components: str = "auto"  # a versão dos componentes: auto (Rust onde houver), python ou rust
     shortcuts: str = "swaydesk"  # o perfil de atalhos, um dos SHORTCUT_PROFILES
+    auto_tiling: str = "none"  # a organização automática das janelas, um dos AUTO_TILING
     # Quando o popup Sistema mostra os perfis de energia, um dos POWER_IN_SYSTEM: "auto" (só sem bateria), "always"
     # ou "never"
     power_profiles_in_system: str = "auto"
@@ -176,6 +177,8 @@ def path():
 
 
 COMPONENTS = ("auto", "python", "rust")
+# Os valores do auto_tiling (o AUTO_TILING do swaydesk_common::config): "spiral" é o autotiling da distro
+AUTO_TILING = ("none", "spiral")
 # Os valores do power_profiles_in_system (o IN_SYSTEM do sway_power e do swaydesk_common::power)
 POWER_IN_SYSTEM = ("auto", "always", "never")
 # Os perfis de atalhos do shortcuts (o SHORTCUT_PROFILES do swaydesk_common::config): o nome no config e o
@@ -305,6 +308,8 @@ def parse_config(data):
             warnings.append(f"config: invalid components: {value} (use auto, python or rust)")
         elif key == "shortcuts" and value not in SHORTCUT_PROFILES:
             warnings.append(f"config: invalid shortcuts: {value} (use swaydesk, i3, sway, hyprland, niri or dwm)")
+        elif key == "auto_tiling" and value not in AUTO_TILING:
+            warnings.append(f"config: invalid auto_tiling: {value} (use none or spiral)")
         elif key == "power_profiles_in_system" and value not in POWER_IN_SYSTEM:
             warnings.append(f"config: invalid power_profiles_in_system: {value} (use auto, always or never)")
         elif key == "corners" and value not in CORNERS:
@@ -464,7 +469,7 @@ def get(config, key, env=os.environ):
         name = terminal(config)
         return TERMINALS.get(name, name)
     if key in ("weather_location", "holidays", "accent", "gtk_theme", "icon_theme", "folder_color", "components",
-               "shortcuts", "cursor_theme"):
+               "shortcuts", "auto_tiling", "cursor_theme"):
         return getattr(config, key)
     if key in IDLE_KEYS:
         return str(getattr(config, key))

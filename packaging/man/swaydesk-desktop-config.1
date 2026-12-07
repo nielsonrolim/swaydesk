@@ -6,6 +6,9 @@ swaydesk\-desktop\-config \- read the desktop configuration and apply the accent
 get KEY
 .br
 .B swaydesk\-desktop\-config
+set auto_tiling VALUE
+.br
+.B swaydesk\-desktop\-config
 generate
 .br
 .B swaydesk\-desktop\-config
@@ -34,6 +37,11 @@ The session runs it under the name sway\-desktop\-config (a link in the package'
 .TP
 .B get KEY
 Print a value of the configuration; an unknown key exits 2.
+.TP
+.B set auto_tiling VALUE
+Write auto_tiling (none or spiral) to the configuration file, keeping its comments and other keys. An invalid
+value or another key exits 2; a file that is not valid TOML is left as it is and exits 1. Run swaymsg reload for
+it to take effect.
 .TP
 .B generate
 Write the files that depend on the color. It warns, on standard error, when the cursor the configuration asks for does
@@ -100,6 +108,9 @@ the [enabled] table only: a key in the user's file wins. The [enabled.bar] table
 the same for the Waybar modules: weather, clock, media, recording, notifications, clipboard, language, system,
 brightness, caffeine, bluetooth, network, volume, battery, power and updates (the Arch updates icon). A key that is absent is on. A change takes
 effect at the next login; for the bar, also when Waybar restarts.
+.IP
+The auto_tiling key picks the automatic window arrangement: none (the default, Sway's manual tiling) or spiral
+(autotiling, when that package is installed, which alternates the split direction for each new window).
 .IP
 The shortcuts key picks the keyboard shortcut profile: swaydesk (the default), i3, sway, hyprland, niri or dwm. generate
 writes ~/.config/sway/config.d/00-keys.conf, which includes the keys of every profile (keys/base.conf) and then the
