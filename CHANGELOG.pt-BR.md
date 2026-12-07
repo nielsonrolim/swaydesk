@@ -2,6 +2,50 @@
 
 O que muda em cada versão do Swaydesk, em português a partir da 0.1.4. As versões anteriores estão no [CHANGELOG.md](CHANGELOG.md), em inglês. Cada versão sai primeiro em pacotes e, logo depois, em imagens de instalação. As atualizações chegam pelo `apt upgrade` ou pelo `pacman -Syu`.
 
+## 0.2.1 — 2026-12-07
+
+Uma versão de escolhas: o tema ganha cantos retos e uma opacidade única para os componentes, o Telas ganha VRR e tearing por monitor, o seu arquivo do Sway passa a valer sobre as Configurações, outros apps podem seguir o tema, e o lançador ganha ações de sessão e um fundo escurecido.
+
+### Como atualizar
+
+- **Da 0.2.0, da 0.2.0.1 ou da 0.2.0.2:** `sudo apt upgrade` ou `pacman -Syu`. De uma versão anterior, leia as notas da 0.2.0 abaixo.
+- **O seu arquivo do Sway agora é o `99-local.conf`, lido por último.** No primeiro login o `50-local.conf` é renomeado, com o conteúdo intacto, e uma notificação diz uma vez quais linhas passam a valer. Uma linha antiga de tela, teclado ou mouse nele agora vale sobre o que você escolheu nas Configurações ou no Telas, então um modo de monitor ou o teclado pode mudar nesse login. Um arquivo seu com número entre os dois (por exemplo `70-meu.conf`) deixa de valer sobre ele.
+- **Até a 0.2.0.2, o kitty e o herdr seguiam o tema sozinhos; agora, só com o interruptor deles ligado** (no app Tema, ou `swaydesk-theme apps kitty on` / `swaydesk-theme apps herdr on`).
+- **A tela de login agora usa sempre o seu próprio destaque** (o padrão, ou o de `/etc/swaydesk-greeter/config.toml`), não o de cada conta. A mudança aparece na próxima vez que a tela de login iniciar; um valor gravado antes fica sem ser lido no arquivo da conta no AccountsService.
+
+### Segurança
+
+- **A tela de login não lê mais um destaque por usuário,** e nenhum script de manutenção reinicia o accounts-daemon: menos superfície na única tela que roda antes do login.
+
+### Novo
+
+- **Ações de sessão no lançador.** Digite Bloquear, Sair, Suspender, Reiniciar ou Desligar no lançador ou na busca da grade de apps. Sair, reiniciar e desligar perguntam antes e esperam o seu clique.
+- **O lançador escurece a tela atrás dele** (a barra e o dock também), como a grade de apps, e um clique fora o fecha. No SwayFX o escurecimento não tem desfoque.
+- **Telas: VRR e tearing por monitor.** Cada tela tem uma chave de Sincronização adaptativa (VRR) e uma de Cortes na imagem (tearing), as duas desligadas por padrão.
+- **Outros apps podem seguir o tema,** com um interruptor por app instalado no app Tema ou com `swaydesk-theme apps <app> on|off`: kitty, herdr, Alacritty, Ghostty, WezTerm, foot e btop. Todos começam desligados. Eles recebem uma paleta de terminal com 16 cores, feita a partir do estilo e do destaque, e desligar remove só o que o tema acrescentou. No WezTerm, o Swaydesk grava o esquema de cores e mostra a linha a pôr na sua configuração. Depois de atualizar o foot, até o próximo login (ou Aplicar), janelas novas dele podem mostrar um erro de configuração.
+- **Tema: cantos retos e uma opacidade para os componentes.** Uma seção Componentes no app Tema (e em Configurações → Aparência) tem um interruptor de Cantos retos e um de A mesma opacidade em todos os componentes, com um controle de 80 a 100 %. Eles gravam as chaves `corners` e `component_opacity`, que você também pode pôr à mão. O lançador acompanha os cantos; as cores dele ficam fora da opacidade. Texto e ícones coloridos clareiam só até 3:1 de contraste, para a cor continuar significando algo.
+- **Um perfil de atalhos "Sway",** com as teclas da configuração padrão do Sway (H/J/K/L e as setas, Super+Shift+número sem seguir, o modo de redimensionar, o scratchpad). Ele tem 9 áreas de trabalho, então a área 10 do Sway (Super+0) fica de fora.
+- **As teclas Pause e Stop de mídia,** como na configuração padrão do Sway, também com a tela bloqueada.
+- **Popup de áudio: um aviso quando o perfil de uma placa desliga o microfone,** com um botão Ligar. Nada muda sozinho.
+- **Nomes de acessibilidade:** popups, menus, interruptores, controles deslizantes e campos de login ganharam nomes para o leitor de tela. A tela de bloqueio e a janela de senha do iwd continuam sem acessibilidade, e a tela de login também.
+- **O CachyOS entra na lista de distribuições testadas.** Ele já vem com o jack2, então deixe o `pipewire-jack` fora do comando de instalação do Arch ali.
+
+### Mudou
+
+- **O seu arquivo do Sway é o 99-local.conf, lido por último,** e vale sobre as Configurações (Teclado, Mouse e touchpad) e o Telas; os painéis mostram quais linhas dele valem. O Telas reaplica as suas linhas de tela depois de cada checagem de perfil, então elas também valem ao recarregar e ao plugar um monitor. O teclado do sistema tem arquivo próprio, `10-system-keyboard.conf`, regravado a cada login (um bloco de teclado intacto sai do seu arquivo; um editado fica).
+- **Configurações → Desktop: os interruptores de Dock, Grade de apps, Alternador de janelas e OSD agem na hora,** sem esperar o próximo login.
+- **As Configurações listam só os perfis de atalhos instalados.** O perfil em uso continua selecionado, com um aviso que diz o pacote que o traz se o arquivo dele faltar.
+- **Método de entrada: o ícone do fcitx5 na bandeja some** (o Sway troca o layout, e o ícone não listava os layouts da central de Configurações); as configurações dele continuam na grade de apps, e a ISO do Arch agora traz o `fcitx5-configtool`.
+- **As entradas Captura de tela e Gravar tela não citam mais um atalho,** que muda de perfil para perfil.
+- **O popup de rede mantém a acessibilidade quando o NetworkManager está rodando;** ele a desliga só para ser o agente de senha do iwd.
+- **Os avisos de configuração começam com o nome do programa e terminam com o arquivo** (`<programa>: config: … (<arquivo>)`), saem uma vez por processo, e as consultas que os scripts da sessão fazem no login (`get`, `enabled`, `waybar`) não os imprimem mais.
+
+### Corrigido
+
+- **Tela de bloqueio com duas telas: uma senha para todas.** O que você digita aparece em todas as telas e o botão de qualquer uma envia; antes, o teclado ficava na primeira tela.
+- **Uma tela plugada ou religada com o computador bloqueado ganha o fundo** no bloqueio em Python (Debian 13, Ubuntu); ela ficava cinza.
+- **O servidor de notificações recusa um argumento desconhecido,** em vez de iniciar um segundo daemon que esperava o nome no barramento para sempre.
+
 ## 0.2.0.2 — 2026-12-05
 
 Correções sobre a 0.2.0.1 para máquinas que também têm o KDE ou o JACK: a carteira do KDE abre com a senha do login, o KDE não mostra mais um segundo ícone de Bluetooth e, no Arch, um jack2 instalado fica.
