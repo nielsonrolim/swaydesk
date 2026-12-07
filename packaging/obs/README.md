@@ -137,6 +137,11 @@ relatado, e o usuário decide se atualiza. Um pacote de terceiros novo entra no 
    não muda. Fora do `--dry-run`, qualquer modo segura um flock (`$XDG_RUNTIME_DIR/swaydesk-release.lock`):
    duas execuções nesta máquina não mexem no Release ao mesmo tempo; quem usa outra máquina avisa antes.
 
+   **Antes de gerar as ISOs finais, o `sway-tweaks` tem de estar publicado no OBS** (desde a 0.2.2 as listas das
+   ISOs o têm, e elas pegam os pacotes do OBS). O envio dele é do repositório do Sway Tweaks e pede o ok do usuário
+   na sessão que o envia; sem ele no OBS, o build da ISO falha. Só as ISOs de RC o recebem de uma pasta local
+   (`DEBS_DIR`/`PKGS_DIR`).
+
 8. **Logo depois das ISOs**, o PR do site com a versão e as ISOs (no repositório do site, com o ok do usuário, como
    o resto da publicação): o `data/isos.toml` com a tag, os nomes das duas ISOs, o sha256 de cada uma tirado do
    `SHA256SUMS` do Release (conferido contra o `digest` que o GitHub dá a cada arquivo) e a versão dos pacotes, e as
