@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Confere uma árvore que vai ficar pública (o tarball do OBS extraído, o espelho público): nenhum arquivo
 # com dados desta máquina. Os padrões saem da máquina na hora, e o script não guarda nenhum:
-#   - o e-mail do git (git config user.email), fora o endereço noreply do GitHub;
+#   - os e-mails do git, de todos os escopos (git config --get-all user.email: o noreply do repositório não
+#     esconde o pessoal do global), fora o endereço noreply do GitHub;
 #   - o nome da máquina (hostname), fora quando ele é o nome de um pacote do projeto (uma máquina chamada
 #     swaydesk-desktop): esse nome está nos READMEs e no debian/control de propósito, e não diz nada da máquina;
 #   - a pasta pessoal ($HOME);
@@ -14,8 +15,15 @@ root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 tree=$(cd "${1:?uso: audit-tree.sh PASTA}" && pwd)
 
 declare -A patterns=()
-email=$(git -C "$root" config user.email 2>/dev/null || true)
-[[ -n $email && $email != *@users.noreply.github.com ]] && patterns[e-mail do git]=$email
+# Todos os valores, de todos os escopos: o user.email local (um noreply) não pode esconder o do global
+n=0
+while IFS= read -r email; do
+  [[ -n $email && $email != *@users.noreply.github.com ]] || continue
+  n=$((n + 1))
+  label="e-mail do git"
+  if [[ $n -gt 1 ]]; then label="$label ($n)"; fi
+  patterns[$label]=$email
+done < <(git -C "$root" config --get-all user.email 2>/dev/null | sort -u || true)
 # O do kernel, que sempre existe no Linux; o comando hostname (inetutils) nem sempre está instalado (Arch).
 # SWAYDESK_AUDIT_HOSTNAME: o dos testes, que não podem depender do nome desta máquina (vazio vale o da máquina)
 host=${SWAYDESK_AUDIT_HOSTNAME:-$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname 2>/dev/null ||
