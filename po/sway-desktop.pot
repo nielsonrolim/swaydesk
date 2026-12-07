@@ -3469,6 +3469,10 @@ msgstr ""
 msgid "Sound"
 msgstr ""
 
+#: rust/settings-logic/src/lib.rs
+msgid "Sway"
+msgstr ""
+
 #: rust/settings-logic/src/region.rs
 msgid "Same as the system"
 msgstr ""

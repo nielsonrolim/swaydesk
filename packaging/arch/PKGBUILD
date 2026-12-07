@@ -257,7 +257,7 @@ package_swaydesk-settings() {
   optdepends=('hwdata: the graphics card names in About' 'nm-connection-editor: the Network panel' 'blueman: the Bluetooth panel'
               'pavucontrol: the Sound panel' 'power-profiles-daemon: the power profile in Power and lock'
               'swaydesk-caffeine: the idle times in Power and lock' 'swaydesk-theme-tool: the Appearance panel and the shortcut profile'
-              'swaydesk-displays: the Displays panel')
+              'swaydesk-displays: the Displays panel' 'sway-tweaks: the Sway panel')
   _install swaydesk-settings
 }
 

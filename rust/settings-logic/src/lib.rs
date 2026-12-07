@@ -2,7 +2,7 @@
 //! lateral, e os argumentos da linha de comando (`--panel <id>`).
 //!
 //! Os painéis próprios (Builtin) são montados pela Central; os de fora (External) só abrem um app que a distro
-//! já traz (o nm-connection-editor, o Blueman, o pavucontrol) e aparecem só quando o programa está no PATH:
+//! já traz (o nm-connection-editor, o Blueman, o pavucontrol, o Sway Tweaks) e aparecem só quando o programa está no PATH:
 //! nenhum deles é dependência do pacote.
 
 /// Marca um texto para o po/update (o `--keyword=n_` do xgettext) sem traduzi-lo: os títulos ficam numa tabela
@@ -82,6 +82,9 @@ pub const PANELS: &[PanelInfo] = &[
     external("network", n_("Network"), "network-wired", &["nm-connection-editor"], &[], "network-manager-gnome", "nm-connection-editor"),
     external("bluetooth", n_("Bluetooth"), "bluetooth", &["blueman-manager"], &[], "blueman", "blueman"),
     external("sound", n_("Sound"), "audio-volume-high", &["pavucontrol"], &["audio"], "pavucontrol", "pavucontrol"),
+    // O Sway Tweaks (0.2.2), app próprio num repositório à parte e instalável sem o Swaydesk: bordas, espaçamentos,
+    // foco e áreas de trabalho do Sway, e a organização automática
+    external("sway", n_("Sway"), "io.github.nielsonrolim.SwayTweaks", &["sway-tweaks"], &["tweaks"], "sway-tweaks", "sway-tweaks"),
 ];
 
 const fn builtin(id: &'static str, title: &'static str, icon: &'static str, aliases: &'static [&'static str]) -> PanelInfo {
@@ -294,7 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn network_bluetooth_and_sound_open_the_outside_apps() {
+    fn network_bluetooth_sound_and_sway_open_the_outside_apps() {
         let external: Vec<(&str, &[&str])> = PANELS
             .iter()
             .filter_map(|p| match p.kind {
@@ -304,7 +307,12 @@ mod tests {
             .collect();
         assert_eq!(
             external,
-            [("network", &["nm-connection-editor"][..]), ("bluetooth", &["blueman-manager"][..]), ("sound", &["pavucontrol"][..])]
+            [
+                ("network", &["nm-connection-editor"][..]),
+                ("bluetooth", &["blueman-manager"][..]),
+                ("sound", &["pavucontrol"][..]),
+                ("sway", &["sway-tweaks"][..]),
+            ]
         );
     }
 
@@ -370,6 +378,8 @@ mod tests {
         // O apelido acha o mesmo pacote; um painel próprio não muda com a distro
         assert_eq!(deb("audio"), Some("pavucontrol"));
         assert_eq!(deb("displays"), Some("swaydesk-displays"));
+        // O Sway Tweaks (0.2.2): um app de fora, com o mesmo nome nas duas famílias
+        assert_eq!((deb("sway"), arch("sway"), deb("tweaks")), (Some("sway-tweaks"), Some("sway-tweaks"), Some("sway-tweaks")));
         assert_eq!(arch("appearance"), Some("swaydesk-theme-tool"));
     }
 

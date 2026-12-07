@@ -286,7 +286,7 @@ Package: swaydesk-settings
 Architecture: any
 Depends: swaydesk-common (= ${source:Version}), ${shlibs:Depends}, ${misc:Depends}
 Recommends: pci.ids, swaydesk-theme-tool, swaydesk-displays, swaydesk-caffeine
-Suggests: network-manager-gnome, blueman, pavucontrol, power-profiles-daemon
+Suggests: network-manager-gnome, blueman, pavucontrol, power-profiles-daemon, sway-tweaks
 Description: Swaydesk Settings center
  One window with a panel for each part of the desktop, in a sidebar. The
  Appearance panel (with swaydesk-theme-tool) and the Displays panel (with
