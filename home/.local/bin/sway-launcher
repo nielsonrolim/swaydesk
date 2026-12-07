@@ -302,6 +302,7 @@ rofi_open() {
       "$(t 'This rofi runs through Xwayland. Install the xwayland package.')" 2>/dev/null
     exit 1
   fi
+  # O fundo escurecido atrás do rofi é o do catcher (--dim), como atrás da grade de apps.
   # O clique fora fecha, como o Esc: o rofi 1.7 (Xwayland) e o 2.0 não veem um clique fora do menu, e o
   # swaydesk-click-catcher (o pacote de mesmo nome) os fecha por ele, até o rofi terminar. O 2.1 trata o clique fora
   # na própria camada, mas ela não cobre a Waybar, e sem um movimento do mouse o clique não chega a ela: o catcher
@@ -310,7 +311,7 @@ rofi_open() {
   rofi "${args[@]}" -modes "$modes" -show "$show" &
   local rofi_pid=$!
   if command -v swaydesk-click-catcher >/dev/null; then
-    swaydesk-click-catcher --pid "$rofi_pid" &
+    swaydesk-click-catcher --dim --pid "$rofi_pid" &
   fi
   wait "$rofi_pid"
 }

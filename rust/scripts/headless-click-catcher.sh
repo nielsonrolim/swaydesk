@@ -15,7 +15,7 @@ set -u
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/xdg
 mkdir -p "$HOME" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_HEADLESS_OUTPUTS=2 LANG=C.UTF-8 GTK_A11Y=none
-printf 'output HEADLESS-1 resolution 1280x720\noutput HEADLESS-2 resolution 1280x720\n' > /tmp/sway.conf
+printf 'output HEADLESS-1 resolution 1280x720\noutput HEADLESS-2 resolution 1280x720\noutput * bg #c8c8c8 solid_color\n' > /tmp/sway.conf
 sway -c /tmp/sway.conf > /tmp/sway.log 2>&1 &
 wait_sway
 export WAYLAND_DISPLAY=wayland-1
@@ -42,4 +42,22 @@ kill "$target"
 for _ in $(seq $ticks); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
 if kill -0 "$pid" 2>/dev/null; then fail "não saiu 2 s depois do processo"; kill "$pid"; else ok "sai quando o processo termina"; fi
 grep -q "CRITICAL\|panicked" /tmp/catcher.log && { fail "avisos no log"; cat /tmp/catcher.log; }
+
+# O fundo: sem --dim a tela fica como está; com ele, escurecida como atrás da grade (rgba(0,0,0,0.45) sobre o cinza 200
+# dá 110) nas duas telas, e volta quando o processo termina. O pixel é o último do PPM de 1x1
+pixel() { grim -t ppm -g "$1,300 1x1" - | tail -c 3 | od -An -tu1 | awk '{print $1}'; }
+near() { [ "$1" -ge "$(($2 - 3))" ] && [ "$1" -le "$(($2 + 3))" ]; }
+shade() { # shade <rótulo> <esperado> [opções do catcher]
+  label=$1 want=$2; shift 2
+  sleep 60 & target=$!
+  SWAYDESK_UI_DEBUG=1 "$catcher" "$@" --pid "$target" > /tmp/shade.log 2>&1 & pid=$!
+  for _ in $(seq $ticks); do [ "$(grep -c 'catcher: mapped=' /tmp/shade.log)" -ge 2 ] && break; sleep 0.1; done
+  left=$(pixel 100) right=$(pixel 1380)
+  if near "${left:-0}" "$want" && near "${right:-0}" "$want"; then ok "$label"; else fail "$label: $left e $right, esperado $want"; fi
+  kill "$target"; wait "$pid" 2>/dev/null
+}
+shade "sem --dim a tela não muda" 198
+shade "com --dim as duas telas escurecem" 110 --dim
+sleep 0.5; after=$(pixel 100)
+near "${after:-0}" 200 && ok "o fundo sai com o catcher" || fail "o fundo ficou: $after"
 exit $failed

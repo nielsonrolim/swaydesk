@@ -3,6 +3,7 @@
 swaydesk\-click\-catcher \- close the launcher with a click outside it
 .SH SYNOPSIS
 .B swaydesk\-click\-catcher
+.RB [ \-\-dim ]
 .B \-\-pid
 .I PID
 .SH DESCRIPTION
@@ -14,6 +15,9 @@ sway\-launcher starts it next to rofi (Alt+Space and the window search). rofi 1.
 .PP
 The process is followed through a pidfd, so a reused process number never gets the signal. It takes no keyboard input.
 .SH OPTIONS
+.TP
+.B \-\-dim
+Darken the layers, as the screen behind the app grid, instead of keeping them almost transparent. sway\-launcher passes it.
 .TP
 .BI \-\-pid " PID"
 The process to close on a click, and to wait for.

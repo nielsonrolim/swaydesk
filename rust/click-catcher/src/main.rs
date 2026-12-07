@@ -1,4 +1,4 @@
-//! swaydesk-click-catcher --pid PID: o clique fora do lançador (o rofi do sway-launcher) o fecha, como o Esc.
+//! swaydesk-click-catcher [--dim] --pid PID: o clique fora do lançador (o rofi do sway-launcher) o fecha, como o Esc.
 //!
 //! O rofi 1.7 (Debian 13) roda pelo Xwayland, e o clique numa janela Wayland nunca chega ao X; o 2.0 (Ubuntu
 //! 26.04) desenha uma camada do tamanho do menu e não vê o clique fora dela. Daí estas camadas: uma por monitor,
@@ -13,6 +13,9 @@
 //! Um pixel para o lado e de volta, não zero: o rebase manda o enter e um motion na mesma posição, que o wlroots
 //! descarta; o rofi 2.1 ignora a posição do enter e, sem um motion, toma qualquer clique por um clique fora do
 //! menu. O segundo passo, na mesma superfície e noutra posição, manda o motion. O ponteiro termina onde estava.
+//!
+//! Com --dim (o sway-launcher passa), as camadas escurecem o que está atrás do lançador, com a cor do fundo da grade
+//! de apps. O rofi não faz isso sem mudar o cartão: numa janela de tela inteira ele não recalcula a altura da lista.
 //!
 //! O processo é seguido por um pidfd: um clique o encerra (SIGTERM, como o pkill do sway-launcher) e o fim dele
 //! encerra este. Com o pidfd, um número de processo reaproveitado nunca recebe o sinal.
@@ -37,20 +40,28 @@ fn pidfd_signal(fd: &OwnedFd, signal: libc::c_int) {
     }
 }
 
+/// O fundo do --dim, o mesmo da grade de apps (rust/drawer; tests/test_sway_launcher.py confere)
+const DIM_CSS: &str = "window.catcher.dim { background: rgba(0, 0, 0, 0.45); }";
+
 fn usage() -> ExitCode {
-    eprintln!("usage: swaydesk-click-catcher --pid PID");
+    eprintln!("usage: swaydesk-click-catcher [--dim] --pid PID");
     ExitCode::from(2)
 }
 
 /// O --help (swaydesk_common::early_args!)
 const USAGE: &str = concat!(
-    "usage: swaydesk-click-catcher --pid PID\n",
-    "    A click outside the launcher closes it, as Esc does; exits when PID exits.",
+    "usage: swaydesk-click-catcher [--dim] --pid PID\n",
+    "    A click outside the launcher closes it, as Esc does; exits when PID exits.\n",
+    "    --dim  darken the screen behind the launcher, as behind the app grid",
 );
 
 fn main() -> ExitCode {
     swaydesk_common::early_args!(USAGE);
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let dim = args.first().is_some_and(|a| a == "--dim");
+    if dim {
+        args.remove(0);
+    }
     let pid = match args.as_slice() {
         [flag, pid] if flag == "--pid" => match pid.parse::<libc::pid_t>() {
             Ok(pid) if pid > 0 => pid,
@@ -63,7 +74,7 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
     let provider = gtk4::CssProvider::new();
-    provider.load_from_string(&swaydesk_common::tokens::expand(swaydesk_ui::BASE_CSS));
+    provider.load_from_string(&swaydesk_common::tokens::expand(&format!("{}\n{DIM_CSS}", swaydesk_ui::BASE_CSS)));
     if let Some(display) = gdk::Display::default() {
         gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
@@ -89,6 +100,9 @@ fn main() -> ExitCode {
         }
     };
     for window in &windows {
+        if dim {
+            window.add_css_class("dim");
+        }
         // O GTK pode já tê-la mapeado no set_visible: aí, direto; senão, no mapa
         if window.is_mapped() {
             rebase();
