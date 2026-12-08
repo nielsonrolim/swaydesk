@@ -55,17 +55,27 @@ fn wait_within(child: &mut std::process::Child, timeout: Duration) -> Option<std
     }
 }
 
-fn offered_types() -> Option<Vec<String>> {
-    let mut child = Command::new("wl-paste").arg("--list-types").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
-    let mut stdout = child.stdout.take()?;
+/// Os tipos da oferta; o Err diz por que não deu (vai para o stderr, que o `wl-paste --watch` herda do journal).
+fn offered_types() -> Result<Vec<String>, String> {
+    let mut child = Command::new("wl-paste")
+        .arg("--list-types")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("wl-paste: could not start: {e}"))?;
+    let mut stdout = child.stdout.take().ok_or("wl-paste: no output pipe")?;
     let reader = std::thread::spawn(move || {
         let mut text = String::new();
         let _ = stdout.read_to_string(&mut text);
         text
     });
-    let status = wait_within(&mut child, LIST_TIMEOUT)?;
-    let text = reader.join().ok()?;
-    status.success().then(|| text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect())
+    let status = wait_within(&mut child, LIST_TIMEOUT).ok_or("wl-paste: did not answer in time")?;
+    let text = reader.join().map_err(|_| "wl-paste: unreadable output")?;
+    if !status.success() {
+        return Err(format!("wl-paste --list-types: {status}"));
+    }
+    Ok(text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect())
 }
 
 fn drain(input: &mut impl Read) {
@@ -100,8 +110,12 @@ fn store_timeout() -> Duration {
 }
 
 fn store(data: Vec<u8>) -> u8 {
-    let Ok(mut child) = Command::new("cliphist").arg("store").stdin(Stdio::piped()).stdout(Stdio::null()).spawn() else {
-        return 1;
+    let mut child = match Command::new("cliphist").arg("store").stdin(Stdio::piped()).stdout(Stdio::null()).spawn() {
+        Ok(child) => child,
+        Err(e) => {
+            eprintln!("swaydesk-clip-store: cliphist: could not start: {e}");
+            return 1;
+        }
     };
     // A escrita numa linha à parte: um cliphist preso não lê, e o pipe cheio travaria a espera
     let mut stdin = child.stdin.take();
@@ -115,7 +129,14 @@ fn store(data: Vec<u8>) -> u8 {
     let _ = writer.join();
     match status {
         Some(status) if status.success() => 0,
-        _ => 1,
+        Some(status) => {
+            eprintln!("swaydesk-clip-store: cliphist store: {status}");
+            1
+        }
+        None => {
+            eprintln!("swaydesk-clip-store: cliphist did not store in time");
+            1
+        }
     }
 }
 
@@ -137,8 +158,14 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match offered_types() {
-        Some(types) if !covered(&types) => {}
-        _ => {
+        Ok(types) if !covered(&types) => {}
+        // Texto e imagem têm os watchers deles: ficar quieto
+        Ok(_) => {
+            drain(&mut input);
+            return ExitCode::SUCCESS;
+        }
+        Err(reason) => {
+            eprintln!("swaydesk-clip-store: skipped, {reason}");
             drain(&mut input);
             return ExitCode::SUCCESS;
         }

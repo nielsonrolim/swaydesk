@@ -1,9 +1,15 @@
 //! O binário de verdade com um wl-paste e um cliphist falsos: os mesmos casos do tests/test_clip_store.py.
-use std::io::Write;
+use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+/// Escrever um script executável e criar um processo ao mesmo tempo, em threads de testes, dá ETXTBSY: o fork
+/// de um herda o arquivo aberto para escrita do outro, e o exec dele falha ("Text file busy") até o filho
+/// executar. Um lock em volta das duas coisas as separa.
+static EXEC_LOCK: Mutex<()> = Mutex::new(());
 
 struct Fakes {
     dir: PathBuf,
@@ -24,6 +30,7 @@ impl Fakes {
     }
 
     fn script(&self, name: &str, body: &str) {
+        let _lock = EXEC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let path = self.dir.join("bin").join(name);
         std::fs::write(&path, body).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -33,22 +40,41 @@ impl Fakes {
         self.dir.join("stored")
     }
 
-    fn run(&self, data: &[u8], types: &str, state: &str, timeout: Option<&str>) -> i32 {
+    /// O código de saída e o stderr do watcher.
+    fn run_with_stderr(&self, data: &[u8], types: &str, state: &str, timeout: Option<&str>) -> (i32, String) {
         let path = format!("{}:{}", self.dir.join("bin").display(), std::env::var("PATH").unwrap_or_default());
         let mut command = Command::new(env!("CARGO_BIN_EXE_swaydesk-clip-store"));
-        command.env("PATH", path).env("FAKE_TYPES", types).env("CLIPBOARD_STATE", state).stdin(Stdio::piped());
+        command.env("PATH", path).env("FAKE_TYPES", types).env("CLIPBOARD_STATE", state).stdin(Stdio::piped()).stderr(Stdio::piped());
         if let Some(seconds) = timeout {
             command.env("SWAY_CLIP_STORE_TIMEOUT", seconds);
         }
-        let mut child = command.spawn().unwrap();
+        let mut child = {
+            let _lock = EXEC_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            command.spawn().unwrap()
+        };
         let mut stdin = child.stdin.take().unwrap();
+        let mut stderr = child.stderr.take().unwrap();
         let data = data.to_vec();
         let writer = std::thread::spawn(move || {
             let _ = stdin.write_all(&data);
         });
+        let reader = std::thread::spawn(move || {
+            let mut text = String::new();
+            let _ = stderr.read_to_string(&mut text);
+            text
+        });
         let status = child.wait().unwrap();
         writer.join().unwrap();
-        status.code().unwrap_or(-1)
+        (status.code().unwrap_or(-1), reader.join().unwrap())
+    }
+
+    fn run(&self, data: &[u8], types: &str, state: &str, timeout: Option<&str>) -> i32 {
+        self.run_with_stderr(data, types, state, timeout).0
+    }
+
+    /// O conteúdo guardado; se faltar, o erro leva o stderr do watcher (a causa de ele ter saído sem guardar).
+    fn stored_bytes(&self, stderr: &str) -> Vec<u8> {
+        std::fs::read(self.stored()).unwrap_or_else(|e| panic!("nothing stored ({e}); watcher stderr: {stderr:?}"))
     }
 }
 
@@ -60,8 +86,9 @@ fn exists(path: &Path) -> bool {
 fn stores_a_pdf_offered_only_as_its_type() {
     let fakes = Fakes::new("pdf");
     let data = b"%PDF-1.7\n\x00\x01binario";
-    assert_eq!(fakes.run(data, "application/pdf\\n", "data", None), 0);
-    assert_eq!(std::fs::read(fakes.stored()).unwrap(), data);
+    let (code, stderr) = fakes.run_with_stderr(data, "application/pdf\\n", "data", None);
+    assert_eq!(code, 0, "{stderr:?}");
+    assert_eq!(fakes.stored_bytes(&stderr), data);
 }
 
 #[test]
@@ -106,4 +133,32 @@ fn empty_input_is_not_stored() {
     let fakes = Fakes::new("empty");
     assert_eq!(fakes.run(b"", "application/octet-stream\\n", "data", None), 0);
     assert!(!exists(&fakes.stored()));
+}
+
+#[test]
+fn says_why_it_skipped_when_wl_paste_fails() {
+    let fakes = Fakes::new("nopaste");
+    fakes.script("wl-paste", "#!/bin/sh\nexit 1\n");
+    let (code, stderr) = fakes.run_with_stderr(b"%PDF", "application/pdf\\n", "data", None);
+    assert_eq!(code, 0);
+    assert!(!exists(&fakes.stored()));
+    assert!(stderr.contains("wl-paste"), "{stderr:?}");
+}
+
+#[test]
+fn says_why_it_failed_when_cliphist_is_stuck() {
+    let fakes = Fakes::new("stuckmsg");
+    fakes.script("cliphist", "#!/bin/sh\nexec sleep 60\n");
+    let (code, stderr) = fakes.run_with_stderr(&[b'x'; 1000], "application/pdf\\n", "data", Some("1"));
+    assert_eq!(code, 1);
+    assert!(stderr.contains("cliphist"), "{stderr:?}");
+}
+
+#[test]
+fn the_expected_skips_are_silent() {
+    let fakes = Fakes::new("quiet");
+    let (code, stderr) = fakes.run_with_stderr(b"texto", "text/plain\\n", "data", None);
+    assert_eq!((code, stderr.as_str()), (0, ""));
+    let (code, stderr) = fakes.run_with_stderr(b"senha", "application/octet-stream\\n", "sensitive", None);
+    assert_eq!((code, stderr.as_str()), (0, ""));
 }
