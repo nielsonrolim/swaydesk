@@ -1004,8 +1004,105 @@ pub fn reload_sway() -> bool {
     run_timeout(Command::new("swaymsg").arg("reload").stdin(Stdio::null()), Duration::from_secs(5)).is_some_and(|(code, _)| code == 0)
 }
 
+/// As cores das janelas no Sway aberto, sem reload: as linhas `client.*` do 00-accent.conf gerado, uma a uma pelo
+/// swaymsg (o Sway as aceita em execução). Um reload recarrega o config inteiro e, com o reinício dos componentes que
+/// vinha junto, piscava a tela. Devolve se o Sway aceitou todas; sem sessão do Sway, ou sem o arquivo, false.
+pub fn apply_sway_colors() -> bool {
+    // O papel de parede liso volta se faltar: o `output * bg` do config faria o próximo reload (o de qualquer
+    // programa) abrir o swaynag
+    ensure_wallpaper();
+    let Ok(conf) = std::fs::read_to_string(config_home().join("sway/config.d/00-accent.conf")) else { return false };
+    let lines: Vec<&str> = conf.lines().filter(|line| line.starts_with("client.")).collect();
+    !lines.is_empty()
+        && lines.iter().all(|line| {
+            run_timeout(Command::new("swaymsg").arg(line).stdin(Stdio::null()), Duration::from_secs(5)).is_some_and(|(code, _)| code == 0)
+        })
+}
+
+/// Os arquivos com que uma Waybar aberta subiu: o config (-c) e o estilo (-s). Sem o -s, ela lê o style.css da pasta
+/// dela (os dotfiles); sem o -c, o config dessa pasta.
+pub struct WaybarFiles {
+    pub config: PathBuf,
+    pub style: PathBuf,
+}
+
+pub fn waybar_files(cmdline: &[String], config_home: &Path) -> Option<WaybarFiles> {
+    cmdline.first()?;
+    let after = |flag: &str| cmdline.iter().position(|a| a == flag).and_then(|i| cmdline.get(i + 1)).map(PathBuf::from);
+    Some(WaybarFiles {
+        config: after("-c").unwrap_or_else(|| config_home.join("waybar/config")),
+        style: after("-s").unwrap_or_else(|| config_home.join("waybar/style.css")),
+    })
+}
+
+/// O config liga o recarregamento do estilo (`reload_style_on_change`): a Waybar relê o CSS do -s no lugar, sem
+/// reiniciar nem recarregar os módulos. Medido no Debian 13 (0.12) e no Ubuntu 26.04 (0.15): 0,3 s, o mesmo pid.
+pub fn style_reloads(config_text: &str) -> bool {
+    config_text.lines().any(|line| {
+        let line = line.trim_start();
+        !line.starts_with("//")
+            && line.split_once("\"reload_style_on_change\"").is_some_and(|(_, rest)| rest.trim_start().strip_prefix(':').is_some_and(|v| v.trim_start().starts_with("true")))
+    })
+}
+
+/// Avisa a Waybar de que o estilo mudou. Ela só vigia o arquivo do -s, não os que ele importa (accent.css e
+/// fonts.css, medido nas duas versões): abrir e fechar esse arquivo para escrita dispara a releitura, sem mudar um byte.
+pub fn nudge_style(style: &Path) -> bool {
+    std::fs::OpenOptions::new().append(true).open(style).is_ok()
+}
+
+/// A Waybar aberta relê o estilo sozinha: devolve se o aviso foi dado. None se ela não está aberta ou subiu sem o
+/// recarregamento (uma sessão de antes da chave, ou a de uma Waybar que não a tem): quem chama a reinicia.
+pub fn reload_waybar_style() -> Option<bool> {
+    let (code, out) = run_timeout(Command::new("pgrep").args(["-u", &swaydesk_common::resident::own_uid(), "-x", "waybar"]), Duration::from_secs(5))?;
+    let pid: u32 = (code == 0).then(|| out.lines().next()).flatten()?.trim().parse().ok()?;
+    // SWAY_DESKTOP_PROC troca o /proc nos testes
+    let proc = std::env::var_os("SWAY_DESKTOP_PROC").filter(|v| !v.is_empty()).map_or_else(|| PathBuf::from("/proc"), PathBuf::from);
+    let raw = std::fs::read(proc.join(pid.to_string()).join("cmdline")).ok()?;
+    let cmdline: Vec<String> = raw.split(|b| *b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect();
+    let files = waybar_files(&cmdline, &config_home())?;
+    style_reloads(&std::fs::read_to_string(&files.config).ok()?).then(|| nudge_style(&files.style))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_running_waybar_says_which_files_it_was_started_with() {
+        let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        // A sessão do pacote passa os dois
+        let files = waybar_files(&args(&["waybar", "-c", "/h/.config/swaydesk/waybar/config.jsonc", "-s", "/h/.config/swaydesk-desktop/waybar/style.css"]), Path::new("/h/.config")).unwrap();
+        assert_eq!(files.config, PathBuf::from("/h/.config/swaydesk/waybar/config.jsonc"));
+        assert_eq!(files.style, PathBuf::from("/h/.config/swaydesk-desktop/waybar/style.css"));
+        // Nos dotfiles, sem o -s: o style.css da pasta da Waybar
+        let files = waybar_files(&args(&["waybar", "-c", "/h/.config/swaydesk/waybar/config.jsonc"]), Path::new("/h/.config")).unwrap();
+        assert_eq!(files.style, PathBuf::from("/h/.config/waybar/style.css"));
+        // Sem o -c, ela abre o config da pasta dela
+        let files = waybar_files(&args(&["waybar"]), Path::new("/h/.config")).unwrap();
+        assert_eq!(files.config, PathBuf::from("/h/.config/waybar/config"));
+        assert!(waybar_files(&[], Path::new("/h/.config")).is_none());
+    }
+
+    #[test]
+    fn waybar_reloads_its_style_only_with_the_key_on() {
+        // O que a Waybar 0.12 e 0.15 fazem com a chave: recarregam só o CSS do -s, no lugar
+        assert!(style_reloads("{\n  \"layer\": \"top\",\n  \"reload_style_on_change\": true,\n}"));
+        assert!(style_reloads("{ \"reload_style_on_change\":true }"));
+        assert!(!style_reloads("{ \"reload_style_on_change\": false }"));
+        assert!(!style_reloads("{ \"layer\": \"top\" }"));
+        assert!(!style_reloads("{\n  // \"reload_style_on_change\": true,\n}"));
+    }
+
+    #[test]
+    fn nudging_the_style_changes_nothing_in_the_file() {
+        let dir = tempdir("waybar-nudge");
+        let style = dir.join("style.css");
+        std::fs::write(&style, "@import url(\"accent.css\");\n").unwrap();
+        assert!(nudge_style(&style));
+        assert_eq!(std::fs::read_to_string(&style).unwrap(), "@import url(\"accent.css\");\n");
+        assert!(!nudge_style(&dir.join("sumiu.css")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn the_rofi_theme_follows_the_corners() {
         let template = include_str!("../../../home/.local/share/sway-desktop/templates/rofi.rasi");

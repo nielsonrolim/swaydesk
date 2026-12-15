@@ -1206,11 +1206,18 @@ fn restart_desktop() -> Vec<String> {
         None => None,
     };
     if let Some(command) = command.filter(|_| run(&["pgrep", "-u", &own_uid(), "-x", "waybar"], None) == 0) {
-        stop("waybar");
-        if run(&["swaymsg", "exec", &command], None) != 0 {
-            failures.push("Waybar".to_string());
-        } else {
-            wait_for_tray();
+        // Uma Waybar com o reload_style_on_change relê o CSS sozinha, no mesmo processo: reiniciá-la piscava a barra
+        // (e os ícones da bandeja) a cada cor nova. Só a que subiu sem a chave é reiniciada
+        match dc::reload_waybar_style() {
+            Some(true) => {}
+            _ => {
+                stop("waybar");
+                if run(&["swaymsg", "exec", &command], None) != 0 {
+                    failures.push("Waybar".to_string());
+                } else {
+                    wait_for_tray();
+                }
+            }
         }
     }
     if run(&["pgrep", "-u", &own_uid(), "-x", "sway-drawer"], None) == 0 {
@@ -1570,7 +1577,8 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
             }
         }
     }
-    if dc::reload_sway() {
+    // As cores das janelas vão ao vivo, sem o reload do Sway: ele e o reinício dos componentes piscavam a tela
+    if dc::apply_sway_colors() {
         failures.extend(restart_desktop());
     } else {
         notes.push(tr("No Sway session: the rest changes when you log in to it"));

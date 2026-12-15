@@ -1,5 +1,7 @@
 {
   "layer": "top",
+  // Relê o CSS do -s no lugar (só ele, não os @import): o sway-theme avisa a Waybar de uma cor nova sem reiniciá-la
+  "reload_style_on_change": true,
   "position": "top",
   "height": 26,
   "spacing": 0,
