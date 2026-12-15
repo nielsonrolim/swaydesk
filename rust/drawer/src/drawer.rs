@@ -403,10 +403,15 @@ impl Drawer {
             // (medido nas VMs). Só neste processo: o resto do desktop segue o gsettings
             settings.set_gtk_cursor_blink(false);
         }
-        let palette = config::palette(config);
-        let css = format!("{}{}{CSS}", config::accent_css(&palette), config::font_css(system_font_family().as_deref()));
+        fn css_for(config: &Config) -> String {
+            let palette = config::palette(config);
+            let css = format!("{}{}{CSS}", config::accent_css(&palette), config::font_css(system_font_family().as_deref()));
+            swaydesk_common::tokens::expand_for(&css, palette.look)
+        }
+        let css = css_for(config);
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&swaydesk_common::tokens::expand_for(&css, palette.look));
+        provider.load_from_string(&css);
+        swaydesk_ui::live::follow_palette(&provider, css, || css_for(&config::load()));
         if let Some(display) = gdk::Display::default() {
             #[allow(deprecated)] // sem substituto no GTK 4.18
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);

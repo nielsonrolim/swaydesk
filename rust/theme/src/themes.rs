@@ -1165,17 +1165,6 @@ fn stop(name: &str) -> bool {
     false
 }
 
-/// Espera o programa voltar sozinho, pelo laço do config do Sway (que espera 1 s antes de reabrir).
-fn came_back(name: &str) -> bool {
-    for _ in 0..30 {
-        if run(&["pgrep", "-u", &own_uid(), "-x", name], None) == 0 {
-            return true;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    false
-}
-
 /// Espera a bandeja da Waybar nova.
 fn wait_for_tray() {
     for _ in 0..50 {
@@ -1193,7 +1182,8 @@ fn shell_quote(path: &Path) -> String {
     format!("'{}'", path.display().to_string().replace('\'', r"'\''"))
 }
 
-/// Só o que lê as cores ao abrir. O sway-notifd fica: a lista de notificações só existe nele.
+/// Só a Waybar sem o reload_style_on_change e o wob: a dock, a gaveta, o osd-bar e o seletor acompanham a config
+/// sozinhos (swaydesk_ui::live), e o sway-notifd fica: a lista de notificações só existe nele.
 fn restart_desktop() -> Vec<String> {
     let mut failures = Vec::new();
     // Nos dotfiles, o mesmo texto da versão em Python (o sh do Sway expande o ~); na sessão do pacote, os
@@ -1218,21 +1208,6 @@ fn restart_desktop() -> Vec<String> {
                     wait_for_tray();
                 }
             }
-        }
-    }
-    if run(&["pgrep", "-u", &own_uid(), "-x", "sway-drawer"], None) == 0 {
-        // O lançador dos dotfiles ou, instalada por pacote, o swaydesk-drawer
-        let drawer = swaydesk_common::paths::component("sway-drawer", "swaydesk-drawer");
-        let start = format!("{} start", shell_quote(&drawer));
-        // O laço do config do Sway a reabre (desde a 0.1.4). Uma sessão aberta antes, sem o laço, ou só com os
-        // componentes, não: aí o start vem daqui. Os dois juntos não abrem duas, pela trava
-        if !stop("sway-drawer") || !(came_back("sway-drawer") || run(&["swaymsg", "exec", &start], None) == 0) {
-            failures.push(tr("drawer"));
-        }
-    }
-    for name in ["sway-dock", "sway-osd-bar"] {
-        if in_session_loop(name).is_some() {
-            run(&["pkill", "-u", &own_uid(), "-x", name], None); // o laço do config do Sway o abre de novo
         }
     }
     if run(&["pgrep", "-u", &own_uid(), "-x", "wob"], None) == 0 {

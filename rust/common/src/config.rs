@@ -620,6 +620,16 @@ pub fn load_config(file: &Path) -> (Config, Vec<String>) {
     }
 }
 
+/// Se o arquivo da config pode ser lido agora: não existe (vale o padrão) ou é um TOML que se lê inteiro. Um arquivo
+/// pela metade (a escrita ainda corre) ou com erro de sintaxe dá false: quem acompanha as cores ao vivo mantém as de
+/// antes, e não pisca o padrão enquanto o arquivo se completa.
+pub fn file_is_readable(file: &Path) -> bool {
+    match std::fs::read_to_string(file) {
+        Ok(text) => text.parse::<toml::Table>().is_ok(),
+        Err(err) => err.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
 /// O caminho da camada do sistema (o SYSTEM_PATH, ou o SWAYDESK_SYSTEM_CONFIG dos testes).
 pub fn system_path() -> PathBuf {
     std::env::var_os("SWAYDESK_SYSTEM_CONFIG").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| SYSTEM_PATH.into())
@@ -1006,6 +1016,21 @@ pub fn font_css(system: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_half_written_config_is_not_readable() {
+        let dir = std::env::temp_dir().join(format!("swaydesk-config-readable-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        assert!(file_is_readable(&file), "no file: the defaults apply");
+        std::fs::write(&file, "accent = \"#ff8800\"\n").unwrap();
+        assert!(file_is_readable(&file));
+        std::fs::write(&file, "accent = \"#ff88").unwrap();
+        assert!(!file_is_readable(&file), "cut in the middle of a value");
+        std::fs::write(&file, "accent = \n").unwrap();
+        assert!(!file_is_readable(&file));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn the_accent_css_styles_the_search_fields() {

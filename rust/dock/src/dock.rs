@@ -1438,6 +1438,7 @@ impl App {
         }
         app.watch_monitors();
         app.load_config();
+        app.follow_palette();
         app.load_pins();
         app.watch_sway();
         app.schedule_refresh();
@@ -1496,19 +1497,30 @@ impl App {
         seen
     }
 
+    /// O CSS da dock com a config de agora: as cores, as fontes, o tamanho dos ícones.
+    fn css_for(config: &dl::Config) -> String {
+        let palette = config::palette(&config::load());
+        swaydesk_common::tokens::expand_for(&format!(
+            "{}{}{CSS}.glyph {{ font-size: {}px; }}\n",
+            config::accent_css(&palette),
+            config::font_css(system_font_family().as_deref()),
+            (config.icon_size as f64 * GLYPH_SCALE) as i64
+        ), palette.look)
+    }
+
     fn load_config(&self) {
         let (config, warnings) = dl::load_config(&config_path());
         for message in warnings {
             warn(&message);
         }
-        let palette = config::palette(&config::load());
-        self.provider.load_from_string(&swaydesk_common::tokens::expand_for(&format!(
-            "{}{}{CSS}.glyph {{ font-size: {}px; }}\n",
-            config::accent_css(&palette),
-            config::font_css(system_font_family().as_deref()),
-            (config.icon_size as f64 * GLYPH_SCALE) as i64
-        ), palette.look));
+        self.provider.load_from_string(&Self::css_for(&config));
         *self.config.borrow_mut() = config;
+    }
+
+    /// Acompanha o config.toml do desktop: uma cor nova chega sem reiniciar a dock (e sem piscar).
+    fn follow_palette(&self) {
+        let initial = Self::css_for(&self.config.borrow());
+        swaydesk_ui::live::follow_palette(&self.provider, initial, || Self::css_for(&dl::load_config(&config_path()).0));
     }
 
     pub fn reload(&self) {

@@ -1784,6 +1784,7 @@ dependencies = [
  "libc",
  "serde_json",
  "swaydesk-common",
+ "toml 0.8.23",
 ]
 
 [[package]]

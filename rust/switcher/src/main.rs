@@ -247,6 +247,10 @@ impl Switcher {
             css: RefCell::default(),
         });
         me.refresh_theme();
+        // O CSS já aplicado vira o ponto de partida; uma cor nova chega mesmo com a janela escondida
+        swaydesk_ui::live::follow_palette(&me.provider, me.css.borrow().clone(), || {
+            swaydesk_common::tokens::expand_for(&format!("{}{CSS}", swaydesk_ui::theme_css()), swaydesk_common::config::load().look())
+        });
         let keys = gtk4::EventControllerKey::new();
         let weak = Rc::downgrade(&me);
         keys.connect_key_pressed(move |_, key, _, _| {

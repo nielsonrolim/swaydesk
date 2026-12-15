@@ -24,6 +24,7 @@ use swaydesk_common::{config, i18n, resident};
 
 pub mod cmd;
 pub mod list;
+pub mod live;
 pub mod modal;
 pub mod settings;
 

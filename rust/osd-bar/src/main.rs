@@ -135,8 +135,13 @@ struct Osd {
 
 impl Osd {
     fn new() -> Rc<Osd> {
+        fn css_for() -> String {
+            swaydesk_common::tokens::expand_for(&format!("{}{CSS}", swaydesk_ui::theme_css()), swaydesk_common::config::load().look())
+        }
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&swaydesk_common::tokens::expand_for(&format!("{}{CSS}", swaydesk_ui::theme_css()), swaydesk_common::config::load().look()));
+        let css = css_for();
+        provider.load_from_string(&css);
+        swaydesk_ui::live::follow_palette(&provider, css, css_for);
         if let Some(display) = gdk::Display::default() {
             #[allow(deprecated)] // sem substituto no GTK 4.18
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
