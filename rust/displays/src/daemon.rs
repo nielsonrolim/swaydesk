@@ -81,23 +81,31 @@ fn apply_local(why: &str) {
 }
 
 /// Se nenhuma tela está ligada, liga todas e confere no Sway que ligou. O Sway responde "ok" mesmo quando o
-/// backend recusa (o "Backend commit failed" do sway.log, visto numa VM logo depois de um disable): tenta
-/// de novo depois de uma pausa e, por fim, com o modo preferido de cada saída.
+/// backend recusa (o "Backend commit failed" do sway.log, visto numa VM logo depois de um disable, e o modo
+/// preferido enorme, que ele não liga): tenta de novo depois de uma pausa e, depois, com um modo explícito
+/// de cada vez (`plan::rescue_step`), até o `--custom`.
 pub fn rescue_screens(why: &str) {
-    const PAUSES: [u64; 3] = [0, 1000, 2000];
-    for (attempt, pause) in PAUSES.iter().enumerate() {
-        std::thread::sleep(Duration::from_millis(*pause));
+    let mut step = 0;
+    loop {
+        std::thread::sleep(Duration::from_millis(match step {
+            0 => 0,
+            1 => 1000,
+            _ => 700,
+        }));
         let Some(now) = sway::get_outputs() else { return };
-        let command = if attempt + 1 < PAUSES.len() { plan::rescue(&now) } else { plan::rescue_with_mode(&now) };
-        let Some(command) = command else {
-            if attempt > 0 {
-                warn(&format!("no screen was on: turned every screen on ({why})"));
+        let Some(command) = plan::rescue_step(&now, step) else {
+            if !plan::needs_rescue(&now) {
+                if step > 0 {
+                    warn(&format!("no screen was on: turned every screen on ({why})"));
+                }
+                return;
             }
-            return;
+            break; // todos os passos tentados
         };
         if let Err(err) = sway::run(&command) {
             warn(&format!("no screen is on, and turning them on failed: {err}"));
         }
+        step += 1;
     }
     std::thread::sleep(Duration::from_millis(500));
     match sway::get_outputs() {
