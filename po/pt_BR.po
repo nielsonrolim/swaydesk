@@ -4080,6 +4080,10 @@ msgstr "%(key)s inválido: %(value)s"
 msgid "Notifications change at the next login"
 msgstr "As notificações mudam no próximo login"
 
+#: rust/theme/src/themes.rs
+msgid "Sway colors"
+msgstr "cores do Sway"
+
 #: home/.config/sway/keys/base.conf
 msgid "Session and apps"
 msgstr "Sessão e apps"

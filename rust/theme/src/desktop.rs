@@ -1004,19 +1004,34 @@ pub fn reload_sway() -> bool {
     run_timeout(Command::new("swaymsg").arg("reload").stdin(Stdio::null()), Duration::from_secs(5)).is_some_and(|(code, _)| code == 0)
 }
 
-/// As cores das janelas no Sway aberto, sem reload: as linhas `client.*` do 00-accent.conf gerado, uma a uma pelo
-/// swaymsg (o Sway as aceita em execução). Um reload recarrega o config inteiro e, com o reinício dos componentes que
-/// vinha junto, piscava a tela. Devolve se o Sway aceitou todas; sem sessão do Sway, ou sem o arquivo, false.
-pub fn apply_sway_colors() -> bool {
+/// O que o envio das cores ao Sway aberto deu.
+#[derive(Debug, PartialEq)]
+pub enum SwayColors {
+    Applied,
+    /// O swaymsg nem fala com um Sway: a sessão que não é a dele (ou um tty); vale no próximo login
+    NoSession,
+    /// Há um Sway, mas ele recusou as cores, ou o 00-accent.conf não se lê
+    Failed,
+}
+
+/// As cores das janelas no Sway aberto, sem reload: as linhas `client.*` do 00-accent.conf gerado, numa chamada só do
+/// swaymsg (separadas por "; ": uma mensagem do IPC, e o Sway troca todas as bordas de uma vez). O Sway as aceita em
+/// execução. Um reload recarrega o config inteiro e, com o reinício dos componentes que vinha junto, piscava a tela.
+pub fn apply_sway_colors() -> SwayColors {
     // O papel de parede liso volta se faltar: o `output * bg` do config faria o próximo reload (o de qualquer
     // programa) abrir o swaynag
     ensure_wallpaper();
-    let Ok(conf) = std::fs::read_to_string(config_home().join("sway/config.d/00-accent.conf")) else { return false };
+    let sway = |command: &mut Command| run_timeout(command.stdin(Stdio::null()), Duration::from_secs(5)).is_some_and(|(code, _)| code == 0);
+    if !sway(Command::new("swaymsg").args(["-t", "get_version"])) {
+        return SwayColors::NoSession;
+    }
+    let Ok(conf) = std::fs::read_to_string(config_home().join("sway/config.d/00-accent.conf")) else { return SwayColors::Failed };
     let lines: Vec<&str> = conf.lines().filter(|line| line.starts_with("client.")).collect();
-    !lines.is_empty()
-        && lines.iter().all(|line| {
-            run_timeout(Command::new("swaymsg").arg(line).stdin(Stdio::null()), Duration::from_secs(5)).is_some_and(|(code, _)| code == 0)
-        })
+    if !lines.is_empty() && sway(Command::new("swaymsg").arg(lines.join("; "))) {
+        SwayColors::Applied
+    } else {
+        SwayColors::Failed
+    }
 }
 
 /// Os arquivos com que uma Waybar aberta subiu: o config (-c) e o estilo (-s). Sem o -s, ela lê o style.css da pasta

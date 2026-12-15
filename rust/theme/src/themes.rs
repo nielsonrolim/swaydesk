@@ -1578,10 +1578,14 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
         }
     }
     // As cores das janelas vão ao vivo, sem o reload do Sway: ele e o reinício dos componentes piscavam a tela
-    if dc::apply_sway_colors() {
-        failures.extend(restart_desktop());
-    } else {
-        notes.push(tr("No Sway session: the rest changes when you log in to it"));
+    match dc::apply_sway_colors() {
+        dc::SwayColors::Applied => failures.extend(restart_desktop()),
+        dc::SwayColors::NoSession => notes.push(tr("No Sway session: the rest changes when you log in to it")),
+        // Com o Sway no ar, o aviso de "sem sessão" enganaria: a falha é dita, e o resto da aplicação segue
+        dc::SwayColors::Failed => {
+            failures.push(tr("Sway colors"));
+            failures.extend(restart_desktop());
+        }
     }
     notes.push(tr("Notifications change at the next login. Some open apps may need to be reopened"));
     Ok(Applied { notes, failures })
