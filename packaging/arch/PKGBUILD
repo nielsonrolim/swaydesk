@@ -344,7 +344,9 @@ package_swaydesk-desktop() {
               'nano: the same in the terminal, without a graphical editor'
               'fcitx5: dead keys and ç in Chromium and Electron apps, with input_method = true'
               'fcitx5-configtool: the settings of fcitx5, whose tray icon the session hides'
-              'autotiling: the spiral window arrangement, with auto_tiling = "spiral"')
+              'autotiling: the spiral window arrangement, with auto_tiling = "spiral"'
+              'tumbler: image thumbnails in Thunar'
+              'ffmpegthumbnailer: video thumbnails in Thunar (through tumbler)')
   # O portal do gtk por um drop-in na unit: o dbus-broker avisa de um segundo .service com o mesmo nome
   # O us-intl.map do console (o kbd, nos depends, tem o us-acentos que ele inclui)
   SWAYDESK_LIBEXEC=/usr/lib SWAYDESK_PORTAL_GTK=systemd SWAYDESK_CONSOLE_KEYMAPS=/usr/share/kbd/keymaps/xkb \
