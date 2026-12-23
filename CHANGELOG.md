@@ -2,6 +2,33 @@
 
 Each release is published as packages and, shortly after, as install images. Updates arrive through `apt upgrade` or `pacman -Syu`.
 
+## 0.2.2 — 2026-12-23
+
+Windows that arrange themselves in a spiral, a new app for Sway's own settings, a change of accent color without the flicker, and a notification center that stays quick with a long history.
+
+### Upgrading
+
+- **From any 0.2 version:** `sudo apt upgrade` or `pacman -Syu`. From 0.2.0.2 or older, read the 0.2.1 notes below too.
+- **Log out and back in after the upgrade.** The dock, the app grid, the volume indicator and the window switcher that are already running are still the old ones, and follow a new accent only after that login.
+
+### Added
+
+- **Automatic tiling: the spiral.** With `auto_tiling = "spiral"` in `~/.config/swaydesk/config.toml`, each new window splits the focused one along its longer side. It is off by default; `swaymsg reload` applies the change. It uses your distribution's `autotiling` package: recommended on Debian and Ubuntu, optional on Arch (`sudo pacman -S autotiling`), and already on the ISOs. A split you chose by hand may be undone when the next window opens.
+- **Sway Tweaks, a new app for Sway's own settings:** borders, gaps, focus and mouse, workspaces and layout. It is a separate package, `sway-tweaks`, that works on any Sway desktop; the new ISOs bring it, and elsewhere you install it from the same repository. With it installed, Settings gets a "Sway" entry that opens it.
+- **Image and video thumbnails in Thunar.** On Debian and Ubuntu, `swaydesk-desktop` now recommends `tumbler` and `tumbler-plugins-extra`. On Arch they are optional: `sudo pacman -S tumbler ffmpegthumbnailer`. The new ISOs bring them.
+
+### Changed
+
+- **The notification center shows the 5 newest notifications of each app,** with a "Show N more" link for the rest. The history still keeps up to 200.
+
+### Fixed
+
+- **The screen no longer flickers when the accent color changes,** in the Theme app or at the first login of the day, when the accent follows the new Bing wallpaper. Sway, the bar, the dock, the app grid, the volume indicator and the window switcher now take the new color in place, with no restart. Border colors you set yourself (`client.*` lines in `99-local.conf` or in Sway Tweaks) still win. Sway reloads only when such lines can't be applied again safely, for example with a `;` in them.
+- **The screen no longer goes black for a moment when the wallpaper of the day changes.**
+- **The notification center no longer stalls with a long history.** It updates only the notifications that changed; with 200 notifications with large images, it opened in about 0.3 s instead of 1.4 s in our test.
+- **Displays: the rescue for when every screen is off now also works on a screen whose preferred mode is refused.** It tries smaller modes one by one, and 1280x800 last.
+- **Clipboard: when the clipboard tools fail to store something you copied, the log now says why.** Content over 5 MB is still left out of the history without a message.
+
 ## 0.2.1 — 2026-12-07
 
 A release of choices: the theme gets square corners and one opacity for the components, Displays gets VRR and tearing per monitor, your own Sway file now wins over Settings, other apps can follow the theme, and the launcher gets session actions and a dimmed backdrop.

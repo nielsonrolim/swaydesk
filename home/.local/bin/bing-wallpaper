@@ -103,8 +103,20 @@ apply_mango() {
 
 apply_sway() {
   swaymsg -t get_version >/dev/null 2>&1 || return 3
-  # O próprio Sway reinicia o swaybg com a imagem nova
-  swaymsg "output * bg $current fill #1e1e1e" >/dev/null || return 1
+  # O Sway encerra o swaybg antigo antes de o novo desenhar, e a tela ficaria preta enquanto ele lê a imagem.
+  # Um swaybg nosso mostra a imagem nova por cima durante a troca. O timeout o encerra mesmo se o script morrer
+  local cover rc=0
+  timeout 120 swaybg -o '*' -i "$1" -m fill -c '#1e1e1e' >/dev/null 2>&1 9>&- &
+  cover=$!
+  sleep 5   # o swaybg não avisa quando desenhou: esperas folgadas, para uma máquina lenta ou o login ocupado
+  swaymsg "output * bg $current fill #1e1e1e" >/dev/null && after_sway_background || rc=1
+  sleep 10
+  kill "$cover" 2>/dev/null || true
+  wait "$cover" 2>/dev/null || true
+  return $rc
+}
+
+after_sway_background() {
   # O fundo desfocado da tela de bloqueio, já pronto: o bloqueio não o gera (prazo do sway-lock)
   "$(sibling sway-lock-blur)" >/dev/null 2>&1 || true
   # Com o accent_auto do config.toml, a cor de destaque segue o papel novo (sem ele, o accent-auto não faz nada).

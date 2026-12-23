@@ -73,15 +73,40 @@ impl Env {
 /// Os atalhos do texto do config principal. `main` é o caminho dele: a pasta dos `include` relativos, e
 /// não é lido de novo se algum `include` chegar a ele.
 pub fn parse(text: &str, main: &Path, env: &Env) -> Vec<Entry> {
-    let mut parser = Parser { env, vars: HashMap::new(), visited: HashSet::new(), files: 1, entries: Vec::new() };
-    if let Ok(canonical) = main.canonicalize() {
-        parser.visited.insert(canonical);
-    }
-    let base = main.parent().unwrap_or(Path::new("/")).to_path_buf();
-    parser.text(text, &base, 0);
+    let mut parser = read(text, main, env);
     drop_overridden(&mut parser.entries);
     join_same_description(&mut parser.entries);
     parser.entries
+}
+
+/// Uma linha de comando fora de blocos, na ordem em que o Sway a lê: o arquivo (o caminho canônico) e a linha com
+/// as variáveis do `set` trocadas.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Command {
+    pub file: PathBuf,
+    pub line: String,
+}
+
+/// Os comandos do config e dos `include`, seguidos como em `parse`. Um `include` com `$(...)` ou crase, que só um
+/// shell abre, entra na lista como está: quem lê sabe que pode faltar um arquivo.
+pub fn commands(text: &str, main: &Path, env: &Env) -> Vec<Command> {
+    read(text, main, env).commands
+}
+
+fn read<'a>(text: &str, main: &Path, env: &'a Env) -> Parser<'a> {
+    let file = main.canonicalize().unwrap_or_else(|_| main.to_path_buf());
+    let mut parser = Parser {
+        env,
+        vars: HashMap::new(),
+        visited: HashSet::from([file.clone()]),
+        files: 1,
+        entries: Vec::new(),
+        file,
+        commands: Vec::new(),
+    };
+    let base = main.parent().unwrap_or(Path::new("/")).to_path_buf();
+    parser.text(text, &base, 0);
+    parser
 }
 
 /// O arquivo como texto, se for um arquivo comum de até MAX_BYTES (UTF-8 inválido vira U+FFFD).
@@ -118,6 +143,9 @@ struct Parser<'a> {
     visited: HashSet<PathBuf>,
     files: usize,
     entries: Vec<Entry>,
+    /// O arquivo que está sendo lido.
+    file: PathBuf,
+    commands: Vec<Command>,
 }
 
 /// O estado de um arquivo: cada `include` começa sem seção e sem descrição pendente.
@@ -220,6 +248,10 @@ impl Parser<'_> {
         if first == "include" {
             st.pending = None;
             st.open = None;
+            // Também o ${VAR:-x} e os vários caminhos numa linha, que o wordexp abre e aqui não
+            if line.contains("$(") || line.contains("${") || line.contains('`') || toks.len() > 2 {
+                self.commands.push(Command { file: self.file.clone(), line: line.clone() });
+            }
             if depth < MAX_DEPTH {
                 for path in self.expand(line[*first_end..].trim(), base) {
                     self.include(&path, depth + 1);
@@ -251,6 +283,9 @@ impl Parser<'_> {
                     entry.binds.retain(|b| identity(entry_mode.as_deref(), b.kind, b.release, &b.keys) != id);
                 }
             }
+        }
+        if st.blocks.is_empty() {
+            self.commands.push(Command { file: self.file.clone(), line: line.clone() });
         }
         st.pending = None;
         st.open = None;
@@ -293,7 +328,9 @@ impl Parser<'_> {
         let Some(text) = read_limited(&canonical) else { return };
         self.files += 1;
         let base = path.parent().unwrap_or(Path::new("/")).to_path_buf();
+        let outer = std::mem::replace(&mut self.file, canonical);
         self.text(&text, &base, depth);
+        self.file = outer;
     }
 
     /// O caminho do `include` como o wordexp do Sway: ~, $VAR do ambiente, relativo à pasta do arquivo que

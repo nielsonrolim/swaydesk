@@ -2,6 +2,33 @@
 
 O que muda em cada versão do Swaydesk, em português a partir da 0.1.4. As versões anteriores estão no [CHANGELOG.md](CHANGELOG.md), em inglês. Cada versão sai primeiro em pacotes e, logo depois, em imagens de instalação. As atualizações chegam pelo `apt upgrade` ou pelo `pacman -Syu`.
 
+## 0.2.2 — 2026-12-23
+
+Janelas que se organizam sozinhas em espiral, um app novo para os ajustes do próprio Sway, a troca da cor de destaque sem a tela piscar, e uma central de notificações que continua rápida com um histórico longo.
+
+### Como atualizar
+
+- **De qualquer versão 0.2:** `sudo apt upgrade` ou `pacman -Syu`. Da 0.2.0.2 ou de uma anterior, leia também as notas da 0.2.1 abaixo.
+- **Saia da sessão e entre de novo depois de atualizar.** O dock, a grade de apps, o indicador de volume e o alternador de janelas que já estão rodando ainda são os antigos, e só seguem um destaque novo depois desse login.
+
+### Novo
+
+- **Organização automática das janelas: a espiral.** Com `auto_tiling = "spiral"` no `~/.config/swaydesk/config.toml`, cada janela nova divide a que está em foco pelo lado mais comprido. Vem desligada; o `swaymsg reload` aplica a mudança. Ela usa o pacote `autotiling` da sua distribuição: recomendado no Debian e no Ubuntu, opcional no Arch (`sudo pacman -S autotiling`) e já instalado nas ISOs. Uma divisão escolhida à mão pode ser desfeita quando a próxima janela abrir.
+- **Sway Tweaks, um app novo para os ajustes do próprio Sway:** bordas, espaçamentos, foco e mouse, áreas de trabalho e layout. É um pacote separado, o `sway-tweaks`, que funciona em qualquer desktop com Sway; as ISOs novas o trazem, e nos outros casos você o instala do mesmo repositório. Com ele instalado, as Configurações ganham uma entrada "Sway" que o abre.
+- **Miniaturas de imagens e vídeos no Thunar.** No Debian e no Ubuntu, o `swaydesk-desktop` agora recomenda o `tumbler` e o `tumbler-plugins-extra`. No Arch eles são opcionais: `sudo pacman -S tumbler ffmpegthumbnailer`. As ISOs novas os trazem.
+
+### Mudou
+
+- **A central de notificações mostra as 5 mais recentes de cada app,** com um link "Mostrar mais N" para o resto. O histórico continua guardando até 200.
+
+### Corrigido
+
+- **A tela não pisca mais quando a cor de destaque muda,** no app Tema ou no primeiro login do dia, quando o destaque acompanha o papel de parede novo do Bing. O Sway, a barra, o dock, a grade de apps, o indicador de volume e o alternador de janelas agora trocam de cor no lugar, sem reiniciar. As cores de borda que você mesmo definiu (linhas `client.*` no `99-local.conf` ou no Sway Tweaks) continuam valendo. O Sway só recarrega quando essas linhas não podem ser reaplicadas com segurança, por exemplo se houver um `;` nelas.
+- **A tela não fica mais preta por um instante quando o papel de parede do dia muda.**
+- **A central de notificações não trava mais com um histórico longo.** Ela atualiza só as notificações que mudaram; com 200 notificações com imagens grandes, abriu em cerca de 0,3 s, contra 1,4 s antes, no nosso teste.
+- **Telas: o resgate para quando todas as telas estão desligadas agora também funciona numa tela que recusa o modo preferido.** Ele tenta modos menores, um por um, e 1280x800 por último.
+- **Área de transferência: quando as ferramentas dela falham ao guardar algo que você copiou, o log agora diz o motivo.** Um conteúdo com mais de 5 MB continua fora do histórico, sem aviso.
+
 ## 0.2.1 — 2026-12-07
 
 Uma versão de escolhas: o tema ganha cantos retos e uma opacidade única para os componentes, o Telas ganha VRR e tearing por monitor, o seu arquivo do Sway passa a valer sobre as Configurações, outros apps podem seguir o tema, e o lançador ganha ações de sessão e um fundo escurecido.
