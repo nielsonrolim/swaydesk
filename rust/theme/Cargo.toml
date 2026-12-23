@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 swaydesk-common.workspace = true
+# Só a lógica (sem GTK): a leitura do config do Sway e dos include, na ordem do Sway
+swaydesk-help-logic.workspace = true
 # Só a lógica (sem GTK): as linhas do 99-local.conf que vencem os painéis e o app Telas, para o aviso do login
 swaydesk-displays-logic.workspace = true
 swaydesk-settings-logic.workspace = true

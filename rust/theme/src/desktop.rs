@@ -10,6 +10,7 @@ use regex::Regex;
 use swaydesk_common::config::{self, contrast_with_white, data_home, font_css, font_families, mix, palette, Config, Palette, ICON_FONT};
 use swaydesk_common::tokens;
 use swaydesk_common::cursor::{cursor_theme, CURSOR_THEMES};
+use swaydesk_help_logic::parse as sway_config;
 
 use crate::run_timeout;
 
@@ -1026,12 +1027,53 @@ pub fn apply_sway_colors() -> SwayColors {
         return SwayColors::NoSession;
     }
     let Ok(conf) = std::fs::read_to_string(config_home().join("sway/config.d/00-accent.conf")) else { return SwayColors::Failed };
-    let lines: Vec<&str> = conf.lines().filter(|line| line.starts_with("client.")).collect();
-    if !lines.is_empty() && sway(Command::new("swaymsg").arg(lines.join("; "))) {
+    let mut lines: Vec<String> = conf.lines().filter(|line| line.starts_with("client.")).map(str::to_string).collect();
+    if lines.is_empty() {
+        return SwayColors::Failed;
+    }
+    // As client.* lidas depois do destaque (99-local.conf, o do Sway Tweaks) continuam valendo mais, como no login
+    let Some(later) = lines_read_after(&config_home().join("sway/config.d/00-accent.conf"), &lines) else {
+        // Não dá para mandá-las de novo: o reload as lê como o Sway, sem reiniciar a barra
+        return if sway(Command::new("swaymsg").arg("reload")) { SwayColors::Applied } else { SwayColors::Failed };
+    };
+    lines.extend(later);
+    if sway(Command::new("swaymsg").arg(lines.join("; "))) {
         SwayColors::Applied
     } else {
         SwayColors::Failed
     }
+}
+
+/// O config principal do Sway em uso, como o Sway o informa; sem a resposta, o caminho que a sessão usa.
+fn main_config(env: &sway_config::Env) -> PathBuf {
+    let loaded = run_timeout(Command::new("swaymsg").args(["-t", "get_version"]).stdin(Stdio::null()), Duration::from_secs(5))
+        .and_then(|(_, out)| serde_json::from_str::<serde_json::Value>(&out).ok())
+        .and_then(|version| version.get("loaded_config_file_name")?.as_str().map(PathBuf::from))
+        .filter(|path| path.is_absolute());
+    loaded.unwrap_or_else(|| {
+        let package = env.var("SWAYDESK_SESSION").as_deref() == Some("package");
+        swaydesk_help_logic::main_config_path(env, package, std::env::current_exe().ok().as_deref())
+    })
+}
+
+/// As linhas `client.*` que o Sway lê depois do 00-accent.conf, das classes que o destaque pinta, na ordem de
+/// leitura. None quando mandá-las ao vivo não é seguro: o config não lê o 00-accent.conf, há um include que só um
+/// shell abre, ou a linha tem uma variável sem valor, ou um `;` ou `,`, que no IPC separam comandos. Um config que
+/// não se lê não tem o que repetir.
+fn lines_read_after(accent: &Path, painted: &[String]) -> Option<Vec<String>> {
+    let env = sway_config::Env::from_process();
+    let main = main_config(&env);
+    let Some(text) = sway_config::read_limited(&main) else { return Some(Vec::new()) };
+    let commands = sway_config::commands(&text, &main, &env);
+    if commands.iter().any(|c| c.line.starts_with("include ")) {
+        return None;
+    }
+    let accent = accent.canonicalize().ok()?;
+    let start = commands.iter().rposition(|c| c.file == accent)?;
+    let class = |line: &str| line.split_whitespace().next().unwrap_or("").to_string();
+    let painted: Vec<String> = painted.iter().map(|line| class(line)).collect();
+    let later: Vec<String> = commands[start + 1..].iter().filter(|c| painted.contains(&class(&c.line))).map(|c| c.line.clone()).collect();
+    later.iter().all(|line| !line.contains(['$', ';', ','])).then_some(later)
 }
 
 /// Os arquivos com que uma Waybar aberta subiu: o config (-c) e o estilo (-s). Sem o -s, ela lê o style.css da pasta
