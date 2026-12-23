@@ -529,6 +529,48 @@ pub fn group_by_app(items: &[Value]) -> Vec<(String, Vec<Value>)> {
     groups
 }
 
+/// Quantas notificações de cada app a central mostra antes do "Mostrar mais N".
+pub const GROUP_PREVIEW: usize = 5;
+
+/// (à vista, escondidas) num grupo de `len` notificações; aberto, o grupo mostra todas.
+pub fn shown_in_group(len: usize, expanded: bool) -> (usize, usize) {
+    if expanded {
+        (len, 0)
+    } else {
+        let shown = len.min(GROUP_PREVIEW);
+        (shown, len - shown)
+    }
+}
+
+/// Uma mudança na lista de widgets: tirar um, ou pôr (criar ou mover) um na posição dada.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RowOp<K> {
+    Remove(K),
+    Place(K, usize),
+}
+
+/// As operações que levam a lista `old` à `new`, mexendo só no que mudou: o popup não refaz as linhas que
+/// continuam no lugar (refazer as 200 a cada Changed travava a central). As chaves não se repetem.
+pub fn reconcile<K: Clone + PartialEq>(old: &[K], new: &[K]) -> Vec<RowOp<K>> {
+    let mut ops = Vec::new();
+    let mut current: Vec<K> = Vec::with_capacity(old.len());
+    for key in old {
+        if new.contains(key) {
+            current.push(key.clone());
+        } else {
+            ops.push(RowOp::Remove(key.clone()));
+        }
+    }
+    for (index, key) in new.iter().enumerate() {
+        if current.get(index) != Some(key) {
+            current.retain(|k| k != key);
+            current.insert(index, key.clone());
+            ops.push(RowOp::Place(key.clone(), index));
+        }
+    }
+    ops
+}
+
 /// Há quanto tempo chegou, para mostrar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Age {

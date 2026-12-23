@@ -3384,6 +3384,16 @@ msgstr "Outro agente de senhas está ativo"
 msgid "No network service running"
 msgstr "Nenhum serviço de rede ativo"
 
+#: rust/notifications-popup/src/main.rs
+msgid "Show %d more"
+msgid_plural "Show %d more"
+msgstr[0] "Mostrar mais %d"
+msgstr[1] "Mostrar mais %d"
+
+#: rust/notifications-popup/src/main.rs
+msgid "Shows every notification from %s"
+msgstr "Mostra todas as notificações de %s"
+
 #: rust/session-menu/src/main.rs
 msgid "Log out now"
 msgstr "Sair agora"

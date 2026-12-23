@@ -3384,6 +3384,16 @@ msgstr "Otro agente de contraseñas está activo"
 msgid "No network service running"
 msgstr "No hay ningún servicio de red en ejecución"
 
+#: rust/notifications-popup/src/main.rs
+msgid "Show %d more"
+msgid_plural "Show %d more"
+msgstr[0] "Mostrar %d más"
+msgstr[1] "Mostrar %d más"
+
+#: rust/notifications-popup/src/main.rs
+msgid "Shows every notification from %s"
+msgstr "Muestra todas las notificaciones de %s"
+
 #: rust/session-menu/src/main.rs
 msgid "Log out now"
 msgstr "Cerrar sesión ahora"

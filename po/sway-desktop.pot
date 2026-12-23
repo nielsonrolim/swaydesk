@@ -3373,6 +3373,16 @@ msgstr ""
 msgid "No network service running"
 msgstr ""
 
+#: rust/notifications-popup/src/main.rs
+msgid "Show %d more"
+msgid_plural "Show %d more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: rust/notifications-popup/src/main.rs
+msgid "Shows every notification from %s"
+msgstr ""
+
 #: rust/session-menu/src/main.rs
 msgid "Log out now"
 msgstr ""

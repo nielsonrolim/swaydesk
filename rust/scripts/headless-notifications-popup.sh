@@ -9,7 +9,8 @@
 # Para cada versão do popup (rust e python), com o daemon em Rust: três notificações de dois apps, a
 # captura, e os cliques no "Limpar" de um grupo, no X de uma linha e no "Sempre" do não perturbe,
 # conferidos pelo List do daemon, e o popup segue aberto. Depois, uma crítica com a central aberta: ela fica
-# à esquerda da central, e o X dela a dispensa sem fechar a central. Sai com 1 se algo falhar.
+# à esquerda da central, e o X dela a dispensa sem fechar a central. Só no Rust: as 5 mais novas de cada app e
+# o "Show N more" que mostra as outras, e o grupo segue aberto depois de uma mudança. Sai com 1 se algo falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/xdg
@@ -73,4 +74,21 @@ for impl in rust python; do
   close_popup
   notify clear
 done
+# Só o Rust (o popup em Python está congelado): as 5 mais novas de cada app e o "Show 2 more" para o resto.
+# Linhas sem corpo, para caberem sem rolar: o botão fica logo abaixo da quinta do Chat
+notify set-dnd on >/dev/null
+for i in 1 2 3 4 5 6 7; do eval "chat$i=\$(notify notify 'Chat $i' '' --app Chat)"; done
+mail=$(notify notify "Outra" "" --app Correio)
+open_popup rust
+grim "/out/popup-more.png"
+click 1229 437  # onde ficaria o X da "Chat 2": fechado, ali não há linha
+expect "rust: o grupo mostra só as 5 mais novas" "$mail $chat7 $chat6 $chat5 $chat4 $chat3 $chat2 $chat1" "$(notify list)"
+click 952 436  # o "Show 2 more"
+grim "/out/popup-more-open.png"
+click 1229 437  # agora o X da "Chat 2"
+expect "rust: o Show 2 more mostra as outras" "$mail $chat7 $chat6 $chat5 $chat4 $chat3 $chat1" "$(notify list)"
+click 1229 437  # o grupo continua aberto depois do Changed: a "Chat 1" sobe para o lugar dela
+expect "rust: o grupo segue aberto depois de uma mudança" "$mail $chat7 $chat6 $chat5 $chat4 $chat3" "$(notify list)"
+close_popup
+notify clear
 exit "$failed"

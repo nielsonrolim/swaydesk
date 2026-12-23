@@ -7,6 +7,7 @@
 //! Tamanho constante: redimensionar a superfície faz o Sway tirar o foco, o que fecharia o popup. A
 //! lista rola dentro de uma altura fixa.
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::process::ExitCode;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -14,9 +15,9 @@ use std::time::{Duration, Instant};
 use gtk4::prelude::*;
 use gtk4::{gio, glib, pango};
 use serde_json::Value;
-use swaydesk_common::i18n::{ptr, tr};
+use swaydesk_common::i18n::{ntr, ptr, tr};
 use swaydesk_notifd::widgets::{css, make_buttons, make_close, make_icon, make_text};
-use swaydesk_notifd_logic::{group_by_app, relative_time};
+use swaydesk_notifd_logic::{group_by_app, reconcile, relative_time, shown_in_group, RowOp};
 use swaydesk_ui::list::{empty_label, error_text, link_button, scroller, set_status, Options, SCROLL_HEIGHT};
 use swaydesk_ui::{label, run_popup, PopupWindow};
 
@@ -44,6 +45,7 @@ const CSS: &str = r#"
 .notif-list button.off:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
 .notif-list button.opt.action { background: $bg-action; color: $fg-hover; }
 .notif-list button.opt.action:hover { background: $bg-action-hover; }
+button.more { margin-top: 2px; }
 .detail { color: $dim; font-size: 11px; }
 "#;
 
@@ -65,6 +67,22 @@ fn dnd_detail(dnd: &Value) -> String {
     " ".into() // sempre com texto: o tamanho não muda
 }
 
+/// Uma linha é o id e o conteúdo: uma notificação trocada no lugar (replaces_id) refaz a linha.
+type RowKey = (u32, String);
+
+fn row_key(item: &Value) -> RowKey {
+    (item["id"].as_u64().unwrap_or(0) as u32, item.to_string())
+}
+
+/// O grupo de um app na lista. Fica de um apply para o outro: só as linhas que mudaram são refeitas, e a
+/// imagem de cada notificação é lida uma vez só enquanto o popup está aberto.
+struct Group {
+    section: gtk4::Box,
+    listbox: gtk4::ListBox,
+    more: gtk4::Button,
+    rows: RefCell<Vec<(RowKey, gtk4::ListBoxRow)>>,
+}
+
 struct Popup {
     popup: Rc<PopupWindow>,
     bus: Option<gio::DBusConnection>,
@@ -74,8 +92,16 @@ struct Popup {
     clear_button: gtk4::Button,
     options: Options,
     detail: gtk4::Label,
-    /// (rótulo do tempo, quando chegou), para atualizar a cada 30 s
-    times: RefCell<Vec<(gtk4::Label, f64)>>,
+    /// Os grupos à vista, na ordem da lista
+    groups: RefCell<Vec<(String, Rc<Group>)>>,
+    empty: gtk4::Label,
+    /// Os apps abertos pelo "Mostrar mais", enquanto o popup está aberto
+    expanded: RefCell<HashSet<String>>,
+    /// A última lista do daemon, para reaplicar quando um grupo abre
+    last: RefCell<Option<Value>>,
+    /// linha → (rótulo do tempo, quando chegou), para atualizar a cada 30 s. Pela linha, não pelo id: uma
+    /// notificação trocada que muda de app ganha a linha nova antes de a velha sair do outro grupo
+    times: RefCell<HashMap<RowKey, (gtk4::Label, f64)>>,
     loaded: Cell<bool>,
     pending: Cell<bool>,
     /// O aviso do upper que devolve a rolagem depois de um apply; sai no apply seguinte, se não disparou
@@ -97,6 +123,10 @@ impl Popup {
         card.append(&head);
 
         let body = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        // Sempre o último filho: os grupos entram antes dele
+        let empty = empty_label(&tr("No notifications"));
+        empty.set_visible(false);
+        body.append(&empty);
         let scroll = scroller(&body, SCROLL_HEIGHT);
         card.append(&scroll);
 
@@ -141,7 +171,11 @@ impl Popup {
                 clear_button,
                 options,
                 detail,
-                times: RefCell::new(Vec::new()),
+                groups: RefCell::new(Vec::new()),
+                empty,
+                expanded: RefCell::new(HashSet::new()),
+                last: RefCell::new(None),
+                times: RefCell::new(HashMap::new()),
                 loaded: Cell::new(false),
                 pending: Cell::new(false),
                 scroll_handler: RefCell::new(None),
@@ -249,18 +283,10 @@ impl Popup {
         if let Some(id) = self.scroll_handler.borrow_mut().take() {
             self.scroll.vadjustment().disconnect(id);
         }
-        while let Some(child) = self.body.first_child() {
-            self.body.remove(&child);
-        }
-        self.times.borrow_mut().clear();
+        *self.last.borrow_mut() = Some(snap.clone());
         let items: Vec<Value> = snap["items"].as_array().cloned().unwrap_or_default();
-        for (app_name, group) in group_by_app(&items) {
-            let section = self.make_group(&app_name, &group);
-            self.body.append(&section);
-        }
-        if items.is_empty() {
-            self.body.append(&empty_label(&tr("No notifications")));
-        }
+        self.update_groups(&group_by_app(&items));
+        self.empty.set_visible(items.is_empty());
         self.clear_button.set_sensitive(!items.is_empty());
         // A posição volta agora e de novo quando o conteúdo novo medir (o upper muda no layout, depois
         // deste ponto): sem isso, a lista pula para o começo a cada Changed
@@ -278,7 +304,96 @@ impl Popup {
         self.reveal();
     }
 
-    fn make_group(self: &Rc<Self>, app_name: &str, items: &[Value]) -> gtk4::Box {
+    /// Leva os grupos da lista aos de `groups`, mexendo só nos que mudaram.
+    fn update_groups(self: &Rc<Self>, groups: &[(String, Vec<Value>)]) {
+        let old: Vec<String> = self.groups.borrow().iter().map(|(app, _)| app.clone()).collect();
+        let new: Vec<String> = groups.iter().map(|(app, _)| app.clone()).collect();
+        let mut current = std::mem::take(&mut *self.groups.borrow_mut());
+        for op in reconcile(&old, &new) {
+            match op {
+                RowOp::Remove(app) => {
+                    if let Some(at) = current.iter().position(|(a, _)| *a == app) {
+                        let (_, group) = current.remove(at);
+                        self.forget_rows(&group.rows.borrow());
+                        self.body.remove(&group.section);
+                    }
+                }
+                RowOp::Place(app, index) => {
+                    let group = match current.iter().position(|(a, _)| *a == app) {
+                        Some(at) => current.remove(at).1,
+                        None => self.make_group(&app),
+                    };
+                    let sibling = index.checked_sub(1).map(|i| current[i].1.section.clone());
+                    if group.section.parent().is_some() {
+                        self.body.reorder_child_after(&group.section, sibling.as_ref());
+                    } else {
+                        self.body.insert_child_after(&group.section, sibling.as_ref());
+                    }
+                    current.insert(index, (app, group));
+                }
+            }
+        }
+        let expanded = self.expanded.borrow().clone();
+        for ((app, group), (_, items)) in current.iter().zip(groups) {
+            self.update_rows(group, app, items, expanded.contains(app));
+        }
+        *self.groups.borrow_mut() = current;
+    }
+
+    /// As linhas de um grupo: as mais novas à vista e o "Mostrar mais N" para o resto.
+    fn update_rows(self: &Rc<Self>, group: &Group, app: &str, items: &[Value], expanded: bool) {
+        let (shown, hidden) = shown_in_group(items.len(), expanded);
+        let wanted: Vec<(RowKey, &Value)> = items[..shown]
+            .iter()
+            .map(|item| (row_key(item), item))
+            .collect();
+        let old: Vec<RowKey> = group.rows.borrow().iter().map(|(key, _)| key.clone()).collect();
+        let new: Vec<RowKey> = wanted.iter().map(|(key, _)| key.clone()).collect();
+        let mut rows = std::mem::take(&mut *group.rows.borrow_mut());
+        for op in reconcile(&old, &new) {
+            match op {
+                RowOp::Remove(key) => {
+                    if let Some(at) = rows.iter().position(|(k, _)| *k == key) {
+                        let (key, row) = rows.remove(at);
+                        self.forget_rows(&[(key, row.clone())]);
+                        group.listbox.remove(&row);
+                    }
+                }
+                RowOp::Place(key, index) => {
+                    let row = match rows.iter().position(|(k, _)| *k == key) {
+                        Some(at) => {
+                            let (_, row) = rows.remove(at);
+                            group.listbox.remove(&row);
+                            row
+                        }
+                        None => {
+                            let item = wanted.iter().find(|(k, _)| *k == key).map(|(_, item)| *item);
+                            self.make_row(item.unwrap_or(&Value::Null))
+                        }
+                    };
+                    group.listbox.insert(&row, index as i32);
+                    rows.insert(index, (key, row));
+                }
+            }
+        }
+        *group.rows.borrow_mut() = rows;
+        group.more.set_visible(hidden > 0);
+        if hidden > 0 {
+            group.more.set_label(&ntr("Show %d more", "Show %d more", hidden as u64).replace("%d", &hidden.to_string()));
+            let who = if app.is_empty() { tr("no name") } else { app.to_string() };
+            group.more.set_tooltip_text(Some(&tr("Shows every notification from %s").replace("%s", &who)));
+        }
+    }
+
+    /// Tira os rótulos de tempo das linhas que saem.
+    fn forget_rows(&self, rows: &[(RowKey, gtk4::ListBoxRow)]) {
+        let mut times = self.times.borrow_mut();
+        for (key, _) in rows {
+            times.remove(key);
+        }
+    }
+
+    fn make_group(self: &Rc<Self>, app_name: &str) -> Rc<Group> {
         let section = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
         let head = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
         let name = if app_name.is_empty() { tr("No name") } else { app_name.to_string() };
@@ -306,9 +421,6 @@ impl Popup {
         listbox.set_activate_on_single_click(true);
         listbox.set_can_focus(false);
         listbox.add_css_class("notif-list");
-        for item in items {
-            listbox.append(&self.make_row(item));
-        }
         let weak = Rc::downgrade(self);
         listbox.connect_row_activated(move |_, row| {
             // Cada linha leva o id no nome: um filtro ou outra ordem não desencontram os dois
@@ -319,7 +431,24 @@ impl Popup {
         });
         frame.append(&listbox);
         section.append(&frame);
-        section
+
+        let weak = Rc::downgrade(self);
+        let app = app_name.to_string();
+        let more = link_button("", "", move || {
+            if let Some(p) = weak.upgrade() {
+                p.expanded.borrow_mut().insert(app.clone());
+                let last = p.last.borrow().clone();
+                if let Some(snap) = last {
+                    p.apply(&snap);
+                }
+            }
+        });
+        more.add_css_class("more");
+        more.set_can_focus(false);
+        more.set_halign(gtk4::Align::Start);
+        more.set_visible(false);
+        section.append(&more);
+        Rc::new(Group { section, listbox, more, rows: RefCell::new(Vec::new()) })
     }
 
     fn make_row(self: &Rc<Self>, item: &Value) -> gtk4::ListBoxRow {
@@ -341,7 +470,7 @@ impl Popup {
         let created_at = item["created_at"].as_f64().unwrap_or(0.0);
         let when = label(&relative_time(created_at, now()), &["notif-time"], 0.0);
         texts.append(&when);
-        self.times.borrow_mut().push((when, created_at));
+        self.times.borrow_mut().insert(row_key(item), (when, created_at));
         top.append(&texts);
         let weak = Rc::downgrade(self);
         top.append(&make_close(
@@ -374,7 +503,7 @@ impl Popup {
 
     fn update_times(&self) {
         let now = now();
-        for (when, created_at) in self.times.borrow().iter() {
+        for (when, created_at) in self.times.borrow().values() {
             when.set_text(&relative_time(*created_at, now));
         }
     }

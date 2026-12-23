@@ -444,3 +444,54 @@ fn icon_states() {
         assert_eq!(icon_state(&json!({"items": items, "dnd": {"active": active}})), expected);
     }
 }
+
+// A central mostra as 5 mais novas de cada app; o resto fica atrás do "Mostrar mais N"
+#[test]
+fn a_group_shows_the_five_newest_until_expanded() {
+    assert_eq!(shown_in_group(3, false), (3, 0));
+    assert_eq!(shown_in_group(GROUP_PREVIEW, false), (5, 0));
+    assert_eq!(shown_in_group(12, false), (5, 7));
+    assert_eq!(shown_in_group(12, true), (12, 0));
+    assert_eq!(shown_in_group(0, false), (0, 0));
+}
+
+/// Aplica as operações como o popup aplica aos widgets.
+fn apply_ops(old: &[u32], ops: &[RowOp<u32>]) -> Vec<u32> {
+    let mut list = old.to_vec();
+    for op in ops {
+        match op {
+            RowOp::Remove(key) => list.retain(|k| k != key),
+            RowOp::Place(key, index) => {
+                list.retain(|k| k != key);
+                list.insert(*index, *key);
+            }
+        }
+    }
+    list
+}
+
+#[test]
+fn reconcile_turns_the_old_list_into_the_new_one() {
+    let cases: [(&[u32], &[u32]); 7] = [
+        (&[], &[1, 2, 3]),
+        (&[1, 2, 3], &[]),
+        (&[1, 2, 3], &[1, 2, 3]),
+        (&[2, 3], &[1, 2, 3]),
+        (&[1, 2, 3], &[1, 3]),
+        (&[1, 2, 3], &[3, 1, 2]),
+        (&[5, 4, 3, 2, 1], &[9, 4, 2, 8]),
+    ];
+    for (old, new) in cases {
+        assert_eq!(apply_ops(old, &reconcile(old, new)), new, "{old:?} -> {new:?}");
+    }
+}
+
+#[test]
+fn reconcile_touches_only_what_changed() {
+    // Nada mudou: nenhuma linha refeita
+    assert!(reconcile(&[3, 2, 1], &[3, 2, 1]).is_empty());
+    // Uma nova no topo: só ela entra
+    assert_eq!(reconcile(&[3, 2, 1], &[4, 3, 2, 1]), vec![RowOp::Place(4, 0)]);
+    // Uma dispensada: só ela sai
+    assert_eq!(reconcile(&[3, 2, 1], &[3, 1]), vec![RowOp::Remove(2)]);
+}
