@@ -196,6 +196,10 @@ case ${2:-none} in
   *) audio=$(t 'none') ;;
 esac
 
+# -r: sem ele, o wf-recorder só escreve quadro quando a tela muda, e uma tela parada dá um vídeo de taxa variável
+# (17 quadros em 10 s); players e editores esperam taxa constante de uma gravação de tela. O -D sozinho grava a
+# mais de 200 quadros por segundo e ocupa um núcleo inteiro: com 30 quadros por segundo, o custo é de 1 a 2 s de CPU
+args+=(-r 30)
 if [ -n "$encoder" ]; then
   args+=(-c h264_vaapi -d "$encoder")
 fi
