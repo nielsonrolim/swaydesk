@@ -248,7 +248,8 @@ impl Parser<'_> {
         if first == "include" {
             st.pending = None;
             st.open = None;
-            if line.contains("$(") || line.contains('`') {
+            // Também o ${VAR:-x} e os vários caminhos numa linha, que o wordexp abre e aqui não
+            if line.contains("$(") || line.contains("${") || line.contains('`') || toks.len() > 2 {
                 self.commands.push(Command { file: self.file.clone(), line: line.clone() });
             }
             if depth < MAX_DEPTH {

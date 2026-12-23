@@ -1036,12 +1036,23 @@ pub fn apply_sway_colors() -> SwayColors {
         // Não dá para mandá-las de novo: o reload as lê como o Sway, sem reiniciar a barra
         return if sway(Command::new("swaymsg").arg("reload")) { SwayColors::Applied } else { SwayColors::Failed };
     };
+    let painted = lines.len();
     lines.extend(later);
-    if sway(Command::new("swaymsg").arg(lines.join("; "))) {
-        SwayColors::Applied
-    } else {
-        SwayColors::Failed
+    let send = |lines: &[String]| sway(Command::new("swaymsg").arg(lines.join("; ")));
+    if send(&lines) {
+        return SwayColors::Applied;
     }
+    // O Sway para no primeiro comando inválido da chamada: com uma linha ruim do usuário, as dele vão uma a uma, e só
+    // a recusada fica de fora, como num reload
+    let (accent, later) = lines.split_at(painted);
+    if later.is_empty() || !send(accent) {
+        return SwayColors::Failed;
+    }
+    let refused: Vec<&str> = later.iter().filter(|line| !send(std::slice::from_ref(*line))).map(String::as_str).collect();
+    if !refused.is_empty() {
+        eprintln!("swaydesk-theme: Sway refused these lines of your config: {}", refused.join(" | "));
+    }
+    SwayColors::Applied
 }
 
 /// O config principal do Sway em uso, como o Sway o informa; sem a resposta, o caminho que a sessão usa.
@@ -1065,12 +1076,12 @@ fn lines_read_after(accent: &Path, painted: &[String]) -> Option<Vec<String>> {
     let main = main_config(&env);
     let Some(text) = sway_config::read_limited(&main) else { return Some(Vec::new()) };
     let commands = sway_config::commands(&text, &main, &env);
-    if commands.iter().any(|c| c.line.starts_with("include ")) {
+    if commands.iter().any(|c| c.line.split_whitespace().next() == Some("include")) {
         return None;
     }
     let accent = accent.canonicalize().ok()?;
     let start = commands.iter().rposition(|c| c.file == accent)?;
-    let class = |line: &str| line.split_whitespace().next().unwrap_or("").to_string();
+    let class = |line: &str| line.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
     let painted: Vec<String> = painted.iter().map(|line| class(line)).collect();
     let later: Vec<String> = commands[start + 1..].iter().filter(|c| painted.contains(&class(&c.line))).map(|c| c.line.clone()).collect();
     later.iter().all(|line| !line.contains(['$', ';', ','])).then_some(later)
