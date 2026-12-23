@@ -1,8 +1,23 @@
-swaydesk (0.2.2-1) UNRELEASED; urgency=medium
+swaydesk (0.2.3-1) UNRELEASED; urgency=medium
 
-  * Development after 0.2.1.
+  * Development after 0.2.2.
 
- -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Mon, 07 Dec 2026 07:30:00 -0300
+ -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Wed, 23 Dec 2026 18:00:00 -0300
+
+swaydesk (0.2.2-1) unstable; urgency=medium
+
+  * Release 0.2.2.
+  * Automatic tiling: the spiral, from the distribution's autotiling
+    (Recommends), off by default.
+  * Settings: a Sway entry that opens Sway Tweaks, when it is installed.
+  * A new accent color reaches Sway, the bar and the components live, with
+    no restart; the user's own client.* lines still win.
+  * bing-wallpaper: no black screen while the wallpaper changes.
+  * Notification center: 5 per app and incremental updates.
+  * Displays: the screen rescue tries explicit modes.
+  * swaydesk-desktop recommends tumbler and tumbler-plugins-extra.
+
+ -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Wed, 23 Dec 2026 11:30:00 -0300
 
 swaydesk (0.2.1-1) unstable; urgency=medium
 
