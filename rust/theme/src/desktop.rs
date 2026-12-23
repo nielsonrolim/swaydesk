@@ -1076,7 +1076,7 @@ fn lines_read_after(accent: &Path, painted: &[String]) -> Option<Vec<String>> {
     let main = main_config(&env);
     let Some(text) = sway_config::read_limited(&main) else { return Some(Vec::new()) };
     let commands = sway_config::commands(&text, &main, &env);
-    if commands.iter().any(|c| c.line.split_whitespace().next() == Some("include")) {
+    if commands.iter().any(|c| c.line.split_whitespace().next().is_some_and(|word| word.eq_ignore_ascii_case("include"))) {
         return None;
     }
     let accent = accent.canonicalize().ok()?;

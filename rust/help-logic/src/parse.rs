@@ -205,7 +205,8 @@ impl Parser<'_> {
             return;
         }
         let first = line.split_whitespace().next().unwrap_or("");
-        if first == "set" {
+        // O Sway não diferencia maiúsculas no nome do comando
+        if first.eq_ignore_ascii_case("set") {
             let toks = tokens(line);
             if let Some((name, end)) = toks.get(1) {
                 if name.starts_with('$') && name.len() > 1 {
@@ -245,7 +246,7 @@ impl Parser<'_> {
             st.blocks.push(block);
             return;
         }
-        if first == "include" {
+        if first.eq_ignore_ascii_case("include") {
             st.pending = None;
             st.open = None;
             // Também o ${VAR:-x} e os vários caminhos numa linha, que o wordexp abre e aqui não

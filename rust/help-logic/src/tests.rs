@@ -158,6 +158,17 @@ fn includes_follow_globs_tilde_env_and_relative_paths() {
 }
 
 #[test]
+fn set_and_include_work_in_any_case_like_sway() {
+    let tmp = Tmp::new();
+    tmp.write(".config/sway/extra.conf", "bindsym $k exec a\n");
+    let text = "Set $k a\nINCLUDE extra.conf\n";
+    let main = tmp.write(".config/sway/config", text);
+    let entries = parse(text, &main, &tmp.env());
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].binds[0].keys, "a");
+}
+
+#[test]
 fn a_later_bind_with_the_same_keys_wins() {
     let tmp = Tmp::new();
     tmp.write(".config/sway/config.d/99-local.conf", "## Foot instead\nbindsym --no-warn Ctrl+Alt+t exec foot\n");
