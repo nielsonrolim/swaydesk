@@ -10,6 +10,36 @@ case $action in
   *) echo "$(t 'usage: session-action lock|logout|suspend|reboot|poweroff')" >&2; exit 2 ;;
 esac
 
+# O Sway pode fechar antes de responder ao exit, e o swaymsg sai com erro de uma saída que funcionou (quem chamou
+# avisava "falha ao sair" na sessão seguinte). Então o erro só vale se o Sway ainda estiver lá depois de um prazo:
+# o processo, pelo PID no nome do SWAYSOCK, conferido antes de parar os portais (uma segunda saída durante a parada
+# também conta). Sem um PID vivo ali (o Sway aberto com um SWAYSOCK herdado amarra o socket no nome antigo), vale o
+# arquivo do socket, que o Sway apaga ao sair. Sem SWAYSOCK, o erro sai como veio
+leave_sway() {
+  local pid='' out rc=0 sock=${SWAYSOCK:-}
+  [[ ${sock##*/} =~ ^sway-ipc\.[0-9]+\.([0-9]+)\.sock$ ]] && pid=${BASH_REMATCH[1]}
+  [[ -n $pid ]] && ! kill -0 "$pid" 2>/dev/null && pid=''
+  # Os portais antes, com a tela ainda viva: parados com o display, o xdg-desktop-portal reativava
+  # o do gtk sem tela, e o login seguinte esperava 120 s por ele
+  # Sem os portais instalados, o stop devolve 5 e o set -e encerrava aqui, sem sair do Sway
+  systemctl --user stop xdg-desktop-portal.service xdg-desktop-portal-gtk.service 2>/dev/null || true
+  out=$(swaymsg exit 2>&1) || rc=$?
+  ((rc)) || return 0
+  # 2: o Sway respondeu e recusou; 127: não há swaymsg
+  if [[ -n $sock ]] && ((rc != 2 && rc != 127)); then
+    for _ in {1..100}; do
+      if [[ -n $pid ]]; then
+        kill -0 "$pid" 2>/dev/null || return 0
+      elif [[ ! -e $sock ]]; then
+        return 0
+      fi
+      sleep 0.1
+    done
+  fi
+  printf '%s\n' "$out" >&2
+  return "$rc"
+}
+
 # Sem XDG_CURRENT_DESKTOP (lançador diferente), o socket do Sway ainda identifica a sessão
 desktop=${XDG_CURRENT_DESKTOP:-}
 [[ -z $desktop && -n ${SWAYSOCK:-} ]] && desktop=sway
@@ -19,11 +49,7 @@ case $desktop in
   *[Ss]way*)
     case $action in
       lock)   exec "$(dirname "$(readlink -f "$0")")/sway-lock" ;;
-      # Os portais antes, com a tela ainda viva: parados com o display, o xdg-desktop-portal reativava
-      # o do gtk sem tela, e o login seguinte esperava 120 s por ele
-      # Sem os portais instalados, o stop devolve 5 e o set -e encerrava aqui, sem sair do Sway
-      logout) systemctl --user stop xdg-desktop-portal.service xdg-desktop-portal-gtk.service 2>/dev/null || true
-              exec swaymsg exit ;;
+      logout) leave_sway ;;
       *)      exec systemctl "$action" ;;
     esac
     ;;
