@@ -87,6 +87,9 @@ const HOVER_TWICE: f64 = 1.0 - (1.0 - HOVER) * (1.0 - 0.12);
 /// O que falta sobre um cartão (que já tem o CARD) para dar o HOVER
 const HOVER_ON_CARD: f64 = (HOVER - CARD) / (1.0 - CARD);
 
+/// O botão de ação de uma notificação com o mouse em cima, num fundo de outro tema
+const ACTION_HOVER: f64 = 0.211;
+
 /// O contraste mínimo (WCAG) do texto normal e do secundário no painel.
 pub const TEXT: f64 = 4.5;
 /// O dos cinzas de estado, do texto colorido e do secundário nos cartões: clareá-los mais os deixaria iguais entre si.
@@ -118,6 +121,10 @@ impl Look {
         let value = self.themed(name, value);
         let lightened = LIGHTENED.iter().find(|(token, ..)| *token == name);
         let Some(opacity) = self.opacity else {
+            // O texto com o mouse em cima também fica sobre o botão de ação de uma notificação, o fundo mais claro
+            if name == "fg-hover" && self.base != BASE {
+                return Some(self.readable(&value, 100, ACTION_HOVER, TEXT).into());
+            }
             return Some(match lightened {
                 // Um fundo mais claro que o de sempre: o texto apagado sobe até o contraste
                 Some((_, over, minimum)) if self.base != BASE => self.readable(&value, 100, *over, *minimum).into(),
@@ -153,7 +160,7 @@ impl Look {
             // O trilho é mais escuro que o painel no BASE; num fundo escuro, mais escuro ainda sumiria
             "bg-card" | "bg-trough" => self.tint(CARD).into(),
             "bg-hover" | "bg-hover-card" | "bg-action" => self.tint(HOVER).into(),
-            "bg-action-hover" => self.tint(0.211).into(),
+            "bg-action-hover" => self.tint(ACTION_HOVER).into(),
             _ => {
                 let [r, g, b] = self.base;
                 value.replace("#2e2e33", &self.tint(PANEL)).replace("46, 46, 51", &format!("{r}, {g}, {b}")).into()
@@ -412,5 +419,14 @@ mod tests {
         for base in [BASE, ADW] {
             assert_eq!(expand_for("$dim $warn $danger", over(base)), "#8a8a8f #f27835 #fc4138", "{base:?}");
         }
+    }
+
+    #[test]
+    fn on_a_themed_background_the_hover_text_reads_on_the_action_button() {
+        // Arc-Dark: o #dadada sobre o botão de ação com o mouse em cima dava 4,15:1
+        let look = Look { base: [56, 60, 74], ..Default::default() };
+        let text = channels(&expand_for("$fg-hover", look));
+        assert!((luminance(text) + 0.05) / (look.behind(100, 0.211) + 0.05) >= TEXT);
+        assert_eq!(expand_for("$fg-hover", Look::default()), "#dadada");
     }
 }

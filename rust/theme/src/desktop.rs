@@ -180,12 +180,16 @@ pub fn render_template(name: &str, colors: &Palette, config: &Config) -> std::io
     let path = templates().join(name);
     let text = std::fs::read_to_string(&path)
         .map_err(|err| std::io::Error::new(err.kind(), format!("{err}: '{}'", path.display())))?;
+    Ok(fill_named(name, text, colors, config))
+}
+
+fn fill_named(name: &str, text: String, colors: &Palette, config: &Config) -> String {
     let mut colors = colors.clone();
     // O fundo do terminal não é de um componente
     if name == "kitty-theme.conf" {
         colors.look.base = tokens::BASE;
     }
-    Ok(fill_template(text, &colors, config))
+    fill_template(text, &colors, config)
 }
 
 /// As cores, em hexadecimal sem o #, e os cantos ($r-*, que o corners = "square" zera; o tema do rofi). Só os cantos:
@@ -197,8 +201,13 @@ fn fill_template(mut text: String, colors: &Palette, config: &Config) -> String 
     let look = tokens::Look { square: config.corners == "square", base: colors.look.base, ..Default::default() };
     // Os fundos escritos no modelo do rofi e no do gtklock, que o Python também lê: trocados num fundo de outro tema
     if look.base != tokens::BASE {
-        for (grey, token) in [("#2e2e33", "$bg-menu"), ("#38383d", "$bg-card"), ("#3a3a40", "$bg-card"), ("#8a8a8f", "$dim-card")] {
-            text = text.replace(grey, &tokens::expand_for(token, look));
+        let greys = [("#2e2e33", "$bg-menu"), ("#38383d", "$bg-card"), ("#3a3a40", "$bg-card"), ("#8a8a8f", "$dim-card")];
+        // Primeiro por uma marca: a cor nova pode ser um dos outros cinzas, e não é para trocar de novo
+        for (i, (grey, _)) in greys.iter().enumerate() {
+            text = text.replace(grey, &format!("\u{1}{i}\u{1}"));
+        }
+        for (i, (_, token)) in greys.iter().enumerate() {
+            text = text.replace(&format!("\u{1}{i}\u{1}"), &tokens::expand_for(token, look));
         }
     }
     tokens::expand_for(&text, look)
@@ -1202,6 +1211,29 @@ mod tests {
         let look = swaydesk_common::tokens::Look { base: colors.look.base, ..Default::default() };
         assert_eq!(dim, format!("dim: {};", swaydesk_common::tokens::expand_for("$dim-card", look)));
         assert_ne!(dim, "dim: #8a8a8f;");
+    }
+
+    #[test]
+    fn each_grey_of_a_template_is_replaced_once() {
+        let config = Config::default();
+        let mut colors = palette(&config);
+        // O fundo de um tema que é igual a um dos cinzas escritos no modelo
+        colors.look.base = [56, 56, 61];
+        let look = swaydesk_common::tokens::Look { base: colors.look.base, ..Default::default() };
+        let card = swaydesk_common::tokens::expand_for("$bg-card", look);
+        assert_eq!(fill_template("#2e2e33f7 #38383d".into(), &colors, &config), format!("#38383df7 {card}"));
+    }
+
+    #[test]
+    fn the_terminal_keeps_its_own_background() {
+        let config = Config::default();
+        let mut colors = palette(&config);
+        let text = include_str!("../../../home/.local/share/sway-desktop/templates/kitty-theme.conf");
+        let kitty = |colors: &Palette| fill_named("kitty-theme.conf", text.into(), colors, &config);
+        let plain = kitty(&colors);
+        assert!(plain.contains("#2e2e33"), "o modelo do kitty não tem mais o cinza: o teste não diz nada");
+        colors.look.base = [34, 34, 38];
+        assert_eq!(kitty(&colors), plain);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! A cor de fundo do tema GTK, de onde saem os fundos dos componentes (tokens::Look::base).
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use crate::config::{channels, contrast_with_white, data_home, home, Config};
@@ -61,29 +61,43 @@ pub fn effective_gtk_theme(config: &Config) -> String {
 /// adw-gtk3. None para um tema claro, sem a cor ou com uma que não é #rrggbb.
 pub fn base_in(theme: &str, dirs: &[PathBuf]) -> Option<[u8; 3]> {
     let path = dirs.iter().map(|dir| dir.join(theme).join("gtk-3.0/gtk.css")).find(|path| path.is_file())?;
-    // A paleta é montada a cada redesenho (o preview do app Tema): o gtk.css só é lido de novo se mudar
-    let changed = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok()?;
+    // A paleta é montada a cada redesenho (o preview do app Tema): os arquivos só são lidos de novo se um mudar
     CACHE.with(|cache| {
-        if let Some((_, _, base)) = cache.borrow().as_ref().filter(|(p, t, _)| *p == path && *t == changed) {
+        if let Some((_, _, base)) = cache.borrow().as_ref().filter(|(p, read, _)| *p == path && unchanged(read)) {
             return *base;
         }
         let dir = path.parent()?;
-        let resource = gio::Resource::load(dir.join("gtk.gresource")).ok();
-        let css = expanded(&text(&std::fs::read(&path).ok()?), &Source::File(dir.to_path_buf()), resource.as_ref(), 0);
+        let gresource = dir.join("gtk.gresource");
+        let resource = gio::Resource::load(&gresource).ok();
+        let mut read = vec![(path.clone(), modified(&path)), (gresource.clone(), modified(&gresource))];
+        let css = text(&std::fs::read(&path).ok()?);
+        let css = expanded(&css, &Source::File(dir.to_path_buf()), resource.as_ref(), 0, &mut read);
         let base = defined(&css, "theme_bg_color")
             .filter(|color| contrast_with_white(color) >= DARK_ENOUGH)
             .map(|color| channels(&color));
-        *cache.borrow_mut() = Some((path.clone(), changed, base));
+        *cache.borrow_mut() = Some((path.clone(), read, base));
         base
     })
 }
+
+/// A data de um arquivo; None se ele não existe (e passar a existir conta como mudança).
+fn modified(path: &Path) -> Option<SystemTime> {
+    std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
+}
+
+fn unchanged(read: &Read) -> bool {
+    read.iter().all(|(path, then)| modified(path) == *then)
+}
+
+/// Os arquivos de uma leitura, com a data de cada um.
+type Read = Vec<(PathBuf, Option<SystemTime>)>;
 
 /// O contraste mínimo do fundo com o branco: num meio-tom, o texto apagado, clareado até se ler, ficaria tão claro
 /// quanto o principal (#dadada).
 const DARK_ENOUGH: f64 = 9.0;
 
-/// (o gtk.css, a data dele, o fundo): a última leitura do base_in.
-type Cached = Option<(PathBuf, SystemTime, Option<[u8; 3]>)>;
+/// (o gtk.css, os arquivos lidos, o fundo): a última leitura do base_in.
+type Cached = Option<(PathBuf, Read, Option<[u8; 3]>)>;
 
 thread_local! {
     static CACHE: RefCell<Cached> = const { RefCell::new(None) };
@@ -109,7 +123,7 @@ fn text(bytes: &[u8]) -> String {
 /// O CSS com cada linha @import trocada pelo que ela importa, para as definições valerem na ordem do GTK. O Arc e
 /// outros temas só têm no gtk.css um @import para o gtk.gresource ao lado. O que não se acha (como o Adwaita, que
 /// está dentro da libgtk) fica vazio.
-fn expanded(css: &str, source: &Source, resource: Option<&gio::Resource>, depth: u8) -> String {
+fn expanded(css: &str, source: &Source, resource: Option<&gio::Resource>, depth: u8, read: &mut Read) -> String {
     let mut out = String::new();
     for line in css.lines() {
         let Some(rest) = line.trim().strip_prefix("@import") else {
@@ -135,12 +149,13 @@ fn expanded(css: &str, source: &Source, resource: Option<&gio::Resource>, depth:
             (None, Source::File(folder)) => {
                 let file = folder.join(target);
                 let next = Source::File(file.parent().unwrap_or(folder).to_path_buf());
+                read.push((file.clone(), modified(&file)));
                 (std::fs::read(&file).ok().map(|bytes| text(&bytes)), next)
             }
             (None, Source::Resource(_)) => continue,
         };
         if let Some(found) = found {
-            out.push_str(&expanded(&found, &next, resource, depth + 1));
+            out.push_str(&expanded(&found, &next, resource, depth + 1, read));
         }
     }
     out
@@ -257,6 +272,21 @@ mod tests {
         let files = [("volta.css", "@import url(\"gtk.css\");")];
         assert_eq!(base_of_theme("@import url(\"volta.css\");", &files, &[]), None);
         assert_eq!(base_of_theme("@import url(\"nao-existe.css\");", &[], &[]), None);
+    }
+
+    #[test]
+    fn a_change_in_an_imported_file_is_seen() {
+        let dir = std::env::temp_dir().join(format!("gtk-theme-cache-{}", std::process::id()));
+        let theme = dir.join("Tema/gtk-3.0");
+        std::fs::create_dir_all(&theme).unwrap();
+        std::fs::write(theme.join("gtk.css"), "@import url(\"cores.css\");\n").unwrap();
+        std::fs::write(theme.join("cores.css"), "@define-color theme_bg_color #222226;\n").unwrap();
+        assert_eq!(base_in("Tema", std::slice::from_ref(&dir)), Some([34, 34, 38]));
+        std::fs::write(theme.join("cores.css"), "@define-color theme_bg_color #111111;\n").unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
+        std::fs::File::options().write(true).open(theme.join("cores.css")).unwrap().set_modified(later).unwrap();
+        assert_eq!(base_in("Tema", std::slice::from_ref(&dir)), Some([17, 17, 17]));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
