@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use toml_edit::{DocumentMut, Item, Table, TableLike};
+use toml_edit::{DocumentMut, ImDocument, Item, Table, TableLike};
 
 /// Um valor a gravar.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,7 +86,12 @@ fn set(root: &mut Table, path: &str, value: &Value) -> Result<(), String> {
 
 fn remove(doc: &mut DocumentMut, path: &str) {
     let Ok((tables, last)) = split(path) else { return };
-    let top = tables.is_empty();
+    // Os comentários em cima da chave são da pessoa: com eles, saem só as linhas da chave. O `remove` do toml_edit
+    // levaria os comentários junto
+    if let Some(kept) = cut(&doc.to_string(), &tables, last).and_then(|text| text.parse().ok()) {
+        *doc = kept;
+        return;
+    }
     let mut table: &mut dyn TableLike = doc.as_table_mut();
     for name in tables {
         match table.get_mut(name).and_then(Item::as_table_like_mut) {
@@ -94,26 +99,26 @@ fn remove(doc: &mut DocumentMut, path: &str) {
             None => return,
         }
     }
-    // Os comentários em cima da chave são da pessoa: passam para o que vem depois dela
-    let comments = table.key(last).and_then(|k| k.leaf_decor().prefix()).and_then(|p| p.as_str()).unwrap_or_default().to_string();
-    // A próxima chave com valor; no arquivo as tabelas vêm depois de todas elas
-    let following = table.iter().skip_while(|(name, _)| *name != last).skip(1).find(|(_, item)| item.is_value());
-    let following = following.map(|(name, _)| name.to_string());
-    let first_table = table.iter().find(|(name, item)| *name != last && item.is_table()).map(|(name, _)| name.to_string());
-    if table.remove(last).is_none() || !comments.contains('#') {
-        return;
+    table.remove(last);
+}
+
+/// O texto sem as linhas da chave comentada, do nome ao fim do valor. `None` quando não há comentário em cima
+/// dela, ou ela não tem linhas só suas (numa tabela em linha), ou não existe.
+fn cut(text: &str, tables: &[&str], last: &str) -> Option<String> {
+    let doc = ImDocument::parse(text).ok()?;
+    let mut table: &Table = doc.as_table();
+    for name in tables {
+        table = table.get(name)?.as_table()?;
     }
-    let join = |old: Option<&str>| format!("{comments}{}", old.unwrap_or_default());
-    if let Some(mut key) = following.as_deref().and_then(|name| table.key_mut(name)) {
-        let text = join(key.leaf_decor().prefix().and_then(|p| p.as_str()));
-        key.leaf_decor_mut().set_prefix(text);
-    } else if let Some(next) = first_table.as_deref().filter(|_| top).and_then(|name| table.get_mut(name)).and_then(Item::as_table_mut) {
-        let text = join(next.decor().prefix().and_then(|p| p.as_str()));
-        next.decor_mut().set_prefix(text);
-    } else {
-        let text = format!("{comments}{}", doc.trailing().as_str().unwrap_or_default());
-        doc.set_trailing(text);
+    let (key, item) = table.get_key_value(last).filter(|(_, item)| item.is_value())?;
+    let start = text[..key.span()?.start].rfind('\n').map_or(0, |i| i + 1);
+    let above = text[..start].lines().rev().map(str::trim).take_while(|l| l.is_empty() || l.starts_with('#'));
+    if !above.into_iter().any(|l| l.starts_with('#')) {
+        return None;
     }
+    let end = item.span()?.end;
+    let end = text[end..].find('\n').map_or(text.len(), |i| end + i + 1);
+    Some(format!("{}{}", &text[..start], &text[end..]))
 }
 
 /// Lê o arquivo (sem ele, vazio), aplica as mudanças e grava de uma vez (um temporário e o rename), no destino de
@@ -237,6 +242,20 @@ mod tests {
         assert_eq!(remove("# de b\n# b = 9\nb = 2\n\n[t]\nx = 1\n"), "# de b\n# b = 9\n\n[t]\nx = 1\n");
         assert_eq!(remove("a = 1\n# de b\nb = 2\n"), "a = 1\n# de b\n");
         assert_eq!(remove("# de b\nb = 2\n# fim\n"), "# de b\n# fim\n");
+    }
+
+    #[test]
+    fn remove_keeps_the_comments_where_they_are() {
+        let remove = |text: &str, key: &str| apply(text, &[Edit::Remove(key.into())]).unwrap();
+        // Só chaves com ponto depois dela
+        assert_eq!(remove("# de a\na = 1\nenabled.dock = true\n", "a"), "# de a\nenabled.dock = true\n");
+        // [enabled.bar] sem [enabled]
+        assert_eq!(remove("# de a\na = 1\n\n[enabled.bar]\nx = true\n", "a"), "# de a\n\n[enabled.bar]\nx = true\n");
+        // A última chave de uma tabela, com outra seção depois
+        assert_eq!(remove("[enabled]\n# de dock\ndock = true\n\n[effects]\nblur = true\n", "enabled.dock"), "[enabled]\n# de dock\n\n[effects]\nblur = true\n");
+        // Uma chave dentro de uma tabela, seguida de outra
+        assert_eq!(remove("[t]\n# de b\nb = [\n  1,\n] # fim de b\nc = 3\n", "t.b"), "[t]\n# de b\nc = 3\n");
+        assert_eq!(remove("[t]\n# de b\nb = 2", "t.b"), "[t]\n# de b\n");
     }
 
     #[test]

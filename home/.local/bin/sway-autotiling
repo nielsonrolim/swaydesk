@@ -89,5 +89,7 @@ for pid in $(pgrep -u "$(id -u)" -f '(^|/)autotiling(-rs)?( |$)'); do
   fi
 done
 printf '%s\n%s\n' $$ "${workspaces[*]}" >"$pidfile"
-# O lock não vai para o autotiling: o próximo reload esperaria por ele para sempre
-exec autotiling ${workspaces[@]+-w "${workspaces[@]}"} 9>&-
+# O lock não vai para o autotiling: o próximo reload esperaria por ele para sempre.
+# TMPDIR: o autotiling grava (com -w) e apaga (sem -w) um arquivo de nome fixo no temporário; no /tmp, o de outra
+# pessoa do computador o derruba com PermissionError a cada login
+TMPDIR=$XDG_RUNTIME_DIR exec autotiling ${workspaces[@]+-w "${workspaces[@]}"} 9>&-
