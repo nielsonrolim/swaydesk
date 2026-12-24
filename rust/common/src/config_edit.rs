@@ -13,6 +13,8 @@ pub enum Value {
     Str(String),
     Bool(bool),
     Int(i64),
+    /// Uma lista de inteiros (o auto_tiling_workspaces)
+    Ints(Vec<i64>),
     /// Um número de 0.0 a 1.0 guardado em centésimos (o effects.dim_inactive do Config), gravado como float
     Hundredths(u32),
 }
@@ -32,7 +34,7 @@ pub fn apply(text: &str, edits: &[Edit]) -> Result<String, String> {
     for edit in edits {
         match edit {
             Edit::Set(path, value) => set(doc.as_table_mut(), path, value)?,
-            Edit::Remove(path) => remove(doc.as_table_mut(), path),
+            Edit::Remove(path) => remove(&mut doc, path),
         }
     }
     let out = doc.to_string();
@@ -65,6 +67,7 @@ fn set(root: &mut Table, path: &str, value: &Value) -> Result<(), String> {
         Value::Str(text) => toml_edit::Value::from(text.as_str()),
         Value::Bool(flag) => toml_edit::Value::from(*flag),
         Value::Int(number) => toml_edit::Value::from(*number),
+        Value::Ints(numbers) => toml_edit::Value::Array(numbers.iter().copied().collect()),
         Value::Hundredths(n) => toml_edit::Value::from(f64::from(*n) / 100.0),
     };
     match table.get_mut(last) {
@@ -81,16 +84,36 @@ fn set(root: &mut Table, path: &str, value: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn remove(root: &mut Table, path: &str) {
+fn remove(doc: &mut DocumentMut, path: &str) {
     let Ok((tables, last)) = split(path) else { return };
-    let mut table: &mut dyn TableLike = root;
+    let top = tables.is_empty();
+    let mut table: &mut dyn TableLike = doc.as_table_mut();
     for name in tables {
         match table.get_mut(name).and_then(Item::as_table_like_mut) {
             Some(inner) => table = inner,
             None => return,
         }
     }
-    table.remove(last);
+    // Os comentários em cima da chave são da pessoa: passam para o que vem depois dela
+    let comments = table.key(last).and_then(|k| k.leaf_decor().prefix()).and_then(|p| p.as_str()).unwrap_or_default().to_string();
+    // A próxima chave com valor; no arquivo as tabelas vêm depois de todas elas
+    let following = table.iter().skip_while(|(name, _)| *name != last).skip(1).find(|(_, item)| item.is_value());
+    let following = following.map(|(name, _)| name.to_string());
+    let first_table = table.iter().find(|(name, item)| *name != last && item.is_table()).map(|(name, _)| name.to_string());
+    if table.remove(last).is_none() || !comments.contains('#') {
+        return;
+    }
+    let join = |old: Option<&str>| format!("{comments}{}", old.unwrap_or_default());
+    if let Some(mut key) = following.as_deref().and_then(|name| table.key_mut(name)) {
+        let text = join(key.leaf_decor().prefix().and_then(|p| p.as_str()));
+        key.leaf_decor_mut().set_prefix(text);
+    } else if let Some(next) = first_table.as_deref().filter(|_| top).and_then(|name| table.get_mut(name)).and_then(Item::as_table_mut) {
+        let text = join(next.decor().prefix().and_then(|p| p.as_str()));
+        next.decor_mut().set_prefix(text);
+    } else {
+        let text = format!("{comments}{}", doc.trailing().as_str().unwrap_or_default());
+        doc.set_trailing(text);
+    }
 }
 
 /// Lê o arquivo (sem ele, vazio), aplica as mudanças e grava de uma vez (um temporário e o rename), no destino de
@@ -204,6 +227,16 @@ mod tests {
         assert_eq!(table["enabled"]["bar"]["clock"].as_bool(), Some(false));
         assert_eq!(table["enabled"]["bar"]["weather"].as_bool(), Some(false));
         assert!(out.contains("# a dock\ndock = true  # ligada\n"), "{out}");
+    }
+
+    #[test]
+    fn remove_keeps_the_comments_above_the_removed_key() {
+        let remove = |text: &str| apply(text, &[Edit::Remove("b".into())]).unwrap();
+        // Antes de outra chave, antes de uma tabela e no fim do arquivo
+        assert_eq!(remove("a = 1\n# de b\nb = 2\n# de c\nc = 3\n"), "a = 1\n# de b\n# de c\nc = 3\n");
+        assert_eq!(remove("# de b\n# b = 9\nb = 2\n\n[t]\nx = 1\n"), "# de b\n# b = 9\n\n[t]\nx = 1\n");
+        assert_eq!(remove("a = 1\n# de b\nb = 2\n"), "a = 1\n# de b\n");
+        assert_eq!(remove("# de b\nb = 2\n# fim\n"), "# de b\n# fim\n");
     }
 
     #[test]

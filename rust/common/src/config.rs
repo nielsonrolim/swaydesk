@@ -16,6 +16,7 @@ const KNOWN: &[&str] = &[
     "components", "enabled", "effects", "shortcuts", "power_profiles_in_system", "cursor_size", "cursor_theme", "corners",
     "component_opacity",
     "lock_after", "screen_off_after", "suspend_after", "auto_tiling",
+    "auto_tiling_workspaces",
 ];
 /// A organização automática das janelas (o auto_tiling): "none" ou "spiral" (o autotiling da distro). O AUTO_TILING
 /// do Python.
@@ -117,6 +118,8 @@ pub struct Config {
     pub shortcuts: String,
     /// A organização automática das janelas, um dos AUTO_TILING; "none" sem a chave ou com um valor inválido
     pub auto_tiling: String,
+    /// As áreas de trabalho (os números) em que a organização automática vale, em ordem e sem repetir; vazia: todas
+    pub auto_tiling_workspaces: Vec<u32>,
     /// Quando o popup Sistema mostra os perfis de energia, um dos power::IN_SYSTEM: "auto" (só sem bateria),
     /// "always" ou "never"; "auto" sem a chave ou com um valor inválido
     pub power_profiles_in_system: String,
@@ -342,6 +345,7 @@ impl Default for Config {
             components: "auto".to_string(),
             shortcuts: "swaydesk".to_string(),
             auto_tiling: "none".to_string(),
+            auto_tiling_workspaces: Vec::new(),
             power_profiles_in_system: "auto".to_string(),
             corners: "round".to_string(),
             component_opacity: None,
@@ -480,6 +484,15 @@ pub fn is_accent(value: &str) -> bool {
     value.len() == 7 && value.starts_with('#') && value[1..].bytes().all(|c| c.is_ascii_hexdigit())
 }
 
+/// A lista de áreas de trabalho: só inteiros de 1 para cima; em ordem e sem repetir. None se algo não valer.
+fn workspace_numbers(value: &toml::Value) -> Option<Vec<u32>> {
+    let numbers = value.as_array()?;
+    let mut numbers: Vec<u32> = numbers.iter().map(|n| n.as_integer().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0)).collect::<Option<_>>()?;
+    numbers.sort_unstable();
+    numbers.dedup();
+    Some(numbers)
+}
+
 /// Devolve a config e os avisos.
 pub fn parse_config(text: &str) -> (Config, Vec<String>) {
     let mut config = Config::default();
@@ -537,6 +550,13 @@ pub fn parse_config(text: &str) -> (Config, Vec<String>) {
                 _ => warnings.push(format!(
                     "config: invalid cursor_size (use {} to {})", CURSOR_SIZES.start(), CURSOR_SIZES.end()
                 )),
+            }
+            continue;
+        }
+        if key == "auto_tiling_workspaces" {
+            match workspace_numbers(value) {
+                Some(numbers) => config.auto_tiling_workspaces = numbers,
+                None => warnings.push("config: invalid auto_tiling_workspaces (use workspace numbers, like [1, 3])".to_string()),
             }
             continue;
         }
@@ -1513,6 +1533,19 @@ mod tests {
         assert_eq!(config.auto_tiling, "none");
         assert_eq!(warnings, ["config: invalid auto_tiling: grid (use none or spiral)"]);
         assert_eq!(parse_config("auto_tiling = true").1, ["config: invalid value in auto_tiling"]);
+    }
+
+    #[test]
+    fn auto_tiling_workspaces() {
+        assert_eq!(parse_config("").0.auto_tiling_workspaces, Vec::<u32>::new());
+        let (config, warnings) = parse_config("auto_tiling_workspaces = [3, 1, 3]");
+        assert_eq!((config.auto_tiling_workspaces, warnings.len()), (vec![1, 3], 0));
+        assert_eq!(parse_config("auto_tiling_workspaces = []"), parse_config(""));
+        for bad in ["auto_tiling_workspaces = \"1\"", "auto_tiling_workspaces = [1, \"2\"]", "auto_tiling_workspaces = [0]"] {
+            let (config, warnings) = parse_config(bad);
+            assert_eq!(config.auto_tiling_workspaces, Vec::<u32>::new(), "{bad}");
+            assert_eq!(warnings, ["config: invalid auto_tiling_workspaces (use workspace numbers, like [1, 3])"], "{bad}");
+        }
     }
 
     #[test]

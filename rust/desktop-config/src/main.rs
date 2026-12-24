@@ -192,17 +192,37 @@ const USAGE: &str = concat!(
     "       swaydesk-desktop-config enabled NAME   exits 0 if the component is on in [enabled], 1 if not\n",
     "       swaydesk-desktop-config waybar [MODEL] writes the Waybar config without the components turned off\n",
     "       swaydesk-desktop-config set auto_tiling VALUE  writes none or spiral to config.toml\n",
+    "       swaydesk-desktop-config set auto_tiling_workspaces 1,3|all  the workspaces it applies to\n",
     "       swaydesk-desktop-config setup          at each login in the Swaydesk session",
 );
 
 /// As chaves que o set grava, com os valores que cada uma aceita.
 const SETTABLE: &[(&str, &[&str])] = &[("auto_tiling", config::AUTO_TILING)];
 
+/// "1,3" grava a lista; "all" tira a chave (vale para todas).
+fn set_workspaces(file: &Path, value: &str) -> Result<(), (u8, String)> {
+    let key = "auto_tiling_workspaces".to_string();
+    let edit = if value == "all" {
+        Edit::Remove(key)
+    } else {
+        let numbers: Option<std::collections::BTreeSet<u32>> =
+            value.split(',').map(|n| n.parse().ok().filter(|n| *n > 0)).collect();
+        let Some(numbers) = numbers else {
+            return Err((2, format!("invalid {key}: {value} (use workspace numbers like 1,3, or all)")));
+        };
+        Edit::Set(key, Value::Ints(numbers.into_iter().map(i64::from).collect()))
+    };
+    config_edit::write(file, &[edit]).map_err(|err| (1, err))
+}
+
 /// Grava uma chave no config.toml, com os comentários e o resto como estão. O erro traz o código de saída: 2 para
 /// uma chave ou um valor que não vale, 1 para um arquivo que não deu para ler ou gravar.
 fn set_option(file: &Path, key: &str, value: &str) -> Result<(), (u8, String)> {
+    if key == "auto_tiling_workspaces" {
+        return set_workspaces(file, value);
+    }
     let Some((_, values)) = SETTABLE.iter().find(|(name, _)| *name == key) else {
-        let names: Vec<&str> = SETTABLE.iter().map(|(name, _)| *name).collect();
+        let names: Vec<&str> = SETTABLE.iter().map(|(name, _)| *name).chain(["auto_tiling_workspaces"]).collect();
         return Err((2, format!("set only takes {}, not {key}", names.join(", "))));
     };
     if !values.contains(&value) {
@@ -332,6 +352,23 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
+    fn set_writes_the_auto_tiling_workspaces() {
+        let dir = std::env::temp_dir().join(format!("swaydesk-desktop-config-ws-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("config.toml");
+        std::fs::write(&file, "# meu\nauto_tiling = \"spiral\"\n").unwrap();
+        assert_eq!(set_option(&file, "auto_tiling_workspaces", "3,1"), Ok(()));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "# meu\nauto_tiling = \"spiral\"\nauto_tiling_workspaces = [1, 3]\n");
+        assert_eq!(set_option(&file, "auto_tiling_workspaces", "all"), Ok(()));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "# meu\nauto_tiling = \"spiral\"\n");
+        for bad in ["", "0", "1,x", "-1"] {
+            assert_eq!(set_option(&file, "auto_tiling_workspaces", bad).unwrap_err().0, 2, "{bad:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn set_writes_auto_tiling_and_keeps_the_rest() {
         let dir = std::env::temp_dir().join(format!("swaydesk-set-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -346,7 +383,7 @@ mod tests {
         // Valor ou chave que não vale: nada muda
         assert_eq!(set_option(&file, "auto_tiling", "grid"),
                    Err((2, "invalid auto_tiling: grid (use none or spiral)".to_string())));
-        assert_eq!(set_option(&file, "accent", "#000000"), Err((2, "set only takes auto_tiling, not accent".to_string())));
+        assert_eq!(set_option(&file, "accent", "#000000"), Err((2, "set only takes auto_tiling, auto_tiling_workspaces, not accent".to_string())));
         assert!(std::fs::read_to_string(&file).unwrap().contains("auto_tiling = \"none\""));
         // Um arquivo que não é TOML é da pessoa: fica como está
         std::fs::write(&file, "auto_tiling = ").unwrap();

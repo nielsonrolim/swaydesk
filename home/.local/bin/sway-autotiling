@@ -31,9 +31,6 @@ sibling() {
     printf '%s' "${self%/*}/$1"
   fi
 }
-# Sem resposta (um binário de antes da chave), nada muda
-value=$("$(sibling sway-desktop-config)" get auto_tiling 2>/dev/null) || exit 0
-
 pidfile=$XDG_RUNTIME_DIR/swaydesk-autotiling-${SWAYSOCK##*/}.pid
 
 # O PID é um autotiling desta sessão: a linha de comando e o SWAYSOCK. Um arquivo velho pode apontar para outro
@@ -49,8 +46,20 @@ is_autotiling_here() {
 # Dois reloads seguidos não sobem dois: a conferência e a escrita do PID sob o mesmo lock
 exec 9>"$pidfile.lock" || exit 0
 flock 9 || exit 0
-own=
-[[ -r $pidfile ]] && read -r own <"$pidfile"
+# As chaves se leem já com o lock: um reload na fila não reinicia com uma lista antiga
+config=$(sibling sway-desktop-config)
+# Sem resposta (um binário de antes da chave), nada muda
+value=$("$config" get auto_tiling 2>/dev/null) || exit 0
+# Os números das áreas de trabalho (o -w do autotiling); vazio, ou um binário sem a chave: todas
+read -r -a listed <<<"$("$config" get auto_tiling_workspaces 2>/dev/null)"
+workspaces=()
+for number in "${listed[@]}"; do
+  [[ $number =~ ^[0-9]+$ ]] && workspaces+=("$number")
+done
+
+# A primeira linha é o PID; a segunda, as áreas com que ele foi iniciado
+own= started=
+[[ -r $pidfile ]] && { read -r own; read -r started; } <"$pidfile"
 [[ $own =~ ^[0-9]+$ ]] && is_autotiling_here "$own" || own=
 
 if [[ $value != spiral ]]; then
@@ -58,7 +67,15 @@ if [[ $value != spiral ]]; then
   rm -f "$pidfile"
   exit 0
 fi
-[[ -z $own ]] || exit 0
+if [[ -n $own ]]; then
+  [[ $started != "${workspaces[*]}" ]] || exit 0
+  # A lista mudou: o antigo sai antes de o novo entrar (até 2 s), senão o pgrep o acharia e não iniciaria
+  kill "$own" 2>/dev/null
+  for _ in {1..20}; do
+    is_autotiling_here "$own" || break
+    sleep 0.1
+  done
+fi
 if ! command -v autotiling >/dev/null; then
   note "auto_tiling = \"spiral\", but autotiling is not installed"
   exit 0
@@ -71,6 +88,6 @@ for pid in $(pgrep -u "$(id -u)" -f '(^|/)autotiling(-rs)?( |$)'); do
     exit 0
   fi
 done
-echo $$ >"$pidfile"
+printf '%s\n%s\n' $$ "${workspaces[*]}" >"$pidfile"
 # O lock não vai para o autotiling: o próximo reload esperaria por ele para sempre
-exec autotiling 9>&-
+exec autotiling ${workspaces[@]+-w "${workspaces[@]}"} 9>&-

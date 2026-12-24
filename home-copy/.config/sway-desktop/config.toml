@@ -52,6 +52,8 @@ shortcuts = "swaydesk"
 # A organização automática das janelas: "none" (a manual do Sway) ou "spiral" (o autotiling, se instalado, que
 # alterna a divisão a cada janela pelo formato da janela, e pode desfazer uma divisão escolhida à mão). Vale no swaymsg reload
 # auto_tiling = "spiral"
+# Só nestas áreas de trabalho (os números); sem a linha, em todas.
+# auto_tiling_workspaces = [1, 3]
 
 # Os perfis de energia (Economia, Equilibrado, Desempenho) no popup Sistema da barra. "auto": só num
 # computador sem bateria, onde o ícone da bateria não aparece e os botões do popup dela somem junto. "always":

@@ -160,6 +160,8 @@ pub fn get(config: &Config, key: &str) -> Option<String> {
         "components" => config.components.clone(),
         "shortcuts" => config.shortcuts.clone(),
         "auto_tiling" => config.auto_tiling.clone(),
+        // Os números separados por espaço, como o -w do autotiling; vazio: todas
+        "auto_tiling_workspaces" => config.auto_tiling_workspaces.iter().map(u32::to_string).collect::<Vec<_>>().join(" "),
         key if config.idle_minutes(key).is_some() => config.idle_minutes(key)?.to_string(),
         "cursor_theme" => config.cursor_theme.clone(),
         _ => return None,
