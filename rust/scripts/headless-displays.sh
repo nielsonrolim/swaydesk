@@ -246,5 +246,72 @@ keys -k Tab; sleep 0.3; keys -k space; sleep 1
 grim /out/displays-6-last-screen.png
 expect "a última tela ligada continua ligada" "1" "$(layout | wc -w)"
 expect "nenhum aviso do GTK" "0" "$(grep -c -i 'critical\|warning' /out/app.log)"
+pkill -u "$(id -u)" -f '/bin/swaydesk-displays$'; app_gone
+kill $daemon 2>/dev/null; wait $daemon 2>/dev/null
+
+# Duas placas de vídeo de mentira (o SWAYDESK_DRM_ROOT) e um logind de mentira num barramento próprio: ao acordar, só o
+# monitor da segunda placa é desligado e religado
+drm=/tmp/drm
+for card in "card1 i915 $first" "card0 nvidia $other"; do
+  set -- $card
+  mkdir -p "$drm/$1/device/power" "$drm/$1-$3"
+  echo active > "$drm/$1/device/power/runtime_status"
+  ln -s "../../bus/pci/drivers/$2" "$drm/$1/device/driver"
+done
+export DBUS_SYSTEM_BUS_ADDRESS=$(dbus-daemon --session --fork --print-address=1)
+cat > /tmp/logind.py <<'PY'
+import sys, time
+from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+Gio.bus_own_name_on_connection(bus, "org.freedesktop.login1", 0, None, None)
+end = time.time() + 1
+while time.time() < end:
+    GLib.MainContext.default().iteration(False)
+    time.sleep(0.02)
+bus.emit_signal(None, "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
+                GLib.Variant("(b)", (sys.argv[1] == "down",)))
+bus.flush_sync(None)
+PY
+swaymsg -q output $other enable; sleep 1
+SWAYDESK_DRM_ROOT=$drm WLR_DRM_DEVICES=/dev/dri/card1:/dev/dri/card0 swaydesk-displays daemon 2> /out/two-cards.log &
+daemon=$!
+sleep 2
+# A energia das duas, a cada 0,2 s, por $1 segundos: "off" se alguma vez apagou
+powers() {
+  local n
+  : > /tmp/powers
+  for (( n = 0; n < $1 * 5; n++ )); do
+    swaymsg -r -t get_outputs | python3 -c "import json,sys; [print(o['name'], o['power']) for o in json.load(sys.stdin)]" >> /tmp/powers
+    sleep 0.2
+  done
+}
+went_off() { grep -q "^$1 False" /tmp/powers && echo off || echo on; }
+python3 /tmp/logind.py down; powers 3
+expect "ao ir dormir, nada muda" "on on" "$(went_off $first) $(went_off $other)"
+python3 /tmp/logind.py up; powers 14
+expect "ao acordar, o monitor da NVIDIA é religado, e a tela da principal não pisca" "on off" "$(went_off $first) $(went_off $other)"
+expect "e o log diz que conferiu" "1" "$(grep -c 'after sleep: done' /out/two-cards.log)"
+expect "ele termina aceso" "True" "$(swaymsg -r -t get_outputs | python3 -c "import json,sys; print([o['power'] for o in json.load(sys.stdin) if o['name']=='$other'][0])")"
+ln -sfn ../../bus/pci/drivers/amdgpu "$drm/card0/device/driver"
+python3 /tmp/logind.py up; powers 11
+expect "numa placa de outro driver, acordada, nada muda" "on on" "$(went_off $first) $(went_off $other)"
+# A recuperação não segura o serviço: sem nenhuma tela no meio dela, o resgate age logo
+ln -sfn ../../bus/pci/drivers/nvidia "$drm/card0/device/driver"
+python3 /tmp/logind.py up; sleep 1.5
+swaymsg -q 'output * disable'; sleep 3
+expect "sem nenhuma tela durante a recuperação, a rede de segurança não espera" "yes" "$([ -n "$(layout)" ] && echo yes || echo no)"
+sleep 12
+# A lista das saídas de que o resgate desistiu: a que acende no reload sai dela
+printf '%s\n%s\n' "$SWAYSOCK" "$other" > "$XDG_RUNTIME_DIR/sway-displays-given-up"
+swaymsg -q "output $other enable; output $other power on"; sleep 1; swaymsg -q reload; sleep 2
+expect "uma saída que voltou a acender deixa de ser desistida" "no" "$([ -e "$XDG_RUNTIME_DIR/sway-displays-given-up" ] && echo yes || echo no)"
+expect "e continua ligada" "True" "$(swaymsg -r -t get_outputs | python3 -c "import json,sys; print([o['active'] for o in json.load(sys.stdin) if o['name']=='$other'][0])")"
+# A que não acende (aqui, um power off no config) volta a ficar desligada no reload, com a tela da principal ligada
+printf '%s\n%s\n' "$SWAYSOCK" "$other" > "$XDG_RUNTIME_DIR/sway-displays-given-up"
+echo "output $other power off" > "$HOME/.config/sway/config.d/99-dark.conf"
+swaymsg -q reload; sleep 3
+active_of() { swaymsg -r -t get_outputs | python3 -c "import json,sys; print([o['active'] for o in json.load(sys.stdin) if o['name']=='$1'][0])"; }
+expect "o reload não traz de volta a saída que continua apagada" "True False" "$(active_of $first) $(active_of $other)"
+expect "e ela continua na lista" "yes" "$([ -e "$XDG_RUNTIME_DIR/sway-displays-given-up" ] && echo yes || echo no)"
 kill $daemon 2>/dev/null
 exit $failed

@@ -39,6 +39,8 @@ pub struct Output {
     pub serial: String,
     /// Ligada (o Sway desenha nela)
     pub active: bool,
+    /// Com a energia ligada: uma saída ligada fica sem ela quando a inatividade apaga as telas (`power off`)
+    pub power: bool,
     pub modes: Vec<Mode>,
     pub current: Option<Mode>,
     pub x: i32,
@@ -128,6 +130,8 @@ pub fn parse(outputs: &Value) -> Vec<Output> {
             model: text(item, "model"),
             serial: text(item, "serial"),
             active,
+            // O "dpms" é o nome de antes do Sway 1.8; sem nenhum dos dois, acesa se está ligada
+            power: item.get("power").or_else(|| item.get("dpms")).and_then(Value::as_bool).unwrap_or(active),
             modes,
             current: if active { item.get("current_mode").and_then(mode) } else { None },
             x: number(&rect, "x"),

@@ -2902,6 +2902,14 @@ msgstr "O microfone de %s está desligado pelo perfil da placa"
 msgid "Turn on"
 msgstr "Ligar"
 
+#: rust/displays/src/daemon.rs
+msgid "The external monitor could not be turned on"
+msgstr "Não foi possível ligar o monitor externo"
+
+#: rust/displays/src/daemon.rs
+msgid "The graphics card it is connected to (%s) could not show the desktop. It stays off until you log in again."
+msgstr "A placa de vídeo dele (%s) não conseguiu mostrar a área de trabalho. Ele fica desligado até você entrar de novo na sessão."
+
 #: rust/displays/src/lib.rs rust/help/src/cards.rs
 #: rust/settings-logic/src/lib.rs
 msgid "Displays"

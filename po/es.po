@@ -2902,6 +2902,14 @@ msgstr "El micrófono de %s está desactivado por el perfil de la tarjeta"
 msgid "Turn on"
 msgstr "Activar"
 
+#: rust/displays/src/daemon.rs
+msgid "The external monitor could not be turned on"
+msgstr "No se pudo encender el monitor externo"
+
+#: rust/displays/src/daemon.rs
+msgid "The graphics card it is connected to (%s) could not show the desktop. It stays off until you log in again."
+msgstr "La tarjeta gráfica a la que está conectado (%s) no pudo mostrar el escritorio. Permanece apagado hasta que vuelvas a iniciar sesión."
+
 #: rust/displays/src/lib.rs rust/help/src/cards.rs
 #: rust/settings-logic/src/lib.rs
 msgid "Displays"

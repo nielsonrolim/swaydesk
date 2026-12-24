@@ -184,16 +184,18 @@ POWER_IN_SYSTEM = ("auto", "always", "never")
 # Os perfis de atalhos do shortcuts (o SHORTCUT_PROFILES do swaydesk_common::config): o nome no config e o
 # mostrado, o da marca. Cada um é um sway/keys/<nome>.conf, incluído depois do keys/base.conf
 SHORTCUT_PROFILES = {"swaydesk": "Swaydesk", "i3": "i3", "sway": "Sway", "hyprland": "Hyprland", "niri": "niri", "dwm": "dwm"}
-# As chaves do [enabled]: os componentes da sessão que podem ser desligados (o enabled() do Rust tem as mesmas)
+# As chaves do [enabled]: os componentes da sessão que podem ser desligados (o enabled() do Rust tem as mesmas). O
+# external_gpu (as outras placas, para o monitor ligado a elas) é lido pelo sway-session, antes do Sway
 ENABLED_KEYS = ("dock", "app_grid", "switcher", "notifications", "osd", "clipboard_history", "nightlight",
-                "bing_wallpaper", "polkit_agent", "update_notifier", "displays", "autostart", "input_method")
+                "bing_wallpaper", "polkit_agent", "update_notifier", "displays", "autostart", "input_method",
+                "external_gpu")
 # As que vêm desligadas: só um true (do usuário ou da camada do sistema) liga. O input_method (o fcitx5, para o ç
 # no Chromium e no Electron) muda a digitação de todos os apps: num sistema que já existe, nada o liga sozinho; as
 # ISOs ligam pelo SYSTEM_PATH. O DEFAULT_OFF do swaydesk_common::config
 # Os apps de fora que o app Tema pinta ([enabled.theme_apps]): todos vêm desligados, também numa atualização,
 # e quem usa liga no app Tema (decisão do usuário, 0.2.1). O THEME_APPS do swaydesk_common::config
 THEME_APPS = ("kitty", "herdr", "alacritty", "ghostty", "wezterm", "foot", "btop")
-DEFAULT_OFF = ("input_method", "theme_apps.kitty", "theme_apps.herdr", "theme_apps.alacritty", "theme_apps.ghostty",
+DEFAULT_OFF = ("input_method", "external_gpu", "theme_apps.kitty", "theme_apps.herdr", "theme_apps.alacritty", "theme_apps.ghostty",
                "theme_apps.wezterm", "theme_apps.foot", "theme_apps.btop")
 # A camada do sistema: só o [enabled] dela é lido, por baixo do config do usuário (a chave do usuário vence).
 # Nenhum pacote a traz; as ISOs a trazem. O SWAYDESK_SYSTEM_CONFIG troca o caminho nos testes

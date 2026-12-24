@@ -2891,6 +2891,14 @@ msgstr ""
 msgid "Turn on"
 msgstr ""
 
+#: rust/displays/src/daemon.rs
+msgid "The external monitor could not be turned on"
+msgstr ""
+
+#: rust/displays/src/daemon.rs
+msgid "The graphics card it is connected to (%s) could not show the desktop. It stays off until you log in again."
+msgstr ""
+
 #: rust/displays/src/lib.rs rust/help/src/cards.rs
 #: rust/settings-logic/src/lib.rs
 msgid "Displays"

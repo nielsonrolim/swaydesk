@@ -21,16 +21,17 @@ const KNOWN: &[&str] = &[
 /// A organização automática das janelas (o auto_tiling): "none" ou "spiral" (o autotiling da distro). O AUTO_TILING
 /// do Python.
 pub const AUTO_TILING: &[&str] = &["none", "spiral"];
-/// As chaves do [enabled]: os componentes da sessão que podem ser desligados (o ENABLED_KEYS do Python).
+/// As chaves do [enabled]: os componentes da sessão que podem ser desligados (o ENABLED_KEYS do Python). O
+/// external_gpu (as outras placas, para o monitor ligado a elas) é lido pelo sway-session, antes do Sway.
 pub const ENABLED_KEYS: &[&str] = &[
     "dock", "app_grid", "switcher", "notifications", "osd", "clipboard_history", "nightlight", "bing_wallpaper",
-    "polkit_agent", "update_notifier", "displays", "autostart", "input_method",
+    "polkit_agent", "update_notifier", "displays", "autostart", "input_method", "external_gpu",
 ];
 /// As chaves do [enabled] que vêm desligadas: só um `true` (do usuário ou da camada do sistema) liga. O
 /// input_method (o fcitx5, para o ç no Chromium e no Electron) muda a digitação de todos os apps: num sistema que já
 /// existe, os pacotes não o ligam sozinhos; as ISOs ligam pelo SYSTEM_PATH. O DEFAULT_OFF do Python.
 pub const DEFAULT_OFF: &[&str] = &[
-    "input_method", "theme_apps.kitty", "theme_apps.herdr", "theme_apps.alacritty", "theme_apps.ghostty",
+    "input_method", "external_gpu", "theme_apps.kitty", "theme_apps.herdr", "theme_apps.alacritty", "theme_apps.ghostty",
     "theme_apps.wezterm", "theme_apps.foot", "theme_apps.btop",
 ];
 /// Os apps de fora que o app Tema pinta ([enabled.theme_apps]): todos vêm desligados (no DEFAULT_OFF), também numa
@@ -1248,7 +1249,8 @@ mod tests {
 
     #[test]
     fn a_default_off_key_needs_a_true() {
-        assert!(!Config::default().enabled("input_method"));
+        assert!(!Config::default().enabled("input_method") && !Config::default().enabled("external_gpu"));
+        assert!(parse_config("[enabled]\nexternal_gpu = true\n").0.enabled("external_gpu"));
         let (config, warnings) = parse_config("[enabled]\ninput_method = true\ndock = true\n");
         assert!(warnings.is_empty(), "{warnings:?}");
         assert!(config.enabled("input_method") && config.enabled("dock"));

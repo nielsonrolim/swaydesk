@@ -963,7 +963,9 @@ impl Page {
             let result = gio::spawn_blocking(move || {
                 let result = sway::run_checked(&text, &states);
                 match (&result, home) {
-                    (Err(_), _) => crate::daemon::rescue_screens("undo"),
+                    (Err(_), _) => {
+                        crate::daemon::rescue_screens("undo");
+                    }
                     (Ok(()), Some((name, output))) => sway::return_workspace(&name, &output),
                     _ => {}
                 }

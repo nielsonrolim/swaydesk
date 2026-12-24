@@ -10,3 +10,4 @@ pub mod outputs;
 pub mod pending;
 pub mod plan;
 pub mod profiles;
+pub mod resume;

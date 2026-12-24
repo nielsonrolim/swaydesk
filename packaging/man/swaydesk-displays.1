@@ -31,7 +31,10 @@ resolution, position, scale, transform, enable, disable, adaptive_sync and allow
 reload and when a monitor is plugged in, and the window says which lines apply to the chosen screen. With the
 laptop lid closed, a line that turns on (enable) the internal screen, or every screen with *, is left out. With the laptop lid closed and an
 external screen on in the profile, the internal screen stays off. A profile that would turn every screen off
-is not applied, and if no screen is on after a change of monitors or a reload, the service turns them all on.
+is not applied, and if no screen is on after a change of monitors or a reload, the service turns them all on. On a
+computer with two graphics cards, if they still don't turn on, it leaves off the ones connected to the second card, which
+may be unable to show the desktop, turns on the main card's and shows a notification. They are tried again at the next
+login or reload, and can be turned on in the window.
 .PP
 With \fBapply\fR, it applies the profile of the connected set at once: the Sway configuration runs it when the
 laptop lid closes or opens (bindswitch), so closing the lid with an external screen on in the profile turns the

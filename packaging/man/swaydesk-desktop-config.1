@@ -105,10 +105,14 @@ clipboard_history, nightlight, bing_wallpaper, polkit_agent, update_notifier (on
 official, AUR, Flatpak and firmware updates, its notification and its bar icon; with it off, GNOME Software gets its
 updates page back, which the Arch package turns off by default with allow\-updates=false, and "gsettings set
 org.gnome.software allow\-updates true" does the same by hand), displays (the automatic
-screen profiles and the rescue that turns the screens on when none is on; the Displays app stays). and autostart (the
+screen profiles and the rescue that turns the screens on when none is on; the Displays app stays) and autostart (the
 XDG autostart apps of ~/.config/autostart and /etc/xdg/autostart, started through systemd; the entries that
-duplicate what Swaydesk already runs, such as blueman, nm\-applet and the polkit agents, never start in its session). One key is off
-unless set to true: input_method (fcitx5 as the session's input method, so dead keys and \(,c work in Chromium, Chrome,
+duplicate what Swaydesk already runs, such as blueman, nm\-applet and the polkit agents, never start in its session). Two keys are off
+unless set to true: external_gpu (on a computer with two graphics cards, the session also opens the other card when it
+has an external output, so that a monitor connected to it shows up; that card tends to stay awake and use more battery,
+and it can't be given to a virtual machine or have its driver unloaded while the session runs; it needs displays on, whose rescue turns the main screen back on if the other card
+fails; read at login) and
+input_method (fcitx5 as the session's input method, so dead keys and \(,c work in Chromium, Chrome,
 Vivaldi and Electron apps, which ignore ~/.XCompose on Wayland; it needs the fcitx5 package, and writes
 ~/.config/fcitx5/config, ~/.config/fcitx5/profile from the session keyboard and the browsers' flag files only when they
 are missing). The system file /etc/swaydesk/config.toml, which no package installs (the ISOs do), gives defaults for

@@ -108,6 +108,10 @@ autostart = true           # os apps do autostart (~/.config/autostart e /etc/xd
 # input_method = true      # o fcitx5 como método de entrada, para o ç e os acentos no Chromium, no Chrome,
                            # no Vivaldi e nos apps Electron. Desligado por padrão (as ISOs ligam): sem a
                            # linha, vale o padrão do sistema (/etc/swaydesk/config.toml); com ela, o seu valor
+# external_gpu = true      # só com duas placas de vídeo: com true, a sessão abre também a outra placa que tenha
+                           # uma saída externa, para o monitor ligado a ela aparecer. Ela tende a ficar acordada e
+                           # gastar mais bateria, mesmo sem monitor. Desligado por padrão: só a placa da tela
+                           # interna. Quem passa a placa a uma VM ou descarrega o driver dela deixa desligado
 
 # Os módulos da barra (os workspaces e a bandeja ficam sempre)
 [enabled.bar]

@@ -161,7 +161,8 @@ fi
 
 # Fixa o Sway na placa da sessão (sway-gpu card, ao lado deste arquivo): num notebook híbrido, a
 # integrada, mesmo que o módulo da NVIDIA carregue depois do login e o Sway tente usar a placa nova.
-# A numeração muda entre boots. Sem resposta, segue sem fixar e deixa o aviso no log.
+# A numeração muda entre boots. Sem resposta, segue sem fixar e deixa o aviso no log. As outras placas entram logo
+# antes do Sway (add_external_gpus).
 gpu="${0%/*}/sway-gpu"
 [ -x "$gpu" ] || gpu=$(command -v sway-gpu 2>/dev/null)
 card=
@@ -171,6 +172,56 @@ if [ -n "$card" ]; then
 else
   echo "sway-session: sway-gpu found no GPU; WLR_DRM_DEVICES not set"
 fi
+# As outras placas com uma saída externa (sway-gpu session), depois da primeira, que continua a renderizar: num notebook
+# híbrido, o monitor ligado à placa dedicada só aparece com ela aberta, e o wlroots não abre depois uma placa fora da
+# lista. Uma que não abrir é pulada (wlroots 0.18 a 0.20), sem derrubar o Sway. O custo é a dedicada acordada, então
+# vem desligado: só external_gpu = true no [enabled] liga. Com uma placa só, nada é lido
+# key_on: só o 0 liga, e não o de um leitor de antes da chave; sem resposta (ausente, quebrado ou travado), desligado
+# key_on SWAY-DESKTOP-CONFIG CHAVE
+key_on() {
+  answer=$(timeout 5 "$1" enabled "$2" 2>&1)
+  case $?:$answer in
+    0:*"unknown component"*) return 1 ;;
+    0:*) return 0 ;;
+  esac
+  return 1
+}
+# key_off: só o 1 desliga, e não o de um Python que morreu numa exceção; sem resposta, vale o padrão, ligado
+# key_off SWAY-DESKTOP-CONFIG CHAVE
+key_off() {
+  answer=$(timeout 5 "$1" enabled "$2" 2>&1)
+  case $?:$answer in
+    1:*Traceback*) return 1 ;;
+    1:*) return 0 ;;
+  esac
+  return 1
+}
+# O Sway liga todas as telas de uma vez: se a outra placa não conseguir receber a imagem (sem driver 3D, ou com ele
+# quebrado), a tela da principal também não acende. Quem a traz de volta é o resgate do serviço de telas
+# (swaydesk-displays daemon). Sem ele, a outra placa não entra: melhor sem o monitor externo que sem tela nenhuma
+add_external_gpus() {  # add_external_gpus SWAY-DESKTOP-CONFIG SWAYDESK-DISPLAYS
+  [ -n "$card" ] || return 0
+  devices=
+  for c in $("$gpu" session 2>/dev/null); do
+    devices="${devices:+$devices:}/dev/dri/$c"
+  done
+  case $devices in
+    *:*)
+      if ! key_on "$1" external_gpu; then
+        echo "sway-session: external_gpu is off: only the main graphics card"
+      elif [ "$mode" != package ] && [ "${SWAY_DISPLAYS_IMPL:-$(timeout 5 "$1" get components 2>/dev/null)}" = python ]; then
+        echo "sway-session: the Python components have no displays service, so nothing could turn the main screen back on: only the main graphics card"
+      elif key_off "$1" displays; then
+        echo "sway-session: displays is off, so nothing could turn the main screen back on: only the main graphics card"
+      elif ! timeout 5 "$2" --check >/dev/null 2>&1; then
+        echo "sway-session: $2 is missing or does not run, so nothing could turn the main screen back on: only the main graphics card"
+      else
+        export WLR_DRM_DEVICES="$devices"
+      fi
+      ;;
+  esac
+  echo "sway-session: WLR_DRM_DEVICES=$WLR_DRM_DEVICES"
+}
 # Na virtio-gpu (as VMs do QEMU e do virt-manager), o cursor de hardware do Sway aparece de ponta-cabeça.
 # Só na sessão do pacote, e só se a variável não veio de fora: quem a definiu (até vazia) decide
 if [ "$mode" = package ] && [ -z "${WLR_NO_HARDWARE_CURSORS+x}" ] && [ -n "$card" ] \
@@ -226,8 +277,12 @@ if [ "$mode" = package ]; then
   # para nunca prender o login
   # Pelo caminho do pacote: o PATH do ~/.profile pode pôr na frente o dos dotfiles, mais velho e sem o setup
   timeout 20 "${here%/*/*}/bin/swaydesk-desktop-config" setup || echo "sway-session: swaydesk-desktop-config setup failed"
+  # Depois do setup, que migra as pastas antigas: o config.toml já está no lugar
+  add_external_gpus "${here%/*/*}/bin/swaydesk-desktop-config" "${here%/*/*}/bin/swaydesk-displays"
   # Sem efeito se não houver driver proprietário; evita a recusa se ele carregar neste instante
   exec sway --unsupported-gpu --config "$share/swaydesk-desktop/sway/config"
 fi
+# O binário em Rust pelo nome dele: o sway-displays dos dotfiles responde ao --check mesmo sem o serviço
+add_external_gpus "$HOME/.local/bin/sway-desktop-config" swaydesk-displays
 # Sem efeito se não houver driver proprietário; evita a recusa se ele carregar neste instante
 exec sway --unsupported-gpu

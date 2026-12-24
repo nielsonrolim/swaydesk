@@ -1,6 +1,8 @@
 #!/bin/sh
 # Qual GPU a sessão e a gravação de tela usam, a partir do /sys/class/drm.
-# uso: sway-gpu card      a placa da sessão (card1), para o WLR_DRM_DEVICES
+# uso: sway-gpu card      a placa da sessão (card1), a que renderiza
+#      sway-gpu session   as placas do WLR_DRM_DEVICES, uma por linha: a da sessão e, depois, as outras com uma
+#                         saída para um monitor externo (a HDMI ligada à dedicada, num notebook híbrido)
 #      sway-gpu render    o render node dela (/dev/dri/renderD128)
 #      sway-gpu login     a única placa que a tela de login abre (a da sessão, se há uma tela para vê-la)
 #      sway-gpu vendor    o fabricante dela (0x8086 Intel, 0x1002 AMD, 0x10de NVIDIA)
@@ -54,6 +56,39 @@ card() {
     has_connector "$c" && { echo "$c"; return 0; }
   done
   return 1
+}
+
+# Uma saída para um monitor externo, plugado ou não: o monitor pode chegar depois do login. Fora as telas
+# internas (o MUX dá um eDP às duas placas), o Writeback (não é uma tela) e o Unknown (o do simpledrm, que às vezes
+# sobra depois do driver de verdade e viraria uma tela fantasma)
+has_external_output() {  # has_external_output cardN
+  for conn in "$drm/$1"-*; do
+    [ -e "$conn" ] || continue
+    case ${conn##*/"$1"-} in
+      eDP-*|LVDS-*|DSI-*|Writeback-*|Unknown-*) ;;
+      *) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# Uma placa de vídeo de verdade (a virtio também, a das VMs). O VGA do BMC de um servidor (ASPEED, Matrox) e o vkms
+# também têm uma saída, mas virariam uma tela que ninguém vê, com áreas de trabalho nela
+is_gpu() {  # is_gpu cardN
+  case $(cat "$drm/$1/device/vendor" 2>/dev/null) in
+    0x8086|0x1002|0x10de|0x1af4) return 0 ;;
+  esac
+  return 1
+}
+
+# A primeira é a que o wlroots usa para renderizar
+session() {
+  first=$(card) || return 1
+  echo "$first"
+  for c in $(cards); do
+    [ "$c" != "$first" ] && is_gpu "$c" && has_external_output "$c" && echo "$c"
+  done
+  return 0
 }
 
 # A tela de login abre uma placa só: com duas, uma segunda sem 3D fazia o Sway não acender nenhuma. Só responde
@@ -143,6 +178,6 @@ encoder() {
 }
 
 case ${1:-} in
-  card|login|render|vendor|vendors|driver|encoder) "$1" ;;
-  *) echo "usage: sway-gpu card|login|render|vendor|vendors|driver|encoder" >&2; exit 2 ;;
+  card|session|login|render|vendor|vendors|driver|encoder) "$1" ;;
+  *) echo "usage: sway-gpu card|session|login|render|vendor|vendors|driver|encoder" >&2; exit 2 ;;
 esac

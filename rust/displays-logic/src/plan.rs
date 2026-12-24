@@ -93,27 +93,106 @@ pub fn needs_rescue(outputs: &[Output]) -> bool {
     !outputs.is_empty() && !outputs.iter().any(|o| o.active)
 }
 
-/// Quantos passos tem a rede de segurança para estas saídas: o enable sozinho, um passo por modo tentado
-/// (o da saída com mais modos) e o `--custom`.
-pub fn rescue_steps(outputs: &[Output]) -> usize {
+/// O /sys/class/drm, com um cardN-<porta> por saída (os nomes que o Sway usa)
+pub const DRM_ROOT: &str = "/sys/class/drm";
+
+/// As saídas que não são da placa principal, a primeira do `WLR_DRM_DEVICES` (`devices`; quem o define é o
+/// sway-session). Vazio com uma placa só.
+pub fn other_card_outputs(outputs: &[Output], devices: Option<&str>, drm: &Path) -> Vec<String> {
+    let Some((main, _)) = devices.and_then(|d| d.split_once(':')) else { return Vec::new() };
+    let Some(main) = Path::new(main).file_name().and_then(|n| n.to_str()) else { return Vec::new() };
+    outputs.iter().filter(|o| !drm.join(format!("{main}-{}", o.name)).exists()).map(|o| o.name.clone()).collect()
+}
+
+/// As de [`other_card_outputs`] de que a rede de segurança pode desistir: nenhuma, se nenhuma saída é da principal
+pub fn second_card_outputs(outputs: &[Output], devices: Option<&str>, drm: &Path) -> Vec<String> {
+    let others = other_card_outputs(outputs, devices, drm);
+    if others.len() == outputs.len() {
+        return Vec::new();
+    }
+    others
+}
+
+/// As saídas de que o resgate desistiu (`given`) e que continuam sem mostrar nada. Uma que acendeu sai da lista; uma
+/// desplugada fica, porque o Sway também lembra do `disable` dela
+pub fn still_given_up(given: &[String], outputs: &[Output]) -> Vec<String> {
+    let lit = |name: &String| outputs.iter().any(|o| &o.name == name && o.active && o.power && o.current.is_some());
+    given.iter().filter(|name| !lit(name)).cloned().collect()
+}
+
+/// A lista depois de um resgate: as que ele deixou desligadas (`off`) e as de antes que estão desplugadas
+pub fn given_up_after(before: &[String], outputs: &[Output], off: &[String]) -> Vec<String> {
+    let away = before.iter().filter(|name| !outputs.iter().any(|o| &o.name == *name));
+    off.iter().chain(away).cloned().collect()
+}
+
+/// O `disable`, de novo, das saídas de que o resgate desistiu ([`still_given_up`]). O reload relê o config e esquece o de
+/// antes (`reread`): o Sway tenta a segunda placa outra vez, o commit falha, e no próximo `power on` ela passa por ligada sem
+/// mostrar nada. Aí o [`needs_rescue`] não veria a tela da principal apagada. None: nada a desligar
+pub fn drop_again(outputs: &[Output], given: &[String], reread: bool) -> Option<String> {
+    let names: Vec<String> = outputs
+        .iter()
+        .filter(|o| given.contains(&o.name) && (reread || o.active) && crate::config::safe_name(&o.name))
+        .map(|o| format!("output {} disable", o.name))
+        .collect();
+    (!names.is_empty()).then(|| names.join("; "))
+}
+
+/// As saídas da segunda placa que a rede de segurança pode desligar: nenhuma, se só há essas
+fn expendable<'a>(outputs: &[Output], second: &'a [String]) -> &'a [String] {
+    if outputs.iter().all(|o| second.contains(&o.name)) {
+        return &[];
+    }
+    second
+}
+
+/// O resgate fora da troca de conjunto e do reload (a volta da suspensão, um `power on`), com o mesmo conjunto: só com
+/// uma segunda placa, que pode ter apagado a tela da principal. Com uma placa só, uma mudança feita à mão não é
+/// desfeita. `gave_up`: o último resgate não ligou nada; os comandos dele também geram eventos, e ele se repetiria sem fim.
+pub fn rescue_between_sets(outputs: &[Output], second: &[String], gave_up: bool) -> bool {
+    !gave_up && needs_rescue(outputs) && !expendable(outputs, second).is_empty()
+}
+
+/// Quantas vezes o serviço olha de novo, sem evento, enquanto nenhuma tela está ligada
+const LOOKS: usize = 30;
+
+/// Sem nenhuma tela ligada e com duas placas, olhar de novo daqui a pouco? Plugar um monitor numa placa que não recebe a
+/// imagem apaga tudo em dois tempos (visto numa VM): a tela da principal sai, o serviço confere, e só depois a outra aparece,
+/// desligada, sem evento nenhum do Sway. `looks`: quantas vezes já olhou desde o último evento
+pub fn look_again(outputs: &[Output], two_cards: bool, looks: usize) -> bool {
+    two_cards && looks < LOOKS && !outputs.iter().any(|o| o.active)
+}
+
+/// Quantos passos tem a rede de segurança para estas saídas: o enable sozinho, com uma segunda placa o enable só
+/// das telas da principal, um passo por modo tentado (o da saída com mais modos) e o `--custom`.
+pub fn rescue_steps(outputs: &[Output], second: &[String]) -> usize {
     let modes = outputs.iter().filter(|o| crate::config::safe_name(&o.name)).map(|o| fallback_modes(o).len()).max();
-    RESCUE_BARE_STEPS + modes.unwrap_or(0) + 1
+    let alone = usize::from(!expendable(outputs, second).is_empty());
+    RESCUE_BARE_STEPS + alone + modes.unwrap_or(0) + 1
 }
 
 /// A rede de segurança: com saídas presentes e nenhuma ligada (um disable do config para um conjunto que
 /// não existe mais, um perfil de outro tempo), os comandos que ligam todas, no passo `step`: o `enable`
 /// sozinho nos dois primeiros, depois um modo explícito por vez (o do `fallback_modes`), e por fim o
 /// `--custom`. None: alguma já está ligada, ou o passo passou do fim.
-pub fn rescue_step(outputs: &[Output], step: usize) -> Option<String> {
-    if !needs_rescue(outputs) || step >= rescue_steps(outputs) {
+/// `second`: as saídas da segunda placa (`second_card_outputs`). O Sway liga todas as telas num commit só, e uma placa
+/// que não consegue receber a imagem (sem driver 3D, ou com ele quebrado) deixa apagada também a tela da principal:
+/// depois dos dois primeiros passos, elas ficam desligadas.
+pub fn rescue_step(outputs: &[Output], second: &[String], step: usize) -> Option<String> {
+    if !needs_rescue(outputs) || step >= rescue_steps(outputs, second) {
         return None;
     }
+    let second = expendable(outputs, second);
+    let bare = RESCUE_BARE_STEPS + usize::from(!second.is_empty());
     let names: Vec<String> = outputs
         .iter()
         .filter(|o| crate::config::safe_name(&o.name))
         .map(|o| {
+            if step >= RESCUE_BARE_STEPS && second.contains(&o.name) {
+                return format!("output {} disable", o.name);
+            }
             let modes = fallback_modes(o);
-            match step.checked_sub(RESCUE_BARE_STEPS) {
+            match step.checked_sub(bare) {
                 None => format!("output {} enable", o.name),
                 Some(n) => match modes.get(n) {
                     Some(mode) => format!("output {} enable mode {}", o.name, mode.command()),
@@ -217,20 +296,141 @@ mod tests {
     #[test]
     fn rescues_when_every_screen_is_off() {
         let mut list = outputs();
-        assert_eq!(rescue_step(&list, 0), None);
+        assert_eq!(rescue_step(&list, &[], 0), None);
         for o in list.iter_mut() {
             o.active = false;
         }
         // Os dois primeiros passos: o enable sozinho, como o Sway o guardou
         for step in 0..2 {
-            assert_eq!(rescue_step(&list, step).as_deref(), Some("output eDP-2 enable; output HDMI-A-1 enable"));
+            assert_eq!(rescue_step(&list, &[], step).as_deref(), Some("output eDP-2 enable; output HDMI-A-1 enable"));
         }
         // Depois, um modo explícito por saída: o menor que cabe em 1920x1080 primeiro, o maior por último
         assert_eq!(
-            rescue_step(&list, 2).as_deref(),
+            rescue_step(&list, &[], 2).as_deref(),
             Some("output eDP-2 enable mode 1920x1080@60.008Hz; output HDMI-A-1 enable mode 1920x1080@60.000Hz")
         );
-        assert_eq!(rescue_step(&[], 0), None);
+        assert_eq!(rescue_step(&[], &[], 0), None);
+    }
+
+    #[test]
+    fn the_rescue_gives_up_the_second_card_after_the_bare_steps() {
+        // O commit do Sway é um só para todas as telas: uma placa que não recebe a imagem deixa as duas apagadas
+        let mut list = outputs();
+        for o in list.iter_mut() {
+            o.active = false;
+        }
+        let second = ["HDMI-A-1".to_string()];
+        let steps: Vec<String> =
+            (0..rescue_steps(&list, &second)).map(|n| rescue_step(&list, &second, n).unwrap()).collect();
+        assert_eq!(steps[..2], ["output eDP-2 enable; output HDMI-A-1 enable"; 2]);
+        assert_eq!(steps[2], "output eDP-2 enable; output HDMI-A-1 disable");
+        assert_eq!(steps[3], "output eDP-2 enable mode 1920x1080@60.008Hz; output HDMI-A-1 disable");
+        assert!(steps[3..].iter().all(|s| s.ends_with("output HDMI-A-1 disable")), "{steps:?}");
+        assert_eq!(rescue_step(&list, &second, steps.len()), None);
+    }
+
+    #[test]
+    fn a_screen_that_is_on_keeps_the_rescue_away() {
+        // A tampa fechada, com só o monitor da segunda placa ligado, é um estado normal
+        let mut list = outputs();
+        list[0].active = false;
+        list[1].active = true;
+        let second = ["HDMI-A-1".to_string()];
+        assert_eq!(rescue_step(&list, &second, 0), None);
+        assert_eq!(rescue_step(&list, &second, 2), None);
+        assert!(!rescue_between_sets(&list, &second, false));
+    }
+
+    #[test]
+    fn with_the_same_screens_the_rescue_is_only_for_two_cards_and_never_repeats() {
+        let mut list = outputs();
+        for o in list.iter_mut() {
+            o.active = false;
+        }
+        let second = ["HDMI-A-1".to_string()];
+        assert!(rescue_between_sets(&list, &second, false));
+        assert!(!rescue_between_sets(&list, &second, true));
+        assert!(!rescue_between_sets(&list, &[], false));
+        // Só telas da segunda placa: não há uma principal para salvar
+        assert!(!rescue_between_sets(&list[1..], &second, false));
+    }
+
+    #[test]
+    fn the_rescue_never_turns_off_the_only_screens_there_are() {
+        // A tampa fechada, ou um PC com os monitores só na segunda placa
+        let mut list = outputs();
+        list.remove(0);
+        list[0].active = false;
+        let second = ["HDMI-A-1".to_string()];
+        assert_eq!(rescue_steps(&list, &second), rescue_steps(&list, &[]));
+        for step in 0..rescue_steps(&list, &second) {
+            assert_eq!(rescue_step(&list, &second, step), rescue_step(&list, &[], step));
+        }
+    }
+
+    #[test]
+    fn the_outputs_of_the_second_card_come_from_the_kernel_names() {
+        let drm = std::env::temp_dir().join(format!("displays-drm-{}", std::process::id()));
+        for dir in ["card0-HDMI-A-1", "card1-eDP-2"] {
+            std::fs::create_dir_all(drm.join(dir)).unwrap();
+        }
+        let both = Some("/dev/dri/card1:/dev/dri/card0");
+        assert_eq!(second_card_outputs(&outputs(), both, &drm), ["HDMI-A-1"]);
+        // Uma placa só, sem a variável, ou a principal sem nenhuma das telas: ninguém é da segunda
+        for devices in [None, Some(""), Some("/dev/dri/card1"), Some("/dev/dri/card7:/dev/dri/card0")] {
+            assert!(second_card_outputs(&outputs(), devices, &drm).is_empty(), "{devices:?}");
+        }
+        // Um computador de mesa com o único monitor na outra placa: não há de quem desistir, mas ao acordar ele conta
+        let only = &outputs()[1..];
+        assert!(second_card_outputs(only, both, &drm).is_empty());
+        assert_eq!(other_card_outputs(only, both, &drm), ["HDMI-A-1"]);
+        assert!(other_card_outputs(only, Some("/dev/dri/card1"), &drm).is_empty());
+        std::fs::remove_dir_all(&drm).unwrap();
+    }
+
+    #[test]
+    fn a_reload_does_not_bring_back_the_outputs_the_rescue_gave_up() {
+        let given = ["HDMI-A-1".to_string()];
+        let mut list = outputs();
+        // Acendeu na nova tentativa do Sway: esquece
+        assert!(still_given_up(&given, &list).is_empty());
+        // Ligada sem mostrar nada (o fim de um power off e on depois do reload): desliga, e o resgate volta a ver
+        list[1].power = false;
+        list[1].current = None;
+        list[0].active = false;
+        assert_eq!(still_given_up(&given, &list), given);
+        assert!(!needs_rescue(&list));
+        assert_eq!(drop_again(&list, &given, false).as_deref(), Some("output HDMI-A-1 disable"));
+        list[1].active = false;
+        assert!(needs_rescue(&list));
+        // Já desligada: só o reload pede de novo
+        assert_eq!(drop_again(&list, &given, false), None);
+        assert_eq!(drop_again(&list, &given, true).as_deref(), Some("output HDMI-A-1 disable"));
+        // Desplugada: continua na lista, sem comando
+        assert_eq!(still_given_up(&given, &list[..1]), given);
+        assert_eq!(drop_again(&list[..1], &given, true), None);
+        assert_eq!(drop_again(&outputs(), &[], true), None);
+    }
+
+    #[test]
+    fn a_rescue_remembers_the_given_up_output_that_is_unplugged() {
+        let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let before = names(&["DP-3", "HDMI-A-1"]);
+        // A DP-3 não está plugada: o Sway ainda lembra do disable dela
+        assert_eq!(given_up_after(&before, &outputs(), &names(&["HDMI-A-1"])), names(&["HDMI-A-1", "DP-3"]));
+        // As presentes que o resgate ligou saem
+        assert_eq!(given_up_after(&before, &outputs(), &[]), names(&["DP-3"]));
+    }
+
+    #[test]
+    fn with_two_cards_and_no_screen_the_service_looks_again_for_a_while() {
+        let mut list = outputs();
+        assert!(!look_again(&list, true, 0));
+        list.iter_mut().for_each(|o| o.active = false);
+        // Também sem saída nenhuma: a da principal saiu e a outra ainda não apareceu
+        assert!(look_again(&list, true, 0) && look_again(&[], true, LOOKS - 1));
+        assert!(!look_again(&list, true, LOOKS));
+        assert!(!look_again(&list, false, 0));
     }
 
     fn virtual_head() -> Vec<Output> {
@@ -246,7 +446,7 @@ mod tests {
     #[test]
     fn the_rescue_leaves_the_refused_first_mode_for_last() {
         let list = virtual_head();
-        let steps: Vec<String> = (0..rescue_steps(&list)).map(|n| rescue_step(&list, n).unwrap()).collect();
+        let steps: Vec<String> = (0..rescue_steps(&list, &[])).map(|n| rescue_step(&list, &[], n).unwrap()).collect();
         assert_eq!(
             steps,
             [
@@ -265,19 +465,19 @@ mod tests {
     fn the_last_rescue_step_is_the_custom_mode_even_without_listed_modes() {
         let mut list = virtual_head();
         list[0].modes.clear();
-        let steps: Vec<String> = (0..rescue_steps(&list)).map(|n| rescue_step(&list, n).unwrap()).collect();
+        let steps: Vec<String> = (0..rescue_steps(&list, &[])).map(|n| rescue_step(&list, &[], n).unwrap()).collect();
         assert_eq!(steps.last().map(String::as_str), Some("output Virtual-2 enable mode --custom 1280x800"));
         assert_eq!(steps.len(), 3);
-        assert_eq!(rescue_step(&list, 3), None);
+        assert_eq!(rescue_step(&list, &[], 3), None);
     }
 
     #[test]
     fn the_rescue_tries_few_modes_and_stops_when_a_screen_is_on() {
         let mut list = virtual_head();
         list[0].modes = (0..40).map(|n| Mode { width: 1000 + n, height: 700, refresh: 60000 }).collect();
-        assert_eq!(rescue_steps(&list), 2 + 6 + 1);
+        assert_eq!(rescue_steps(&list, &[]), 2 + 6 + 1);
         list[0].active = true;
-        assert_eq!(rescue_step(&list, 2), None);
+        assert_eq!(rescue_step(&list, &[], 2), None);
     }
 
     #[test]

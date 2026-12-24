@@ -11,8 +11,10 @@
 //! ligado estaticamente: a Central não depende do pacote do app). A trava da prévia é um arquivo no
 //! XDG_RUNTIME_DIR: com a janela e o painel abertos (dois processos), só um mostra a prévia por vez.
 pub mod daemon;
+mod given_up;
 mod identify;
 mod sway;
+mod wake;
 mod window;
 
 use std::fs::File;
