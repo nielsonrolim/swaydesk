@@ -18,8 +18,8 @@ Architecture: all
 Pre-Depends: ${misc:Pre-Depends}, swaydesk-dpkg-includes (= ${source:Version})
 Depends: hicolor-icon-theme, ${misc:Depends}
 Recommends: libnotify-bin
-Breaks: swaydesk-desktop (<< 0.1.7~), swaydesk-scripts (<< 0.1.8~)
-Replaces: swaydesk-desktop (<< 0.1.7~), swaydesk-scripts (<< 0.1.8~)
+Breaks: swaydesk-desktop (<< 0.2.3~), swaydesk-scripts (<< 0.1.8~)
+Replaces: swaydesk-desktop (<< 0.2.3~), swaydesk-scripts (<< 0.1.8~)
 Description: Sway desktop components - shared data
  The translations, the Symbols Nerd Font (the icons) and the helper scripts
  and modules more than one component uses, shared by the

@@ -2,6 +2,7 @@
 # Qual GPU a sessão e a gravação de tela usam, a partir do /sys/class/drm.
 # uso: sway-gpu card      a placa da sessão (card1), para o WLR_DRM_DEVICES
 #      sway-gpu render    o render node dela (/dev/dri/renderD128)
+#      sway-gpu login     a única placa que a tela de login abre (a da sessão, se há uma tela para vê-la)
 #      sway-gpu vendor    o fabricante dela (0x8086 Intel, 0x1002 AMD, 0x10de NVIDIA)
 #      sway-gpu vendors   o fabricante de cada placa, sem repetir (para o --check sugerir os drivers)
 #      sway-gpu driver    o driver DRM dela (i915, amdgpu, virtio_gpu...)
@@ -17,8 +18,9 @@
 # 3. a primeira placa com conector (a virtio-gpu e algumas placas ARM não têm boot_vga).
 # A numeração cardN muda entre boots: a pergunta é refeita a cada login.
 # Fica em /usr/local/bin, ao lado do sway-session, que não pode depender da pasta pessoal.
-# O SWAY_DESKTOP_SYS_DRM troca o /sys/class/drm nos testes.
+# O SWAY_DESKTOP_SYS_DRM troca o /sys/class/drm nos testes, e o SWAY_DESKTOP_PROC_LID o /proc/acpi/button/lid.
 drm=${SWAY_DESKTOP_SYS_DRM:-/sys/class/drm}
+lid=${SWAY_DESKTOP_PROC_LID:-/proc/acpi/button/lid}
 
 # card0 card1 ... card10, na ordem numérica, sem os conectores (card0-eDP-1)
 cards() {
@@ -50,6 +52,22 @@ card() {
   done
   for c in $(cards); do
     has_connector "$c" && { echo "$c"; return 0; }
+  done
+  return 1
+}
+
+# A tela de login abre uma placa só: com duas, uma segunda sem 3D fazia o Sway não acender nenhuma. Só responde
+# se há onde vê-la: um conector ligado na placa da sessão, que com a tampa fechada não seja a tela interna. Senão,
+# nada: o Sway abre as placas que achar, como antes
+login() {
+  c=$(card) || return 1
+  for conn in "$drm/$c"-*; do
+    [ "$(cat "$conn/status" 2>/dev/null)" = connected ] || continue
+    case ${conn##*/} in
+      "$c"-eDP-*|"$c"-LVDS-*|"$c"-DSI-*) grep -qs closed "$lid"/*/state && continue ;;
+    esac
+    echo "$c"
+    return 0
   done
   return 1
 }
@@ -125,6 +143,6 @@ encoder() {
 }
 
 case ${1:-} in
-  card|render|vendor|vendors|driver|encoder) "$1" ;;
-  *) echo "usage: sway-gpu card|render|vendor|vendors|driver|encoder" >&2; exit 2 ;;
+  card|login|render|vendor|vendors|driver|encoder) "$1" ;;
+  *) echo "usage: sway-gpu card|login|render|vendor|vendors|driver|encoder" >&2; exit 2 ;;
 esac

@@ -176,6 +176,8 @@ case $pkg in
     done
     # O que os trechos do Sway puro chamam para subir a unidade de cada componente (packaging/snippets)
     install -Dm755 "$root/packaging/snippets/swaydesk-sway-unit" "$dest$libexec/swaydesk-sway-unit"
+    # A placa da sessão: o sway-session (swaydesk-desktop) e a tela de login (swaydesk-greeter) perguntam a ele
+    install -Dm755 "$root/system/usr/local/bin/sway-gpu" "$dest$libexec/sway-gpu"
     # Os ícones do hicolor, aqui porque a Ajuda (swaydesk-help) também os mostra
     for icon in "${HICOLOR_ICONS[@]}"; do
       install -Dm644 "$data/icons/hicolor/scalable/$icon" "$dest/usr/share/icons/hicolor/scalable/$icon"
@@ -282,9 +284,7 @@ case $pkg in
     for name in "${SESSION_SCRIPTS[@]}"; do
       install -Dm755 "$bin/$name" "$dest$libexec/$name"
     done
-    for name in "${SYSTEM_SCRIPTS[@]}"; do
-      install -Dm755 "$root/system/usr/local/bin/$name" "$dest$libexec/$name"
-    done
+    install -Dm755 "$root/system/usr/local/bin/sway-session" "$dest$libexec/sway-session"
     mkdir -p "$dest$share/sway" "$dest$share/waybar"
     package_paths "$root/home/.config/sway/config" > "$dest$share/sway/config"
     mkdir -p "$dest$share/sway/keys"
@@ -381,6 +381,7 @@ case $pkg in
     # no Debian e no Ubuntu; greeter e 1 no Arch (o PKGBUILD passa os dois)
     greeter_user=${SWAYDESK_GREETER_USER:-_greetd} greeter_vt=${SWAYDESK_GREETER_VT:-7}
     files=$root/packaging/files
+    install -Dm755 "$files/greeter-sway-session" "$dest$libexec/greeter-sway"
     install -Dm644 "$files/greeter-sway.conf" "$dest/usr/share/swaydesk-greeter/sway.conf"
     # O XDG_CONFIG_HOME da tela no US internacional: o GTK lê dele a tabela com ' + c dando ç (a do ~/.XCompose)
     install -Dm644 "$root/rust/common/src/intl.XCompose" "$dest/usr/share/swaydesk-greeter/intl/gtk-4.0/Compose"
@@ -396,7 +397,7 @@ case $pkg in
       *) echo "install-tree: SWAYDESK_GREETER_PAM_STACK must be arch or debian" >&2; exit 2 ;;
     esac
     install -Dm644 "$files/greeter-pam-$pam_stack" "$dest/etc/pam.d/swaydesk-greeter"
-    edits=(-e "s|@USER@|$greeter_user|g" -e "s|@VT@|$greeter_vt|g"
+    edits=(-e "s|@USER@|$greeter_user|g" -e "s|@VT@|$greeter_vt|g" -e "s|@LIBEXEC@|$libexec|g"
            -e "s|^@GENERAL@\$|# As sessões das pessoas: o serviço do PAM do pacote (/etc/pam.d/swaydesk-greeter)\\n[general]\\nservice = \"swaydesk-greeter\"\\n|"
            -e "s|^@GREETER_SERVICE@\$|# A sessão da própria tela: o serviço do greetd, sem chaveiro\\nservice = \"greetd\"|")
     sed "${edits[@]}" "$files/greeter-greetd.toml" > "$dest/usr/share/swaydesk-greeter/greetd.toml"

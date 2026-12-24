@@ -1,0 +1,9 @@
+#!/bin/sh
+# O Sway da tela de login (o greetd.toml do pacote chama este arquivo, instalado como greeter-sway): preso à placa
+# principal, a do sway-gpu login. Sem resposta, abre as placas que achar. Um WLR_DRM_DEVICES já posto no serviço do
+# greetd vence.
+gpu="${0%/*}/sway-gpu"
+if [ -z "${WLR_DRM_DEVICES+x}" ] && card=$("$gpu" login 2>/dev/null) && [ -n "$card" ]; then
+  export WLR_DRM_DEVICES="/dev/dri/$card"
+fi
+exec sway "$@"

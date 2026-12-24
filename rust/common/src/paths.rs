@@ -49,7 +49,8 @@ pub fn helper(name: &str) -> PathBuf {
 fn helper_package(name: &str) -> Option<&'static str> {
     Some(match name {
         "session-action" | "waybar-notify" | "sway-terminal" | "sway_i18n.py" | "desktop_config.py" | "sway-i18n.sh" => "swaydesk-common",
-        "waybar-icon-lib" => "swaydesk-common",
+        "waybar-icon-lib" | "sway-gpu" => "swaydesk-common",
+        "greeter-sway" => "swaydesk-greeter",
         "sway-files" => "swaydesk-drawer",
         "sway-nightlight" | "waybar-brightness" => "swaydesk-brightness",
         "sway-osd" | "sway-brightness" => "swaydesk-osd",
