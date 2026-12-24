@@ -134,10 +134,13 @@ exec_always $bin/sway-after-env $bin/sway-autotiling apply
 # --- Regras de janela ---
 for_window [app_id="^(pavucontrol|blueman-manager|nm-connection-editor|org.gnome.Weather)$"] floating enable
 for_window [window_role="pop-up"] floating enable
-# Aviso de compartilhamento do Chromium/Vivaldi: os botões não respondem no Sway; vai para o scratchpad (= "Hide")
-# Só no navegador e no fim do título: uma aba ou um arquivo com esse texto no nome não some
-for_window [app_id="(?i)^(vivaldi|google-chrome|com\.google\.chrome|chromium|brave)" title="(is sharing your screen|está compartilhando sua tela)\.?$"] floating enable, move scratchpad
-for_window [class="(?i)^(vivaldi|google-chrome|chromium|brave)" title="(is sharing your screen|está compartilhando sua tela)\.?$"] floating enable, move scratchpad
+# Aviso de compartilhamento do Chromium, Chrome, Brave e Vivaldi: os botões não respondem no Sway; vai para o
+# scratchpad (= "Hide"). Desde o Chromium 156 a janela vem com o app_id vazio (^$); antes, com o do navegador. Os
+# títulos são os dos pacotes de idioma (en, pt-BR, es e es-419), no fim do título: uma página com esse texto no nome
+# é uma janela com app_id e o nome do navegador depois, e não some
+for_window [app_id="(?i)^(vivaldi|google-chrome|com\.google\.chrome|chromium|brave)" title="(is sharing your screen( and audio)?|está compartilhando sua tela( e áudio)?|está compartiendo (tu pantalla|la pantalla y el audio)|comparte tu pantalla y audio)\.?$"] floating enable, move scratchpad
+for_window [app_id="^$" title="(is sharing your screen( and audio)?|está compartilhando sua tela( e áudio)?|está compartiendo (tu pantalla|la pantalla y el audio)|comparte tu pantalla y audio)\.?$"] floating enable, move scratchpad
+for_window [class="(?i)^(vivaldi|google-chrome|chromium|brave)" title="(is sharing your screen( and audio)?|está compartilhando sua tela( e áudio)?|está compartiendo (tu pantalla|la pantalla y el audio)|comparte tu pantalla y audio)\.?$"] floating enable, move scratchpad
 # Gradia (editor dos screenshots: Ctrl+Print ou Super+Shift+E): flutuante e centralizado
 for_window [app_id="^be\.alexandervanhee\.gradia$"] floating enable, resize set 1400 900, move position center
 # Ajuda do Swaydesk (Super+F1 ou Super+/): flutuante, no centro
