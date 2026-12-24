@@ -2297,6 +2297,10 @@ msgstr "Falta instalar: %s."
 msgid "A recording is already in progress."
 msgstr "Já existe uma gravação em andamento."
 
+#: home/.local/bin/sway-rec
+msgid "Encoded by the processor: no GPU here encodes H.264 by VA-API."
+msgstr "Codificada pelo processador: nenhuma placa de vídeo daqui codifica H.264 por VA-API."
+
 #: home/.local/bin/sway-rec home/.local/bin/sway-shot
 msgid "Could not find the focused screen."
 msgstr "Não foi possível descobrir a tela em foco."
@@ -2339,6 +2343,10 @@ msgid "Could not create %s"
 msgstr "Não foi possível criar %s"
 
 #: home/.local/bin/sway-rec
+msgid "Encoded by the processor: the GPU encoder failed to start."
+msgstr "Codificada pelo processador: o codificador da placa de vídeo falhou ao iniciar."
+
+#: home/.local/bin/sway-rec
 msgid "Incomplete recording"
 msgstr "Gravação incompleta"
 
@@ -2351,10 +2359,6 @@ msgstr "%s pode não abrir."
 #, sh-printf-format
 msgid "%s · audio: %s"
 msgstr "%s · áudio: %s"
-
-#: home/.local/bin/sway-rec
-msgid "Encoded by the processor: no GPU here encodes H.264 by VA-API."
-msgstr "Codificada pelo processador: nenhuma placa de vídeo daqui codifica H.264 por VA-API."
 
 #: home/.local/bin/sway-rec
 msgid "Recording saved"

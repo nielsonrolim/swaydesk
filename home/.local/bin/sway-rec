@@ -87,6 +87,8 @@ check_size() { case $1 in *\ 0x*|*x0) nothing "$(t 'The region is too small.')" 
 
 case ${1:-} in
   stop)
+    # A marca diz à gravação em andamento que quem a encerrou foi a pessoa: ela não recomeça pelo processador
+    { mkdir -p "$state" && : >"$state/stop"; } 2>/dev/null || true
     pkill -INT -u "$UID" -x wf-recorder || true
     exit ;;
   status)
@@ -145,13 +147,17 @@ fi
 
 # A placa que codifica H.264 por VA-API (sway-gpu encoder), antes da seleção: o vainfo não atrasa o
 # começo da gravação. Sem nenhuma, o wf-recorder grava pelo processador, e a notificação final diz
-# isso. O sway-gpu fica em /usr/local/bin (--system) e no repositório, ao lado deste script
+# isso. Nos pacotes, o sway-gpu (do swaydesk-common) fica ao lado deste script; nos dotfiles, em /usr/local/bin
+# (--system) e no repositório
 encoder= cpu_note=
-gpu=$(command -v sway-gpu 2>/dev/null) || gpu=
 self=$(readlink -f "$0" 2>/dev/null) || self=
+gpu=${self%/*}/sway-gpu
+[ -x "$gpu" ] || gpu=$(command -v sway-gpu 2>/dev/null) || gpu=
 [ -n "$gpu" ] || [ -z "$self" ] || gpu="${self%/home/.local/bin/*}/system/usr/local/bin/sway-gpu"
 if [ -n "$gpu" ] && [ -x "$gpu" ]; then
-  encoder=$("$gpu" encoder 2>/dev/null) || { encoder=; cpu_note=1; }
+  encoder=$("$gpu" encoder 2>/dev/null) || {
+    encoder= cpu_note=$(t 'Encoded by the processor: no GPU here encodes H.264 by VA-API.')
+  }
 fi
 
 case $1 in
@@ -200,9 +206,8 @@ esac
 # (17 quadros em 10 s); players e editores esperam taxa constante de uma gravação de tela. O -D sozinho grava a
 # mais de 200 quadros por segundo e ocupa um núcleo inteiro: com 30 quadros por segundo, o custo é de 1 a 2 s de CPU
 args+=(-r 30)
-if [ -n "$encoder" ]; then
-  args+=(-c h264_vaapi -d "$encoder")
-fi
+gpu_args=()
+[ -z "$encoder" ] || gpu_args=(-c h264_vaapi -d "$encoder")
 
 dir="$(xdg-user-dir VIDEOS 2>/dev/null || echo "$HOME/Videos")/Screencasts"
 mkdir -p "$dir" "$state" || fail "$(printf "$(t 'Could not create %s')" "$dir")"
@@ -213,21 +218,36 @@ while [ -e "$file" ]; do
   file="$dir/screencast_${stamp}_$n.mp4"
   n=$((n + 1))
 done
+rm -f "$state/stop"
 date +%s > "$state/start"
 echo "$audio" > "$state/audio"
 refresh
 
-rc=0
-wf-recorder "${args[@]}" -f "$file" </dev/null >"$state/log" 2>&1 9>&- || rc=$?
+# Arquivo com dados não prova sucesso: uma queda no meio deixa um MP4 sem índice,
+# que não abre. Ele é mantido, porque às vezes ainda dá para recuperar algo.
+run() {  # run [opções do codificador]: grava em $file e diz em rc e playable como foi
+  rc=0
+  wf-recorder "${args[@]}" "$@" -f "$file" </dev/null >"$state/log" 2>&1 9>&- || rc=$?
+  playable=1
+  if [ -s "$file" ] && command -v ffprobe >/dev/null; then
+    ffprobe -v error -show_entries format=duration -of csv=p=0 "$file" >/dev/null 2>&1 || playable=0
+  fi
+}
+SECONDS=0
+run "${gpu_args[@]}"
+# A placa que diz codificar e falha ao abrir: recomeça pelo processador, para a gravação não se perder. Só logo no
+# começo, sem um vídeo que abra e sem a pessoa ter mandado parar (o código de saída não diz nada: o wf-recorder sai com 0
+# quando a placa não abre); uma queda depois disso mantém o que já gravou
+if [ -n "$encoder" ] && (( SECONDS < 5 )) && [ ! -e "$state/stop" ] &&
+   { [ ! -s "$file" ] || (( ! playable )); }; then
+  rm -f "$file"
+  cpu_note=$(t 'Encoded by the processor: the GPU encoder failed to start.')
+  mv -f "$state/log" "$state/log.gpu" 2>/dev/null || true  # o erro da GPU, para saber a causa
+  run
+fi
 rm -f "$state/start" "$state/audio"
 refresh
 
-# Arquivo com dados não prova sucesso: uma queda no meio deixa um MP4 sem índice,
-# que não abre. Ele é mantido, porque às vezes ainda dá para recuperar algo.
-playable=1
-if [ -s "$file" ] && command -v ffprobe >/dev/null; then
-  ffprobe -v error -show_entries format=duration -of csv=p=0 "$file" >/dev/null 2>&1 || playable=0
-fi
 if [ ! -s "$file" ]; then
   rm -f "$file"
   notify -i dialog-error "$(t 'Recording failed')" "$(tail -n 3 "$state/log")"
@@ -235,7 +255,7 @@ elif [ "$rc" -ne 0 ] || [ "$playable" -eq 0 ]; then
   notify -i dialog-warning "$(t 'Incomplete recording')" "$(printf "$(t '%s may not open.')" "${file/#$HOME/\~}") $(tail -n 1 "$state/log")"
 else
   body=$(printf "$(t '%s · audio: %s')" "${file/#$HOME/\~}" "$audio")
-  [ -z "$cpu_note" ] || body+=$'\n'$(t 'Encoded by the processor: no GPU here encodes H.264 by VA-API.')
+  [ -z "$cpu_note" ] || body+=$'\n'$cpu_note
   # Um clique no aviso abre o vídeo no player padrão. Em segundo plano: a espera pelo clique dura até o aviso
   # fechar, e o painel não espera por ela. Sem o sway-notify-open ao lado (uma cópia solta do script), o aviso de
   # sempre, sem o clique

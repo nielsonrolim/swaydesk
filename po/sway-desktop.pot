@@ -2286,6 +2286,10 @@ msgstr ""
 msgid "A recording is already in progress."
 msgstr ""
 
+#: home/.local/bin/sway-rec
+msgid "Encoded by the processor: no GPU here encodes H.264 by VA-API."
+msgstr ""
+
 #: home/.local/bin/sway-rec home/.local/bin/sway-shot
 msgid "Could not find the focused screen."
 msgstr ""
@@ -2328,6 +2332,10 @@ msgid "Could not create %s"
 msgstr ""
 
 #: home/.local/bin/sway-rec
+msgid "Encoded by the processor: the GPU encoder failed to start."
+msgstr ""
+
+#: home/.local/bin/sway-rec
 msgid "Incomplete recording"
 msgstr ""
 
@@ -2339,10 +2347,6 @@ msgstr ""
 #: home/.local/bin/sway-rec
 #, sh-printf-format
 msgid "%s · audio: %s"
-msgstr ""
-
-#: home/.local/bin/sway-rec
-msgid "Encoded by the processor: no GPU here encodes H.264 by VA-API."
 msgstr ""
 
 #: home/.local/bin/sway-rec
