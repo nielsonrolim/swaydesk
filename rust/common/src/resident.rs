@@ -207,6 +207,34 @@ mod tests {
         assert!(!runs_as(OsStr::new(""), "sway-osd-bar"));
     }
 
+    /// Um processo do teste, morto e colhido mesmo se um assert falhar antes
+    struct Spawned(std::process::Child);
+
+    impl Drop for Spawned {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// Sobe o comando e espera o nome aparecer no cmdline dele: o spawn volta quando o exec fecha o pipe (CLOEXEC),
+    /// um instante antes de o argv novo poder ser lido no /proc
+    fn spawned(command: &mut std::process::Command, name: &str) -> Spawned {
+        let child = Spawned(command.spawn().unwrap());
+        let path = format!("/proc/{}/cmdline", child.0.id());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !std::fs::read(&path)
+            .unwrap()
+            .split(|b| *b == 0)
+            .take(2)
+            .any(|arg| Path::new(OsStr::from_bytes(arg)).file_name() == Some(OsStr::new(name)))
+        {
+            assert!(Instant::now() < deadline, "{name} never showed in {path}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        child
+    }
+
     #[test]
     fn live_pid_checks_the_program_name() {
         let dir = tmp("pid");
@@ -229,31 +257,29 @@ mod tests {
         let dir = tmp("notify");
         let name = "waybar-media";
         // O sleep morre com o SIGUSR1 (ação padrão), o que prova que o aviso chegou
-        let mut by_argv0 = std::process::Command::new("sleep").arg0(name).arg("30").spawn().unwrap();
+        let mut by_argv0 = spawned(std::process::Command::new("sleep").arg0(name).arg("30"), name);
         let script = dir.join(name);
         std::fs::write(&script, "sleep 30\n").unwrap();
-        let mut by_argv1 = std::process::Command::new("sh").arg(&script).spawn().unwrap();
-        let mut other = std::process::Command::new("sleep").arg("30").spawn().unwrap();
-        // O sh do segundo precisa ter lido o script; o cmdline já vale desde o exec
+        let mut by_argv1 = spawned(std::process::Command::new("sh").arg(&script), name);
+        let other = spawned(std::process::Command::new("sleep").arg("30"), "sleep");
+        // O sh do segundo precisa ter lido o script antes do aviso e da limpeza
         std::thread::sleep(Duration::from_millis(200));
         let write = |file: &str, text: String| std::fs::write(dir.join(file), text).unwrap();
-        write(&format!("{name}.1.pid"), by_argv0.id().to_string());
-        write(&format!("{name}.2.pid"), by_argv1.id().to_string());
-        write(&format!("{name}.3.pid"), other.id().to_string());
+        write(&format!("{name}.1.pid"), by_argv0.0.id().to_string());
+        write(&format!("{name}.2.pid"), by_argv1.0.id().to_string());
+        write(&format!("{name}.3.pid"), other.0.id().to_string());
         write(&format!("{name}.4.pid"), "garbage".into());
         write(&format!("{name}.5.pid"), "2147483000".into());
-        write(&format!("{name}.pid"), by_argv0.id().to_string()); // o do residente, fora do "<nome>.*.pid"
-        write("waybar-volume.6.pid", by_argv0.id().to_string()); // outro módulo
+        write(&format!("{name}.pid"), by_argv0.0.id().to_string()); // o do residente, fora do "<nome>.*.pid"
+        write("waybar-volume.6.pid", by_argv0.0.id().to_string()); // outro módulo
         assert_eq!(notify_icons_in(&dir, name), 2);
-        assert_eq!(by_argv0.wait().unwrap().signal(), Some(libc::SIGUSR1));
-        assert_eq!(by_argv1.wait().unwrap().signal(), Some(libc::SIGUSR1));
+        assert_eq!(by_argv0.0.wait().unwrap().signal(), Some(libc::SIGUSR1));
+        assert_eq!(by_argv1.0.wait().unwrap().signal(), Some(libc::SIGUSR1));
         let left: std::collections::BTreeSet<String> =
             std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
         // Os vivos ficam; os de PID morto, lixo e outro programa somem
         let expected = [name.to_string(), format!("{name}.1.pid"), format!("{name}.2.pid"), format!("{name}.pid"), "waybar-volume.6.pid".into()];
         assert_eq!(left, expected.into_iter().collect());
-        let _ = other.kill();
-        let _ = other.wait();
         assert_eq!(notify_icons_in(&dir.join("missing"), name), 0);
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -270,24 +296,22 @@ mod tests {
         let run = |dir: &Path, rust: bool| -> (std::collections::BTreeSet<String>, Option<i32>) {
             let icon_script = dir.join(name);
             std::fs::write(&icon_script, "sleep 30\n").unwrap();
-            let mut icon = std::process::Command::new("sh").arg(&icon_script).spawn().unwrap();
-            let mut other = std::process::Command::new("sleep").arg("30").spawn().unwrap();
+            let mut icon = spawned(std::process::Command::new("sh").arg(&icon_script), name);
+            let other = spawned(std::process::Command::new("sleep").arg("30"), "sleep");
             std::thread::sleep(Duration::from_millis(200));
             let write = |file: &str, text: String| std::fs::write(dir.join(file), text).unwrap();
-            write(&format!("{name}.1.pid"), icon.id().to_string());
-            write(&format!("{name}.2.pid"), other.id().to_string());
+            write(&format!("{name}.1.pid"), icon.0.id().to_string());
+            write(&format!("{name}.2.pid"), other.0.id().to_string());
             write(&format!("{name}.3.pid"), "garbage".into());
             write(&format!("{name}.4.pid"), "2147483000".into());
-            write("waybar-volume.5.pid", icon.id().to_string());
+            write("waybar-volume.5.pid", icon.0.id().to_string());
             if rust {
                 notify_icons_in(dir, name);
             } else {
                 let status = std::process::Command::new("bash").arg(&script).arg(name).env("XDG_RUNTIME_DIR", dir).status().unwrap();
                 assert!(status.success());
             }
-            let signal = icon.wait().unwrap().signal();
-            let _ = other.kill();
-            let _ = other.wait();
+            let signal = icon.0.wait().unwrap().signal();
             let left = std::fs::read_dir(dir)
                 .unwrap()
                 .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -381,11 +405,10 @@ mod tests {
         assert!(!names_another(&file, name));
         write_pid(&file).unwrap(); // este processo
         assert!(!names_another(&file, &own_name()));
-        let mut other = std::process::Command::new("sleep").arg0(name).arg("30").spawn().unwrap();
-        std::fs::write(&file, other.id().to_string()).unwrap();
+        let other = spawned(std::process::Command::new("sleep").arg0(name).arg("30"), name);
+        std::fs::write(&file, other.0.id().to_string()).unwrap();
         assert!(names_another(&file, name));
-        other.kill().unwrap();
-        other.wait().unwrap();
+        drop(other);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
