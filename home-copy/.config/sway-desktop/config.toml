@@ -49,8 +49,9 @@ components = "auto"
 # e swaymsg reload. O config.d/99-local.conf vale mais que qualquer perfil
 shortcuts = "swaydesk"
 
-# A organização automática das janelas: "none" (a manual do Sway) ou "spiral" (o autotiling, se instalado, que
-# alterna a divisão a cada janela pelo formato da janela, e pode desfazer uma divisão escolhida à mão). Vale no swaymsg reload
+# A organização automática das janelas: "none" (a manual do Sway), "spiral" (o autotiling, se instalado, que
+# alterna a divisão a cada janela pelo formato da janela, e pode desfazer uma divisão escolhida à mão) ou
+# "main-stack" (principal à esquerda, com a janela mais nova, e as outras empilhadas à direita). Vale no swaymsg reload
 # auto_tiling = "spiral"
 # Só nestas áreas de trabalho (os números); sem a linha, em todas.
 # auto_tiling_workspaces = [1, 3]

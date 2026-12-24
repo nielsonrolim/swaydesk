@@ -1,0 +1,26 @@
+.TH SWAYDESK-MAIN-STACK 1 2026-12-24 "swaydesk 0.2.3" "Sway desktop components"
+.SH NAME
+swaydesk\-main\-stack \- keep the windows of Sway as a main area and a stack
+.SH SYNOPSIS
+.B swaydesk\-main\-stack
+.RB [ \-w
+.IR NUMBER ...]
+.SH DESCRIPTION
+Keeps each workspace on screen with one window in a main area on the left and the others stacked on the right. A new window takes the main area; when the main window closes, the first of the stack moves up. The width you give the main area stays.
+.PP
+The plain move commands change the order: left takes a stack window to the main area, right swaps the main window with the first of the stack, up and down reorder the stack. Any other move goes back. A tabbed or stacking stack stays so; tabs or a split in the main area pause the workspace until you undo them. A tabbed or stacking group other than the stack leaves the workspace as it is. Plain splits already there are rearranged the first time, and again after the program restarts. Floating windows are left out, and nothing changes while a window is fullscreen.
+.PP
+In the Swaydesk session, set auto_tiling = "main\-stack" in the configuration instead of starting it: see
+.BR swaydesk\-desktop\-config (1).
+It talks to Sway through its IPC socket
+.RB ( SWAYSOCK )
+and exits when Sway does.
+.SH OPTIONS
+.TP
+.BI \-w " NUMBER" ...
+Arrange only the workspaces with these numbers.
+.SH EXIT STATUS
+0 when Sway exits, 1 if Sway does not answer or the event subscription ends, 2 on a usage error.
+.SH SEE ALSO
+.BR swaydesk (7),
+.BR sway (5)

@@ -1,0 +1,16 @@
+[package]
+name = "swaydesk-main-stack"
+description = "Auto-tiling principal e pilha no Sway: a janela nova vira a principal, o resto empilha à direita"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "swaydesk-main-stack"
+path = "src/main.rs"
+
+[dependencies]
+swaydesk-common.workspace = true
+swaydesk-main-stack-logic = { path = "../main-stack-logic" }
+serde_json.workspace = true

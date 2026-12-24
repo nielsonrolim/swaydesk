@@ -1543,6 +1543,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "swaydesk-main-stack"
+version = "0.2.3"
+dependencies = [
+ "serde_json",
+ "swaydesk-common",
+ "swaydesk-main-stack-logic",
+]
+
+[[package]]
+name = "swaydesk-main-stack-logic"
+version = "0.2.3"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "swaydesk-media"
 version = "0.2.3"
 dependencies = [

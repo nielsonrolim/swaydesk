@@ -21,6 +21,8 @@ swaydesk-language: language
 swaydesk-help: help
 # A camada que fecha o lançador (o rofi do sway-launcher, no swaydesk-desktop) com um clique fora dele
 swaydesk-click-catcher: click-catcher
+# O "principal e pilha" (auto_tiling = "main-stack")
+swaydesk-main-stack: main-stack
 swaydesk-capture: capture
 swaydesk-theme-tool: theme desktop-config
 swaydesk-portal: portal

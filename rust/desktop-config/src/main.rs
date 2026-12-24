@@ -191,7 +191,7 @@ const USAGE: &str = concat!(
     "       swaydesk-desktop-config css            prints the accent colors as GTK CSS\n",
     "       swaydesk-desktop-config enabled NAME   exits 0 if the component is on in [enabled], 1 if not\n",
     "       swaydesk-desktop-config waybar [MODEL] writes the Waybar config without the components turned off\n",
-    "       swaydesk-desktop-config set auto_tiling VALUE  writes none or spiral to config.toml\n",
+    "       swaydesk-desktop-config set auto_tiling VALUE  writes none, spiral or main-stack to config.toml\n",
     "       swaydesk-desktop-config set auto_tiling_workspaces 1,3|all  the workspaces it applies to\n",
     "       swaydesk-desktop-config setup          at each login in the Swaydesk session",
 );
@@ -226,7 +226,11 @@ fn set_option(file: &Path, key: &str, value: &str) -> Result<(), (u8, String)> {
         return Err((2, format!("set only takes {}, not {key}", names.join(", "))));
     };
     if !values.contains(&value) {
-        return Err((2, format!("invalid {key}: {value} (use {})", values.join(" or "))));
+        let allowed = match values.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+            _ => values.concat(),
+        };
+        return Err((2, format!("invalid {key}: {value} (use {allowed})")));
     }
     let edit = Edit::Set(key.to_string(), Value::Str(value.to_string()));
     config_edit::write(file, &[edit]).map_err(|err| (1, err))
@@ -382,7 +386,7 @@ mod tests {
                    "# meu\naccent = \"#aabbcc\"\nauto_tiling = \"none\"\n[enabled]\ndock = false\n");
         // Valor ou chave que não vale: nada muda
         assert_eq!(set_option(&file, "auto_tiling", "grid"),
-                   Err((2, "invalid auto_tiling: grid (use none or spiral)".to_string())));
+                   Err((2, "invalid auto_tiling: grid (use none, spiral or main-stack)".to_string())));
         assert_eq!(set_option(&file, "accent", "#000000"), Err((2, "set only takes auto_tiling, auto_tiling_workspaces, not accent".to_string())));
         assert!(std::fs::read_to_string(&file).unwrap().contains("auto_tiling = \"none\""));
         // Um arquivo que não é TOML é da pessoa: fica como está

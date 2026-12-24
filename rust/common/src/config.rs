@@ -18,9 +18,9 @@ const KNOWN: &[&str] = &[
     "lock_after", "screen_off_after", "suspend_after", "auto_tiling",
     "auto_tiling_workspaces",
 ];
-/// A organização automática das janelas (o auto_tiling): "none" ou "spiral" (o autotiling da distro). O AUTO_TILING
+/// A organização automática das janelas (o auto_tiling): "none", "spiral" (o autotiling da distro) ou "main-stack" (o swaydesk-main-stack). O AUTO_TILING
 /// do Python.
-pub const AUTO_TILING: &[&str] = &["none", "spiral"];
+pub const AUTO_TILING: &[&str] = &["none", "spiral", "main-stack"];
 /// As chaves do [enabled]: os componentes da sessão que podem ser desligados (o ENABLED_KEYS do Python). O
 /// external_gpu (as outras placas, para o monitor ligado a elas) é lido pelo sway-session, antes do Sway.
 pub const ENABLED_KEYS: &[&str] = &[
@@ -604,7 +604,7 @@ pub fn parse_config(text: &str) -> (Config, Vec<String>) {
             )),
             "shortcuts" => config.shortcuts = value.to_string(),
             "auto_tiling" if !AUTO_TILING.contains(&value) => {
-                warnings.push(format!("config: invalid auto_tiling: {value} (use none or spiral)"))
+                warnings.push(format!("config: invalid auto_tiling: {value} (use none, spiral or main-stack)"))
             }
             "auto_tiling" => config.auto_tiling = value.to_string(),
             "power_profiles_in_system" if !crate::power::IN_SYSTEM.contains(&value) => warnings.push(format!(
@@ -1531,9 +1531,11 @@ mod tests {
         assert_eq!(parse_config("").0.auto_tiling, "none");
         let (config, warnings) = parse_config("auto_tiling = \"spiral\"");
         assert_eq!((config.auto_tiling.as_str(), warnings.len()), ("spiral", 0));
+        let (config, warnings) = parse_config("auto_tiling = \"main-stack\"");
+        assert_eq!((config.auto_tiling.as_str(), warnings.len()), ("main-stack", 0));
         let (config, warnings) = parse_config("auto_tiling = \"grid\"");
         assert_eq!(config.auto_tiling, "none");
-        assert_eq!(warnings, ["config: invalid auto_tiling: grid (use none or spiral)"]);
+        assert_eq!(warnings, ["config: invalid auto_tiling: grid (use none, spiral or main-stack)"]);
         assert_eq!(parse_config("auto_tiling = true").1, ["config: invalid value in auto_tiling"]);
     }
 

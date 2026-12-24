@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # A organização automática das janelas (o auto_tiling do config.toml): "spiral" roda o autotiling da distro, que
-# alterna a divisão a cada janela; "none" (o padrão) deixa o tiling manual do Sway. O config do Sway o chama por
+# alterna a divisão a cada janela; "main-stack" roda o swaydesk-main-stack (principal e pilha); "none" (o padrão) deixa
+# o tiling manual do Sway. O config do Sway o chama por
 # exec_always: vale no login e a cada swaymsg reload.
 #   - Só para o que ele mesmo iniciou nesta sessão (o PID num arquivo por SWAYSOCK, no XDG_RUNTIME_DIR).
-#   - Um autotiling (ou autotiling-rs) que a pessoa inicia no config dela fica como está: não sobe um segundo, que
-#     brigaria com o dela, nem o para.
-#   - Para iniciar, ele vira o autotiling (exec); o autotiling sai sozinho quando o Sway sai.
+#   - Um autotiling (ou autotiling-rs, ou swaydesk-main-stack) que a pessoa inicia no config dela fica como está: não
+#     sobe um segundo, que brigaria com o dela, nem o para.
+#   - Para iniciar, ele vira o programa (exec), que sai sozinho quando o Sway sai.
 # uso: sway-autotiling apply
 set -uo pipefail
 self=$(readlink -f "$0")
@@ -33,13 +34,16 @@ sibling() {
 }
 pidfile=$XDG_RUNTIME_DIR/swaydesk-autotiling-${SWAYSOCK##*/}.pid
 
-# O PID é um autotiling desta sessão: a linha de comando e o SWAYSOCK. Um arquivo velho pode apontar para outro
+# O que arruma as janelas, de qualquer um dos dois valores
+program='(^|/)(autotiling(-rs)?|swaydesk-main-stack)'
+
+# O PID é um deles, desta sessão: a linha de comando e o SWAYSOCK. Um arquivo velho pode apontar para outro
 # processo, que nunca é tocado
 is_autotiling_here() {
   local args environ
-  args=$(tr '\0' ' ' <"$proc/$1/cmdline" 2>/dev/null) || return 1
-  [[ $args =~ (^|/)autotiling(-rs)?\  ]] || return 1
-  environ=$(tr '\0' '\n' <"$proc/$1/environ" 2>/dev/null) || return 1
+  args=$(tr '\0' ' ' 2>/dev/null <"$proc/$1/cmdline") || return 1
+  [[ $args =~ $program\  ]] || return 1
+  environ=$(tr '\0' '\n' 2>/dev/null <"$proc/$1/environ") || return 1
   grep -qxF "SWAYSOCK=$SWAYSOCK" <<<"$environ"
 }
 
@@ -57,39 +61,46 @@ for number in "${listed[@]}"; do
   [[ $number =~ ^[0-9]+$ ]] && workspaces+=("$number")
 done
 
-# A primeira linha é o PID; a segunda, as áreas com que ele foi iniciado
+# A primeira linha é o PID; a segunda, o valor e as áreas com que ele foi iniciado
 own= started=
 [[ -r $pidfile ]] && { read -r own; read -r started; } <"$pidfile"
 [[ $own =~ ^[0-9]+$ ]] && is_autotiling_here "$own" || own=
 
-if [[ $value != spiral ]]; then
+case $value in
+  spiral) command=autotiling ;;
+  main-stack) command=swaydesk-main-stack ;;
+  *) command= ;;
+esac
+# Sem espaço no fim: o read o tiraria, e todo reload reiniciaria
+wanted=$value${workspaces[*]:+ ${workspaces[*]}}
+if [[ -z $command ]]; then
   [[ -z $own ]] || kill "$own" 2>/dev/null
   rm -f "$pidfile"
   exit 0
 fi
 if [[ -n $own ]]; then
-  [[ $started != "${workspaces[*]}" ]] || exit 0
-  # A lista mudou: o antigo sai antes de o novo entrar (até 2 s), senão o pgrep o acharia e não iniciaria
+  [[ $started != "$wanted" ]] || exit 0
+  # O valor ou a lista mudou: o antigo sai antes de o novo entrar (até 2 s), senão o pgrep o acharia e não iniciaria
   kill "$own" 2>/dev/null
   for _ in {1..20}; do
     is_autotiling_here "$own" || break
     sleep 0.1
   done
 fi
-if ! command -v autotiling >/dev/null; then
-  note "auto_tiling = \"spiral\", but autotiling is not installed"
+if ! command -v "$command" >/dev/null; then
+  note "auto_tiling = \"$value\", but $command is not installed"
   exit 0
 fi
 # No login, o exec do config da pessoa vem depois do nosso: um instante para o dela aparecer
 sleep "${SWAY_DESKTOP_AUTOTILING_WAIT:-2}"
-for pid in $(pgrep -u "$(id -u)" -f '(^|/)autotiling(-rs)?( |$)'); do
+for pid in $(pgrep -u "$(id -u)" -f "$program( |\$)"); do
   if is_autotiling_here "$pid"; then
-    note "an autotiling is already running in this session (PID $pid): not starting another"
+    note "an autotiling or main-stack is already running in this session (PID $pid): not starting another"
     exit 0
   fi
 done
-printf '%s\n%s\n' $$ "${workspaces[*]}" >"$pidfile"
-# O lock não vai para o autotiling: o próximo reload esperaria por ele para sempre.
+printf '%s\n%s\n' $$ "$wanted" >"$pidfile"
+# O lock não vai para o programa: o próximo reload esperaria por ele para sempre.
 # TMPDIR: o autotiling grava (com -w) e apaga (sem -w) um arquivo de nome fixo no temporário; no /tmp, o de outra
 # pessoa do computador o derruba com PermissionError a cada login
-TMPDIR=$XDG_RUNTIME_DIR exec autotiling ${workspaces[@]+-w "${workspaces[@]}"} 9>&-
+TMPDIR=$XDG_RUNTIME_DIR exec "$command" ${workspaces[@]+-w "${workspaces[@]}"} 9>&-

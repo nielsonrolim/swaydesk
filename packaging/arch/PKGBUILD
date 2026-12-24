@@ -8,7 +8,7 @@ pkgbase=swaydesk
 pkgname=(swaydesk-common swaydesk-notifd swaydesk-dock swaydesk-drawer swaydesk-calendar swaydesk-weather
         swaydesk-audio swaydesk-network swaydesk-bluetooth swaydesk-battery swaydesk-brightness
         swaydesk-caffeine swaydesk-system swaydesk-media swaydesk-clipboard swaydesk-osd swaydesk-language
-        swaydesk-switcher swaydesk-help swaydesk-click-catcher swaydesk-capture swaydesk-theme-tool
+        swaydesk-switcher swaydesk-help swaydesk-click-catcher swaydesk-main-stack swaydesk-capture swaydesk-theme-tool
         swaydesk-portal swaydesk-theme-app swaydesk-displays swaydesk-settings swaydesk-session-menu swaydesk-lock
         swaydesk-keyring swaydesk-sessionmgr swaydesk-desktop swaydesk-greeter swaydesk-widgets swaydesk-theme
         swaydesk-session swaydesk-bar swaydesk-apps)
@@ -216,6 +216,12 @@ package_swaydesk-click-catcher() {
   _install swaydesk-click-catcher
 }
 
+package_swaydesk-main-stack() {
+  pkgdesc="Sway desktop components - main and stack window arrangement"
+  depends=("swaydesk-common=$pkgver-$pkgrel" sway glibc libgcc)
+  _install swaydesk-main-stack
+}
+
 package_swaydesk-capture() {
   pkgdesc="Sway desktop components - screenshot and screen recording panels"
   depends=("swaydesk-common=$pkgver-$pkgrel" gtk4 gtk4-layer-shell grim slurp jq glib2 pango glibc libgcc)
@@ -330,6 +336,7 @@ package_swaydesk-desktop() {
            swaydesk-weather swaydesk-audio swaydesk-network swaydesk-bluetooth swaydesk-battery
            swaydesk-brightness swaydesk-caffeine swaydesk-system swaydesk-media swaydesk-clipboard swaydesk-osd
            swaydesk-language swaydesk-switcher swaydesk-help swaydesk-click-catcher swaydesk-capture
+           swaydesk-main-stack
            swaydesk-theme-tool swaydesk-portal swaydesk-theme-app swaydesk-displays swaydesk-settings swaydesk-session-menu
            swaydesk-lock swaydesk-keyring swaydesk-sessionmgr
            sway swaybg swayidle waybar kitty rofi libqalculate jq curl
