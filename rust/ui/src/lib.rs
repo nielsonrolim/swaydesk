@@ -631,7 +631,7 @@ pub fn run_single<T>(
         kill_live_watcher(); // sair pelo SIGTERM não passa pelo close do popup
         ExitCode::SUCCESS
     })();
-    resident::remove_own_pid(&pidfile, program);
+    resident::remove_own_pid_locked(&pidfile, &resident::lockfile(program), program);
     notify();
     code
 }

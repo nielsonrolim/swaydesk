@@ -193,6 +193,108 @@ SH
     "$bin" --run "$action" 2>/dev/null; [ $? -eq 2 ] && ok "--run $action sai com 2" || fail "--run $action não saiu com 2"
   done
   no_action "--run recusado"
+
+  # A segunda barreira: só recusa quem vê OUTRO session-menu vivo no arquivo de PID. Sem ninguém nomeado (arquivo
+  # perdido, vazio ou que não pôde ser gravado), o clique age. Bloquear nunca é barrado. Toda recusa avisa
+  mkdir -p /tmp/fake
+  printf '#!/bin/sh\necho "$*" >> /tmp/notices\n' > /tmp/fake/notify-send
+  chmod +x /tmp/fake/notify-send
+  export PATH=/tmp/fake:$PATH
+  log_file=$XDG_RUNTIME_DIR/waybar-popups.log
+  refused() { grep -c "não é mais o atual" "$log_file" 2>/dev/null; }
+  lock_x=405
+  two() {  # two ARGS...: uma segunda instância de verdade (other) e, por cima, a que o teste clica (pid)
+    rm -f "$pidfile"; menu --confirm reboot --wait; other=$(up)
+    rm -f "$pidfile"; menu "$@"; pid=$(up)
+  }
+  drop_other() { kill "$other" 2>/dev/null; gone "$other" || kill -9 "$other"; rm -f "$pidfile"; }
+  refusal() {  # refusal NOME ANTES: fechou sem agir, pela recusa e avisando
+    [ -n "$pid" ] && gone "$pid" && ok "$1 fecha" || { fail "$1 não fechou"; kill "$pid"; }
+    no_action "$1"
+    [ "$(refused)" -gt "${2:-0}" ] && ok "$1: recusada" || fail "$1: fechou por outro motivo"
+    [ -s /tmp/notices ] && ok "$1: avisa" || fail "$1: sem aviso"
+  }
+  orphan() {  # orphan NOME BOTÃO_X ARGS...: o arquivo nomeia outro vivo, e o clique
+    local name=$1 x=$2; shift 2
+    two "$@"
+    : > /tmp/actions; : > /tmp/notices
+    before=$(refused)
+    echo "$other" > "$pidfile"
+    pointer move "$x" $row_y sleep 100 click sleep 300
+    refusal "$name com outro nomeado" "$before"
+    drop_other
+  }
+  orphan "confirmação de desligar" $accept_x --confirm poweroff --wait
+  orphan "confirmação de reiniciar" $accept_x --confirm reboot --wait
+  orphan "confirmação de sair" $accept_x --confirm logout --wait
+  row_y=370 orphan "menu (suspender)" 640
+
+  # Bloquear age mesmo com outro nomeado
+  two
+  : > /tmp/actions
+  echo "$other" > "$pidfile"
+  pointer move $lock_x 370 sleep 100 click sleep 300
+  wait_for has_action
+  [ "$(actions)" = "lock " ] && ok "bloquear nunca é barrado" || fail "bloquear barrado: '$(actions)'"
+  drop_other
+
+  # A contagem de quem vê outro nomeado não age
+  two --confirm poweroff
+  : > /tmp/actions; : > /tmp/notices
+  before=$(refused)
+  echo "$other" > "$pidfile"
+  sleep 62
+  refusal "contagem com outro nomeado" "$before"
+  drop_other
+
+  # Outro está abrindo (tem a trava) e ainda não gravou o PID dele: quem sai espera a gravação
+  two --confirm poweroff --wait
+  : > /tmp/actions; : > /tmp/notices
+  before=$(refused)
+  exec 9>"$XDG_RUNTIME_DIR/session-menu.lock"; flock 9
+  pointer move $accept_x $row_y sleep 100 click sleep 300
+  echo "$other" > "$pidfile"
+  exec 9>&-
+  refusal "durante a troca" "$before"
+  drop_other
+
+  # Quem sai não mexe no arquivo enquanto outro tem a trava: era o defeito (o apagava depois de o novo gravar)
+  two
+  exec 9>"$XDG_RUNTIME_DIR/session-menu.lock"; flock 9
+  kill "$pid"; sleep 1
+  [ -e "$pidfile" ] && ok "saindo com a trava tomada, o arquivo fica" || fail "apagou o arquivo com a trava tomada"
+  echo "$other" > "$pidfile"
+  exec 9>&-
+  gone "$pid" && [ "$(cat "$pidfile" 2>/dev/null)" = "$other" ] && ok "o arquivo do novo fica" || fail "o arquivo do novo sumiu"
+  drop_other
+
+  # Ninguém nomeado: o clique e a contagem agem
+  nobody() {  # nobody NOME AÇÃO COMANDO_NO_ARQUIVO BOTÃO_X ARGS...
+    local name=$1 want=$2 spoil=$3 x=$4; shift 4
+    rm -f "$pidfile"
+    menu "$@"; pid=$(up)
+    : > /tmp/actions
+    eval "$spoil"
+    [ -z "$x" ] || pointer move "$x" $row_y sleep 100 click sleep 300
+    wait_for has_action
+    [ "$(actions)" = "$want " ] && ok "$name age" || fail "$name: '$(actions)'"
+    gone "$pid" || { fail "$name não fechou"; kill "$pid"; }
+    rm -f "$pidfile"
+  }
+  nobody "sem arquivo de PID, o clique" poweroff 'rm -f "$pidfile"' $accept_x --confirm poweroff --wait
+  nobody "com o arquivo de PID vazio, o clique" reboot ': > "$pidfile"' $accept_x --confirm reboot --wait
+  ticks=700 nobody "sem arquivo de PID, a contagem" poweroff 'rm -f "$pidfile"' "" --confirm poweroff
+  ticks=$((deadline * 10))
+
+  # O arquivo de PID não pôde ser gravado (disco cheio; aqui, uma pasta no lugar)
+  mkdir "$pidfile"
+  : > /tmp/actions
+  menu --confirm poweroff --wait
+  sleep 3
+  pointer move $accept_x $row_y sleep 100 click sleep 300
+  wait_for has_action
+  [ "$(actions)" = "poweroff " ] && ok "sem arquivo de PID gravável, o clique age" || fail "sem arquivo de PID gravável: '$(actions)'"
+  rmdir "$pidfile"
 fi
 
 grep -q "CRITICAL\|Traceback" /tmp/menu.log && { fail "avisos no log"; cat /tmp/menu.log; }

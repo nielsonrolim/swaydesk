@@ -125,10 +125,25 @@ pub fn write_pid(pidfile: &Path) -> std::io::Result<()> {
     std::fs::write(pidfile, std::process::id().to_string())
 }
 
+/// Se o arquivo de PID nomeia outro processo vivo deste programa: não este, e não ninguém.
+pub fn names_another(pidfile: &Path, name: &str) -> bool {
+    live_pid(pidfile, name).is_some_and(|pid| pid as u32 != std::process::id())
+}
+
 /// Apaga o arquivo de PID, só se ainda for o deste processo.
 pub fn remove_own_pid(pidfile: &Path, name: &str) {
     if live_pid(pidfile, name) == Some(std::process::id() as i32) {
         let _ = std::fs::remove_file(pidfile);
+    }
+}
+
+/// O remove_own_pid de quem já soltou a trava (o run_single). Sem ela, o que abre no lugar deste grava o PID
+/// entre a conferência e o apagamento, e fica sem arquivo: não fecha mais, e uma confirmação assim ainda age no
+/// fim da contagem. Sem a trava no prazo, o arquivo fica: velho, o live_pid o descarta. Quem segura a trava a
+/// vida toda usa o remove_own_pid (pedi-la de novo aqui esperaria por si mesmo)
+pub fn remove_own_pid_locked(pidfile: &Path, lock: &Path, name: &str) {
+    if let Some(_lock) = take_lock(lock, Duration::from_secs(2)) {
+        remove_own_pid(pidfile, name);
     }
 }
 
@@ -325,6 +340,52 @@ mod tests {
         write_pid(&file).unwrap();
         remove_own_pid(&file, &own_name());
         assert!(!file.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Quem está abrindo segura a trava entre o sinal ao aberto e a gravação do PID dele: a limpeza do antigo
+    /// espera, senão ela confere o arquivo antes da gravação e apaga o do novo depois
+    #[test]
+    fn a_leaving_holder_does_not_touch_the_pidfile_while_another_opens() {
+        let dir = tmp("leaving");
+        let (file, lock) = (dir.join("x.pid"), dir.join("x.lock"));
+        write_pid(&file).unwrap();
+        let opening = take_lock(&lock, Duration::ZERO).unwrap();
+        let (file2, lock2, name) = (file.clone(), lock.clone(), own_name());
+        let leaving = std::thread::spawn(move || remove_own_pid_locked(&file2, &lock2, &name));
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(file.exists(), "removed while another one was opening");
+        std::fs::write(&file, "1").unwrap(); // o PID do novo
+        drop(opening);
+        leaving.join().unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "1");
+        // Sem ninguém abrindo, apaga o próprio
+        write_pid(&file).unwrap();
+        remove_own_pid_locked(&file, &lock, &own_name());
+        assert!(!file.exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn names_another_only_for_a_live_one_of_this_program() {
+        use std::os::unix::process::CommandExt;
+        let dir = tmp("names");
+        let file = dir.join("x.pid");
+        let name = "session-test";
+        assert!(!names_another(&file, name)); // sem arquivo
+        std::fs::write(&file, "").unwrap();
+        assert!(!names_another(&file, name));
+        std::fs::write(&file, "2147483000").unwrap(); // ninguém
+        assert!(!names_another(&file, name));
+        std::fs::write(&file, "1").unwrap(); // outro programa
+        assert!(!names_another(&file, name));
+        write_pid(&file).unwrap(); // este processo
+        assert!(!names_another(&file, &own_name()));
+        let mut other = std::process::Command::new("sleep").arg0(name).arg("30").spawn().unwrap();
+        std::fs::write(&file, other.id().to_string()).unwrap();
+        assert!(names_another(&file, name));
+        other.kill().unwrap();
+        other.wait().unwrap();
         std::fs::remove_dir_all(dir).unwrap();
     }
 

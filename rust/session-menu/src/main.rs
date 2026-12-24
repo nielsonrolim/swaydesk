@@ -161,6 +161,23 @@ fn next_index(current: Option<usize>, right: bool, len: usize) -> usize {
     if right { (i + 1) % len } else { (i + len - 1) % len }
 }
 
+/// Outro session-menu abriu no lugar deste: o arquivo de PID nomeia outro vivo. Com a trava, espera quem está
+/// abrindo gravar o dele. Sem ninguém nomeado (arquivo perdido, vazio ou que não pôde ser gravado), não: recusar aí
+/// deixaria o clique sem efeito e a contagem de um reinício pedido sem cumprir
+fn replaced() -> bool {
+    let _lock = resident::take_lock(&resident::lockfile(PROGRAM), Duration::from_secs(2));
+    resident::names_another(&resident::pidfile(PROGRAM), PROGRAM)
+}
+
+/// Fecha sem agir e avisa: quem pediu a ação não pode achar que ela foi feita
+fn refuse(panel: &ModalPanel, reason: &str) {
+    panel.close(&format!("{reason}: não é mais o atual"));
+    let body = tr("Not done: another session window is open.");
+    if let Err(err) = spawn_detached("notify-send", &["-u", "critical", &tr("Session"), &body]) {
+        eprintln!("{PROGRAM}: notify-send: {err}");
+    }
+}
+
 struct Menu {
     panel: Rc<ModalPanel>,
     buttons: Vec<gtk4::Button>,
@@ -255,6 +272,10 @@ impl Menu {
             return; // já rodou uma ação: duas ativações juntas dariam, por exemplo, dois suspends
         }
         let (action, text, ..) = ACTIONS[i];
+        // O bloqueio nunca é barrado: recusá-lo deixaria a sessão aberta para quem passar
+        if action != "lock" && replaced() {
+            return refuse(&self.panel, action);
+        }
         spawn_action(action, &tr(text));
         self.panel.close(action);
     }
@@ -420,6 +441,10 @@ impl Confirm {
     fn run(&self, reason: &str) {
         if self.panel.is_closing() || self.done.replace(true) {
             return;
+        }
+        // A contagem age sozinha: fora da tela, ninguém a veria para cancelar
+        if (reason == "contagem" && !self.panel.window.is_mapped()) || replaced() {
+            return refuse(&self.panel, reason);
         }
         self.panel.window.set_visible(false);
         let action = offline_updates::confirm(self.bus.as_ref(), &self.plan);

@@ -3403,6 +3403,10 @@ msgid "Shows every notification from %s"
 msgstr "Muestra todas las notificaciones de %s"
 
 #: rust/session-menu/src/main.rs
+msgid "Not done: another session window is open."
+msgstr "No se ha hecho: hay otra ventana de sesión abierta."
+
+#: rust/session-menu/src/main.rs
 msgid "Log out now"
 msgstr "Cerrar sesión ahora"
 
