@@ -37,7 +37,7 @@ const CONFIRM: Duration = Duration::from_secs(3);
 const WIDTH: i32 = 380;
 
 const CSS: &str = r#"
-levelbar trough { min-height: 6px; border-radius: $r-bar; background: #26262a; border: none; padding: 0; }
+levelbar trough { min-height: 6px; border-radius: $r-bar; background: $bg-trough; border: none; padding: 0; }
 levelbar block.filled { border-radius: $r-bar; background: @accent; border: none; }
 levelbar.warn block.filled { background: #f27835; }
 levelbar block.empty { background: transparent; border: none; }

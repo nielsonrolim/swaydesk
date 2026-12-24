@@ -4088,12 +4088,12 @@ msgid "invalid %(key)s: %(value)s"
 msgstr "%(key)s no válido: %(value)s"
 
 #: rust/theme/src/themes.rs
-msgid "Notifications change at the next login"
-msgstr "Las notificaciones cambian en el próximo inicio de sesión"
-
-#: rust/theme/src/themes.rs
 msgid "Sway colors"
 msgstr "colores de Sway"
+
+#: rust/theme/src/themes.rs
+msgid "Some open apps may need to be reopened"
+msgstr "Puede que algunas aplicaciones abiertas deban volver a abrirse"
 
 #: home/.config/sway/keys/base.conf
 msgid "Session and apps"

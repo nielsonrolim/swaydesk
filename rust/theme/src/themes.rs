@@ -1423,7 +1423,7 @@ pub fn apply_components(changes: &[(String, String)]) -> Result<Applied, Error> 
     if !dc::reload_sway() {
         return Ok(Applied { notes: vec![tr("No Sway session: the rest changes when you log in to it")], failures: Vec::new() });
     }
-    Ok(Applied { notes: vec![tr("Notifications change at the next login")], failures: restart_desktop() })
+    Ok(Applied { notes: Vec::new(), failures: restart_desktop() })
 }
 
 /// Grava o cursor_size e o aplica: os arquivos gerados (o seat do Sway e os settings.ini), o gsettings da base do
@@ -1562,7 +1562,7 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
             failures.extend(restart_desktop());
         }
     }
-    notes.push(tr("Notifications change at the next login. Some open apps may need to be reopened"));
+    notes.push(tr("Some open apps may need to be reopened"));
     Ok(Applied { notes, failures })
 }
 

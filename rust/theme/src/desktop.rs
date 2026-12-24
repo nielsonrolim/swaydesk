@@ -16,8 +16,10 @@ use crate::run_timeout;
 
 /// O tema de reserva, quando o da config não está instalado: o adw-gtk3-dark (pacote adw-gtk-theme, dependência do
 /// swaydesk-desktop), que segue a cor de destaque; sem ele, o Adwaita-dark do gnome-themes-extra.
-pub const FALLBACK_THEME: &str = "adw-gtk3-dark";
-pub const LAST_FALLBACK_THEME: &str = "Adwaita-dark";
+pub use swaydesk_common::gtk_theme::{
+    effective_gtk_theme, fallback_theme, fallback_with, snap_theme_prompt, theme_dirs, theme_installed, FALLBACK_THEME,
+    LAST_FALLBACK_THEME,
+};
 /// Gerenciadores de arquivos conhecidos, na ordem da escolha automática, com o .desktop de cada um
 pub use swaydesk_common::config::FILE_MANAGERS;
 /// Sem o tema de ícones da config instalado, o primeiro destes que estiver
@@ -93,58 +95,11 @@ pub fn icon_dirs() -> Vec<PathBuf> {
     vec![home().join(".icons"), data_home().join("icons"), PathBuf::from(system)]
 }
 
-/// Onde ficam os temas GTK, do que vence para o que perde.
-pub fn theme_dirs() -> Vec<PathBuf> {
-    vec![home().join(".themes"), data_home().join("themes"), PathBuf::from("/usr/share/themes")]
-}
-
-pub fn theme_installed(name: &str) -> bool {
-    theme_dirs().iter().any(|base| base.join(name).join("gtk-3.0/gtk.css").is_file())
-}
-
 static DARK_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"-[Dd]ark(-|$)|Nokto").unwrap());
 
 /// Pelo nome, para os temas sem cores no CSS. Os Mint-L-Darker são claros.
 pub fn is_dark(theme: &str) -> bool {
     DARK_NAME.is_match(theme)
-}
-
-/// Onde os snaps ficam montados: /snap (Ubuntu, Debian) ou /var/lib/snapd/snap (Arch, Fedora).
-/// SWAY_SNAP_ROOTS (separados por ':') troca, nos testes.
-fn snap_roots() -> Vec<PathBuf> {
-    match std::env::var_os("SWAY_SNAP_ROOTS") {
-        Some(roots) => std::env::split_paths(&roots).filter(|r| !r.as_os_str().is_empty()).collect(),
-        None => vec![PathBuf::from("/snap"), PathBuf::from("/var/lib/snapd/snap")],
-    }
-}
-
-/// Se o snapd-desktop-integration está instalado (o Ubuntu Desktop). Ele lê o gtk-theme do dconf e, com um tema que
-/// os snaps não têm (o adw-gtk3-dark), avisa "Some required themes are missing" a cada login e abre o polkit ao abrir
-/// um snap, para instalar o snap de terceiros do tema. O Adwaita-dark vem com o gtk-common-themes, e não pede nada.
-/// Só o snapd não basta: sem o snapd-desktop-integration, ninguém pede o tema. Vale para o que ainda não foi gravado:
-/// uma conta que já tem o adw-gtk3-dark na config e no dconf fica com ele se o snap vier depois, de propósito (não dá
-/// para distinguir de uma escolha no app Tema).
-pub fn snap_theme_prompt() -> bool {
-    snap_integration_in(&snap_roots())
-}
-
-fn snap_integration_in(roots: &[PathBuf]) -> bool {
-    roots.iter().any(|root| root.join("snapd-desktop-integration").is_dir())
-}
-
-/// O tema de reserva, dado o que está instalado: o adw-gtk3-dark; o Adwaita-dark sem ele (os dotfiles, sem o pacote)
-/// ou com o snapd-desktop-integration (como na 0.1.3.1).
-pub fn fallback_with(installed: &dyn Fn(&str) -> bool, snaps: bool) -> &'static str {
-    if !snaps && installed(FALLBACK_THEME) { FALLBACK_THEME } else { LAST_FALLBACK_THEME }
-}
-
-/// O tema de reserva que existe (fallback_with).
-pub fn fallback_theme() -> &'static str {
-    fallback_with(&theme_installed, snap_theme_prompt())
-}
-
-pub fn effective_gtk_theme(config: &Config) -> String {
-    if theme_installed(&config.gtk_theme) { config.gtk_theme.clone() } else { fallback_theme().to_string() }
 }
 
 /// O valor de `key=` no começo de uma linha, sem os espaços das pontas.
@@ -223,7 +178,12 @@ pub fn render_template(name: &str, colors: &Palette, config: &Config) -> std::io
     let path = templates().join(name);
     let text = std::fs::read_to_string(&path)
         .map_err(|err| std::io::Error::new(err.kind(), format!("{err}: '{}'", path.display())))?;
-    Ok(fill_template(text, colors, config))
+    let mut colors = colors.clone();
+    // O fundo do terminal não é de um componente
+    if name == "kitty-theme.conf" {
+        colors.look.base = tokens::BASE;
+    }
+    Ok(fill_template(text, &colors, config))
 }
 
 /// As cores, em hexadecimal sem o #, e os cantos ($r-*, que o corners = "square" zera; o tema do rofi). Só os cantos:
@@ -232,7 +192,14 @@ fn fill_template(mut text: String, colors: &Palette, config: &Config) -> String 
     for (key, value) in [("accent", &colors.accent), ("on_accent", &colors.on_accent), ("bright", &colors.bright)] {
         text = text.replace(&format!("{{{{{key}}}}}"), value.trim_start_matches('#'));
     }
-    swaydesk_common::tokens::expand_for(&text, swaydesk_common::tokens::Look { square: config.look().square, opacity: None })
+    let look = tokens::Look { square: config.corners == "square", base: colors.look.base, ..Default::default() };
+    // Os fundos escritos no modelo do rofi e no do gtklock, que o Python também lê: trocados num fundo de outro tema
+    if look.base != tokens::BASE {
+        for (grey, token) in [("#2e2e33", "$bg-menu"), ("#38383d", "$bg-card"), ("#3a3a40", "$bg-card"), ("#8a8a8f", "$dim-card")] {
+            text = text.replace(grey, &tokens::expand_for(token, look));
+        }
+    }
+    tokens::expand_for(&text, look)
 }
 
 /// O settings.ini do GTK 3. prefer-dark sempre 0: os temas escuros já são escuros, e o GTK só lê esse valor ao
@@ -743,9 +710,16 @@ const BAR_TEXT: &[(&str, &str)] = &[
 fn waybar_accent_css(colors: &Palette, config: &Config) -> String {
     const BAR: &str = "window#waybar:not(.no-opacity)";
     let mut css = config::css_colors(colors);
-    if let Some(opacity) = config.component_opacity {
-        let look = config.look();
-        css.push_str(&format!("{BAR} {{ background: {}; }}\n", tokens::panel(opacity)));
+    let look = colors.look;
+    // O style.css tem o fundo de sempre: o do tema, como o component_opacity, só entra se for outro
+    let themed = look.base != tokens::BASE;
+    if themed {
+        let hover = tokens::expand_for("$bg-hover", tokens::Look { opacity: None, ..look });
+        css.push_str(&format!("{BAR} #workspaces button:hover:not(.focused):not(.urgent) {{ background: {hover}; }}\n"));
+    }
+    if config.component_opacity.is_some() || themed {
+        // Sem o component_opacity, os 90% do style.css
+        css.push_str(&format!("{BAR} {{ background: {}; }}\n", look.panel(config.component_opacity.unwrap_or(90))));
         for (selector, color) in BAR_TEXT {
             let color = match *color {
                 "@accent_text" => look.colored_text(&colors.accent, tokens::PANEL),
@@ -1205,17 +1179,27 @@ mod tests {
     use swaydesk_common::config::Effects;
 
     #[test]
-    fn with_snapd_desktop_integration_the_fallback_is_one_the_snaps_have() {
-        let dir = tempdir("snaps");
-        let roots = [dir.join("snap"), dir.join("var-lib-snapd-snap")];
-        std::fs::create_dir_all(dir.join("snap/snapd")).unwrap();
-        assert!(!snap_integration_in(&roots), "só o snapd não pede o tema");
-        std::fs::create_dir_all(dir.join("var-lib-snapd-snap/snapd-desktop-integration")).unwrap();
-        assert!(snap_integration_in(&roots));
-        assert_eq!(fallback_with(&|_| true, false), FALLBACK_THEME);
-        assert_eq!(fallback_with(&|_| false, false), LAST_FALLBACK_THEME);
-        assert_eq!(fallback_with(&|_| true, true), LAST_FALLBACK_THEME);
-        let _ = std::fs::remove_dir_all(&dir);
+    fn on_a_themed_background_the_bar_and_the_menus_take_it() {
+        let config = Config::default();
+        let mut colors = palette(&config);
+        colors.look.base = swaydesk_common::tokens::BASE;
+        let plain = waybar_accent_css(&colors, &config);
+        assert!(!plain.contains("window#waybar"), "{plain}");
+        let rofi = fill_template("bg: #2e2e33f7; field: #3a3a40; input: #38383d;".into(), &colors, &config);
+        assert_eq!(rofi, "bg: #2e2e33f7; field: #3a3a40; input: #38383d;");
+
+        colors.look.base = [34, 34, 38];
+        let css = waybar_accent_css(&colors, &config);
+        assert!(css.contains("\nwindow#waybar:not(.no-opacity) { background: rgba(34, 34, 38, 0.90); }\n"), "{css}");
+        assert!(css.contains("#workspaces button:hover:not(.focused):not(.urgent) { background: #424245; }"), "{css}");
+        let rofi = fill_template("bg: #2e2e33f7; field: #3a3a40; input: #38383d;".into(), &colors, &config);
+        assert_eq!(rofi, "bg: #222226f7; field: #2d2d30; input: #2d2d30;");
+        // O texto apagado do rofi fica sobre o campo: clareado como o dos componentes (Arc-Dark)
+        colors.look.base = [56, 60, 74];
+        let dim = fill_template("dim: #8a8a8f;".into(), &colors, &config);
+        let look = swaydesk_common::tokens::Look { base: colors.look.base, ..Default::default() };
+        assert_eq!(dim, format!("dim: {};", swaydesk_common::tokens::expand_for("$dim-card", look)));
+        assert_ne!(dim, "dim: #8a8a8f;");
     }
 
     #[test]
@@ -1345,9 +1329,11 @@ mod tests {
 
     #[test]
     fn the_bar_follows_the_component_opacity() {
+        // O fundo de sempre, qualquer que seja o tema instalado na máquina do teste
+        let look = |opacity| tokens::Look { opacity, ..Default::default() };
         let css = |component_opacity| {
             let config = Config { component_opacity, ..Config::default() };
-            waybar_accent_css(&palette(&config), &config)
+            waybar_accent_css(&Palette { look: look(component_opacity), ..palette(&config) }, &config)
         };
         // Sem a chave, o arquivo de sempre; com ela, uma regra que vence a do style.css (importado depois)
         assert_eq!(css(None), config::css_colors(&palette(&Config::default())));
@@ -1358,7 +1344,7 @@ mod tests {
             ("#workspaces button.persistent:not(.focused)", "$dim-state"),
             ("#custom-battery.critical", "$danger"),
         ] {
-            let color = tokens::expand_for(token, Config { component_opacity: Some(85), ..Config::default() }.look());
+            let color = tokens::expand_for(token, look(Some(85)));
             let rule = format!("\nwindow#waybar:not(.no-opacity) {selector} {{ color: {color}; }}\n");
             assert!(with_key.contains(&rule), "{with_key}");
         }

@@ -83,7 +83,7 @@ window { background: #1e1e22; }
 .initials { color: @on_accent; font-size: 34px; font-weight: bold; }
 entry.password {
   min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: $r-control;
-  background: #38383d; color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.06);
+  background: $bg-card; color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.06);
   box-shadow: none; caret-color: #ffffff;
 }
 entry.password:focus { border-color: @accent; }
@@ -399,7 +399,7 @@ class LockApp:
         self.photo_path = sl.photo(user)
         self.avatar, self.avatar_text = initials_pixbuf(sl.initials(self.name), AVATAR, self.palette.accent)
         provider = Gtk.CssProvider()
-        provider.load_from_data(dc.expand_tokens(dc.accent_css(self.palette).encode() + CSS, config))
+        provider.load_from_data(dc.expand_tokens(dc.accent_css(self.palette).encode() + CSS, config, dc.theme_base(config)))
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.display = Gdk.Display.get_default()

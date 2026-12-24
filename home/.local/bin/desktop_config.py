@@ -595,18 +595,27 @@ TOKENS = {
     "r-panel": "12px",
     "r-box": "10px",
     "r-control": "8px",
+    "bg-card": "#38383d",
     "bg-lock-media": "rgba(46, 46, 51, 0.85)",
 }
 
 
-def expand_tokens(css, config=Config()):
-    """O CSS (bytes) com cada $nome da tabela trocado pelo valor: com corners = "square", os cantos viram 0. Um $ de
-    outra coisa fica como está."""
+BASE = (46, 46, 51)  # o fundo de sempre, com os valores escritos na tabela
+
+
+def expand_tokens(css, config=Config(), base=None):
+    """O CSS (bytes) com cada $nome da tabela trocado pelo valor: com corners = "square", os cantos viram 0; com o
+    base (theme_base) de outro tema, os fundos saem dele. Um $ de outra coisa fica como está."""
+    tokens = dict(TOKENS)
+    if base and base != BASE:
+        # O cartão: o fundo com 4,8% de branco (o CARD do tokens.rs)
+        tokens["bg-card"] = "#" + "".join(f"{int(v * 0.952 + 255 * 0.048 + 0.5):02x}" for v in base)
+        tokens["bg-lock-media"] = f"rgba({base[0]}, {base[1]}, {base[2]}, 0.85)"
     def value(match):
         name = match[1].decode()
-        if name not in TOKENS:
+        if name not in tokens:
             return match[0]
-        return b"0" if config.corners == "square" and name.startswith("r-") else TOKENS[name].encode()
+        return b"0" if config.corners == "square" and name.startswith("r-") else tokens[name].encode()
 
     return re.sub(rb"\$([a-z0-9-]+)", value, css)
 
@@ -894,6 +903,84 @@ def fallback_theme():
 
 def effective_gtk_theme(config):
     return config.gtk_theme if theme_installed(config.gtk_theme) else fallback_theme()
+
+
+# O contraste mínimo do fundo com o branco: num meio-tom o texto apagado ficaria tão claro quanto o principal
+DARK_ENOUGH = 9.0
+
+
+def _theme_resource(folder):
+    """O gtk.gresource ao lado do gtk.css; None se não houver ou não abrir."""
+    try:
+        from gi.repository import Gio, GLib
+    except ImportError:
+        return None
+    try:
+        return Gio.Resource.load(str(folder / "gtk.gresource"))
+    except GLib.Error:
+        return None
+
+
+def _resource_text(resource, path):
+    if resource is None:
+        return None
+    from gi.repository import Gio, GLib
+    try:
+        return resource.lookup_data(path, Gio.ResourceLookupFlags.NONE).get_data().decode("utf-8", "replace")
+    except GLib.Error:
+        return None
+
+
+def _expanded(css, source, resource, depth=0):
+    """O CSS com cada linha @import trocada pelo que ela importa. source: a pasta do arquivo (Path) ou a do recurso
+    (str, com a barra no fim). Como o expanded do gtk_theme.rs."""
+    out = []
+    for line in css.split("\n"):
+        rest = line.strip()
+        if not rest.startswith("@import"):
+            out.append(line)
+            continue
+        match = re.match(r"""@import\s*(?:url\()?\s*["']?([^"')]+)""", rest)
+        if not match or depth >= 4:
+            continue
+        target = match.group(1)
+        if target.startswith("resource://") or isinstance(source, str):
+            inside = target.removeprefix("resource://") if target.startswith("resource://") else source + target
+            found, after = _resource_text(resource, inside), inside[:inside.rfind("/") + 1]
+        else:
+            file = source / target
+            after = file.parent
+            try:
+                found = file.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                found = None
+        if found is not None:
+            out.append(_expanded(found, after, resource, depth + 1))
+    return "\n".join(out)
+
+
+def theme_base(config):
+    """O fundo (theme_bg_color) do tema em uso, como (r, g, b), se ele é escuro e a cor se lê, seguindo os aliases;
+    None senão. O gtk_theme::base do Rust, para o bloqueio em Python."""
+    try:
+        # No Python 3.13, o is_file levanta numa pasta em que não se entra: o bloqueio fica no cinza, sem morrer
+        theme = effective_gtk_theme(config)
+        path = next((p for base in theme_dirs() if (p := base / theme / "gtk-3.0" / "gtk.css").is_file()), None)
+        css = path.read_text(encoding="utf-8", errors="replace") if path else ""
+    except OSError:
+        return None
+    if "@import" in css:
+        css = _expanded(css, path.parent, _theme_resource(path.parent))
+    name = "theme_bg_color"
+    for _ in range(8):
+        values = re.findall(rf"^\s*@define-color {re.escape(name)} +([^;\n]+);", css, flags=re.M)
+        value = values[-1].strip() if values else ""
+        if not value.startswith("@"):
+            break
+        name = value[1:]
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", value) or contrast_with_white(value) < DARK_ENOUGH:
+        return None
+    return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
 
 
 def icons_wrapper_base():

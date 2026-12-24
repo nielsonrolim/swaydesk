@@ -43,7 +43,7 @@ window { background: transparent; }
 .osd-icon { font-family: "Symbols Nerd Font"; font-size: 18px; min-width: 24px; }
 .osd-value { font-size: 13px; font-feature-settings: "tnum"; }
 .osd progressbar trough {
-  min-height: 6px; min-width: 200px; border-radius: $r-bar; background: #26262a; border: none;
+  min-height: 6px; min-width: 200px; border-radius: $r-bar; background: $bg-trough; border: none;
 }
 /* O Adwaita do GTK 4 dá margin: 0 -1px ao progress: a largura mínima saía -2, com um aviso do GTK */
 .osd progressbar progress { min-height: 6px; border-radius: $r-bar; border: none; margin: 0; background: @accent; }

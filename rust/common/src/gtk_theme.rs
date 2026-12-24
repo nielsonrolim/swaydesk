@@ -1,0 +1,281 @@
+//! A cor de fundo do tema GTK, de onde saem os fundos dos componentes (tokens::Look::base).
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use crate::config::{channels, contrast_with_white, data_home, home, Config};
+
+pub const FALLBACK_THEME: &str = "adw-gtk3-dark";
+pub const LAST_FALLBACK_THEME: &str = "Adwaita-dark";
+
+/// Onde ficam os temas GTK, do que vence para o que perde.
+pub fn theme_dirs() -> Vec<PathBuf> {
+    vec![home().join(".themes"), data_home().join("themes"), PathBuf::from("/usr/share/themes")]
+}
+
+pub fn theme_installed(name: &str) -> bool {
+    theme_dirs().iter().any(|base| base.join(name).join("gtk-3.0/gtk.css").is_file())
+}
+
+/// Onde os snaps ficam montados: /snap (Ubuntu, Debian) ou /var/lib/snapd/snap (Arch, Fedora).
+/// SWAY_SNAP_ROOTS (separados por ':') troca, nos testes.
+fn snap_roots() -> Vec<PathBuf> {
+    match std::env::var_os("SWAY_SNAP_ROOTS") {
+        Some(roots) => std::env::split_paths(&roots).filter(|r| !r.as_os_str().is_empty()).collect(),
+        None => vec![PathBuf::from("/snap"), PathBuf::from("/var/lib/snapd/snap")],
+    }
+}
+
+/// Se o snapd-desktop-integration está instalado (o Ubuntu Desktop). Ele lê o gtk-theme do dconf e, com um tema que
+/// os snaps não têm (o adw-gtk3-dark), avisa "Some required themes are missing" a cada login e abre o polkit ao abrir
+/// um snap, para instalar o snap de terceiros do tema. O Adwaita-dark vem com o gtk-common-themes, e não pede nada.
+/// Só o snapd não basta: sem o snapd-desktop-integration, ninguém pede o tema. Vale para o que ainda não foi gravado:
+/// uma conta que já tem o adw-gtk3-dark na config e no dconf fica com ele se o snap vier depois, de propósito (não dá
+/// para distinguir de uma escolha no app Tema).
+pub fn snap_theme_prompt() -> bool {
+    snap_integration_in(&snap_roots())
+}
+
+fn snap_integration_in(roots: &[PathBuf]) -> bool {
+    roots.iter().any(|root| root.join("snapd-desktop-integration").is_dir())
+}
+
+/// O tema de reserva, dado o que está instalado: o adw-gtk3-dark; o Adwaita-dark sem ele (os dotfiles, sem o pacote)
+/// ou com o snapd-desktop-integration (como na 0.1.3.1).
+pub fn fallback_with(installed: &dyn Fn(&str) -> bool, snaps: bool) -> &'static str {
+    if !snaps && installed(FALLBACK_THEME) { FALLBACK_THEME } else { LAST_FALLBACK_THEME }
+}
+
+/// O tema de reserva que existe (fallback_with).
+pub fn fallback_theme() -> &'static str {
+    fallback_with(&theme_installed, snap_theme_prompt())
+}
+
+pub fn effective_gtk_theme(config: &Config) -> String {
+    if theme_installed(&config.gtk_theme) { config.gtk_theme.clone() } else { fallback_theme().to_string() }
+}
+
+
+/// O fundo (theme_bg_color) do tema, se ele é escuro e a cor se lê: seguindo os aliases (`@outro_nome`), como o do
+/// adw-gtk3. None para um tema claro, sem a cor ou com uma que não é #rrggbb.
+pub fn base_in(theme: &str, dirs: &[PathBuf]) -> Option<[u8; 3]> {
+    let path = dirs.iter().map(|dir| dir.join(theme).join("gtk-3.0/gtk.css")).find(|path| path.is_file())?;
+    // A paleta é montada a cada redesenho (o preview do app Tema): o gtk.css só é lido de novo se mudar
+    let changed = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok()?;
+    CACHE.with(|cache| {
+        if let Some((_, _, base)) = cache.borrow().as_ref().filter(|(p, t, _)| *p == path && *t == changed) {
+            return *base;
+        }
+        let dir = path.parent()?;
+        let resource = gio::Resource::load(dir.join("gtk.gresource")).ok();
+        let css = expanded(&text(&std::fs::read(&path).ok()?), &Source::File(dir.to_path_buf()), resource.as_ref(), 0);
+        let base = defined(&css, "theme_bg_color")
+            .filter(|color| contrast_with_white(color) >= DARK_ENOUGH)
+            .map(|color| channels(&color));
+        *cache.borrow_mut() = Some((path.clone(), changed, base));
+        base
+    })
+}
+
+/// O contraste mínimo do fundo com o branco: num meio-tom, o texto apagado, clareado até se ler, ficaria tão claro
+/// quanto o principal (#dadada).
+const DARK_ENOUGH: f64 = 9.0;
+
+/// (o gtk.css, a data dele, o fundo): a última leitura do base_in.
+type Cached = Option<(PathBuf, SystemTime, Option<[u8; 3]>)>;
+
+thread_local! {
+    static CACHE: RefCell<Cached> = const { RefCell::new(None) };
+}
+
+/// O fundo do tema em uso (base_in), ou o de sempre.
+pub fn base(config: &Config) -> [u8; 3] {
+    base_in(&effective_gtk_theme(config), &theme_dirs()).unwrap_or(crate::tokens::BASE)
+}
+
+/// De onde vem um CSS, para resolver os @import relativos dele.
+enum Source {
+    /// A pasta do arquivo.
+    File(PathBuf),
+    /// A "pasta" do recurso dentro do gtk.gresource do tema, com a barra no fim.
+    Resource(String),
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// O CSS com cada linha @import trocada pelo que ela importa, para as definições valerem na ordem do GTK. O Arc e
+/// outros temas só têm no gtk.css um @import para o gtk.gresource ao lado. O que não se acha (como o Adwaita, que
+/// está dentro da libgtk) fica vazio.
+fn expanded(css: &str, source: &Source, resource: Option<&gio::Resource>, depth: u8) -> String {
+    let mut out = String::new();
+    for line in css.lines() {
+        let Some(rest) = line.trim().strip_prefix("@import") else {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        };
+        let target = rest.trim().trim_start_matches("url(").trim_start_matches(['"', '\'']);
+        let Some(target) = target.split(['"', '\'', ')']).next().filter(|t| !t.is_empty() && depth < 4) else {
+            continue;
+        };
+        let inside = match (target.strip_prefix("resource://"), source) {
+            (Some(path), _) => Some(path.to_string()),
+            (None, Source::Resource(folder)) => Some(format!("{folder}{target}")),
+            (None, Source::File(_)) => None,
+        };
+        let (found, next) = match (inside, source) {
+            (Some(path), _) => {
+                let folder = path[..path.rfind('/').map_or(0, |i| i + 1)].to_string();
+                let data = resource.and_then(|r| r.lookup_data(&path, gio::ResourceLookupFlags::NONE).ok());
+                (data.map(|data| text(&data)), Source::Resource(folder))
+            }
+            (None, Source::File(folder)) => {
+                let file = folder.join(target);
+                let next = Source::File(file.parent().unwrap_or(folder).to_path_buf());
+                (std::fs::read(&file).ok().map(|bytes| text(&bytes)), next)
+            }
+            (None, Source::Resource(_)) => continue,
+        };
+        if let Some(found) = found {
+            out.push_str(&expanded(&found, &next, resource, depth + 1));
+        }
+    }
+    out
+}
+
+/// Um `@define-color nome #rrggbb` do CSS, seguindo até alguns aliases (um ciclo dá None). Vale a última definição.
+fn defined(css: &str, name: &str) -> Option<String> {
+    let mut name = name.to_string();
+    for _ in 0..8 {
+        let value = css.lines().rev().find_map(|line| {
+            let rest = line.trim().strip_prefix("@define-color ")?.strip_prefix(&name)?;
+            rest.strip_prefix(' ')?.split_once(';').map(|(value, _)| value.trim())
+        })?;
+        if let Some(alias) = value.strip_prefix('@') {
+            name = alias.to_string();
+            continue;
+        }
+        let hex = value.strip_prefix('#')?;
+        return (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| value.to_string());
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base_of(css: &str) -> Option<[u8; 3]> {
+        base_of_theme(css, &[], &[])
+    }
+
+    /// Um tema com o gtk.css, outros arquivos ao lado dele e, se houver, um gtk.gresource com estes recursos.
+    fn base_of_theme(css: &str, files: &[(&str, &str)], resources: &[(&str, &str)]) -> Option<[u8; 3]> {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("gtk-theme-{}-{next}", std::process::id()));
+        std::fs::create_dir_all(dir.join("Tema/gtk-3.0")).unwrap();
+        std::fs::write(dir.join("Tema/gtk-3.0/gtk.css"), css).unwrap();
+        for (name, text) in files {
+            std::fs::write(dir.join("Tema/gtk-3.0").join(name), text).unwrap();
+        }
+        if !resources.is_empty() {
+            let mut xml = String::from("<gresources><gresource prefix=\"/tema\">");
+            for (name, text) in resources {
+                std::fs::write(dir.join(name), text).unwrap();
+                xml.push_str(&format!("<file>{name}</file>"));
+            }
+            std::fs::write(dir.join("tema.xml"), xml + "</gresource></gresources>").unwrap();
+            let target = dir.join("Tema/gtk-3.0/gtk.gresource");
+            let status = std::process::Command::new("glib-compile-resources")
+                .arg(format!("--sourcedir={}", dir.display()))
+                .arg(format!("--target={}", target.display()))
+                .arg(dir.join("tema.xml"))
+                .status()
+                .expect("glib-compile-resources");
+            assert!(status.success());
+        }
+        let base = base_in("Tema", std::slice::from_ref(&dir));
+        std::fs::remove_dir_all(dir).unwrap();
+        base
+    }
+
+    #[test]
+    fn with_snapd_desktop_integration_the_fallback_is_one_the_snaps_have() {
+        let dir = std::env::temp_dir().join(format!("gtk-theme-snaps-{}", std::process::id()));
+        let roots = [dir.join("snap"), dir.join("var-lib-snapd-snap")];
+        std::fs::create_dir_all(dir.join("snap/snapd")).unwrap();
+        assert!(!snap_integration_in(&roots), "só o snapd não pede o tema");
+        std::fs::create_dir_all(dir.join("var-lib-snapd-snap/snapd-desktop-integration")).unwrap();
+        assert!(snap_integration_in(&roots));
+        assert_eq!(fallback_with(&|_| true, false), FALLBACK_THEME);
+        assert_eq!(fallback_with(&|_| false, false), LAST_FALLBACK_THEME);
+        assert_eq!(fallback_with(&|_| true, true), LAST_FALLBACK_THEME);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dark_theme_gives_its_background() {
+        assert_eq!(base_of("@define-color theme_bg_color #2E2E33;\n"), Some([46, 46, 51]));
+    }
+
+    #[test]
+    fn an_alias_is_followed() {
+        let css = "@define-color window_bg_color #222226;\n@define-color theme_bg_color @window_bg_color;\n";
+        assert_eq!(base_of(css), Some([34, 34, 38]));
+    }
+
+    #[test]
+    fn a_comment_after_the_colour_is_ignored() {
+        assert_eq!(base_of("@define-color theme_bg_color #222226; /* escuro */\n"), Some([34, 34, 38]));
+    }
+
+    #[test]
+    fn a_background_inside_the_theme_resource_is_found() {
+        // O Arc: o gtk.css só importa, e as cores estão no gtk.gresource
+        let css = "@import url(\"resource:///tema/main.css\");\n";
+        let resources = [("main.css", "@define-color theme_bg_color #383C4A;\n")];
+        assert_eq!(base_of_theme(css, &[], &resources), Some([56, 60, 74]));
+    }
+
+    #[test]
+    fn imports_are_followed_in_their_order() {
+        let files = [("cores.css", "@define-color theme_bg_color #383c4a;\n")];
+        assert_eq!(base_of_theme("@import url(\"cores.css\");", &files, &[]), Some([56, 60, 74]));
+        let css = "@import 'cores.css';\n@define-color theme_bg_color #222226;\n";
+        assert_eq!(base_of_theme(css, &files, &[]), Some([34, 34, 38]));
+        // Dentro do recurso, o caminho relativo é o do próprio recurso
+        let resources = [("main.css", "@import url(\"mais.css\");"), ("mais.css", "@define-color theme_bg_color #222226;")];
+        assert_eq!(base_of_theme("@import url(\"resource:///tema/main.css\");", &[], &resources), Some([34, 34, 38]));
+    }
+
+    #[test]
+    fn an_import_that_loops_or_is_missing_gives_nothing() {
+        let files = [("volta.css", "@import url(\"gtk.css\");")];
+        assert_eq!(base_of_theme("@import url(\"volta.css\");", &files, &[]), None);
+        assert_eq!(base_of_theme("@import url(\"nao-existe.css\");", &[], &[]), None);
+    }
+
+    #[test]
+    fn a_mid_tone_keeps_the_usual_background() {
+        // Sobre ele, o texto apagado ficaria tão claro quanto o principal
+        assert_eq!(base_of("@define-color theme_bg_color #5a5a5a;"), None);
+        assert_eq!(base_of("@define-color theme_bg_color #383c4a;"), Some([56, 60, 74]));
+    }
+
+    #[test]
+    fn a_light_or_unreadable_background_gives_nothing() {
+        for css in [
+            "@define-color theme_bg_color #f6f5f4;",
+            "@define-color theme_bg_color shade(#222226, 1.2);",
+            "@define-color theme_bg_color @theme_bg_color;",
+            "@define-color theme_bg_color @nao_existe;",
+            "@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css\");",
+        ] {
+            assert_eq!(base_of(css), None, "{css}");
+        }
+    }
+}

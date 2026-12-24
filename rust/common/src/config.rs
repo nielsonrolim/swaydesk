@@ -165,14 +165,14 @@ impl Config {
 
     /// O visual dos componentes (os tokens do CSS).
     pub fn look(&self) -> Look {
-        Look { square: self.corners == "square", opacity: self.component_opacity }
+        Look { square: self.corners == "square", opacity: self.component_opacity, base: crate::gtk_theme::base(self) }
     }
 
     /// Os efeitos em vigor: com os cantos retos, o corner_radius padrão vira 0. Escrito ou não: o config.toml modelo
     /// o escreve. Um valor diferente do padrão é escolha do usuário, e vence.
     pub fn window_effects(&self) -> Effects {
         let mut effects = self.effects.clone();
-        if self.look().square && effects.corner_radius == Effects::default().corner_radius {
+        if self.corners == "square" && effects.corner_radius == Effects::default().corner_radius {
             effects.corner_radius = 0;
         }
         effects
@@ -1034,7 +1034,8 @@ mod tests {
 
     #[test]
     fn the_accent_css_styles_the_search_fields() {
-        let colors = palette(&Config::default());
+        // O fundo de sempre, qualquer que seja o tema instalado na máquina do teste
+        let colors = Palette { look: Look::default(), ..palette(&Config::default()) };
         let css = accent_css(&colors);
         assert!(css.starts_with(&css_colors(&colors)));
         assert!(css.ends_with(&crate::tokens::expand(SEARCH_CSS)));
@@ -1042,7 +1043,7 @@ mod tests {
         assert!(SEARCH_CSS.contains(&format!("entry.{SEARCH_CLASS}.{SEARCH_DARK_CLASS} {{ background: $bg-card;")));
         // O destaque como texto: o próprio, e mais claro com o component_opacity
         assert!(css.contains("@define-color accent_text #199ca8;"));
-        let colors80 = palette(&Config { component_opacity: Some(80), ..Config::default() });
+        let colors80 = Palette { look: Look { opacity: Some(80), ..Look::default() }, ..colors.clone() };
         assert!(!accent_css(&colors80).contains("@define-color accent_text #199ca8;"));
         assert!(accent_css(&colors80).contains("@define-color accent #199ca8;"));
         // O waybar/accent.css continua só com as cores
@@ -1092,7 +1093,7 @@ mod tests {
     fn the_accent_css_colors_the_stock_gtk4_widgets() {
         // Os temas do GTK 4 sem libadwaita (o Default do GTK 4.18) não leem o --accent-bg-color: só regras
         // explícitas pintam os widgets. Uma regra por linha, com o destaque.
-        let css = accent_css(&Palette { image_switch: false, ..palette(&Config::default()) });
+        let css = accent_css(&Palette { image_switch: false, look: Look::default(), ..palette(&Config::default()) });
         // Os ligados só sem o :disabled: na prioridade APPLICATION, a regra venceria a do tema para desligado
         for selector in [
             "switch:checked:not(:disabled)",

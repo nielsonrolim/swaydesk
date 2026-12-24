@@ -29,6 +29,7 @@ pub const TOKENS: &[(&str, &str)] = &[
     ("bg-grid-status", "#2e2e33"), // a linha de status da grade
     ("bg-menu", "#2e2e33"), // os menus e popovers
     ("bg-keycap", "#2e2e33"), // as teclas desenhadas
+    ("bg-trough", "#26262a"), // o trilho das barras, dos sliders e dos interruptores
     ("bg-card", "#38383d"), // os cartões, botões e campos dentro de um painel
     ("bg-hover", "#4c4c50"), // o mouse em cima, direto no painel
     ("bg-hover-card", "#4c4c50"), // o mouse em cima, dentro de um cartão
@@ -57,12 +58,23 @@ pub const TOKENS: &[(&str, &str)] = &[
 const TRANSLUCENT: &[&str] = &["bg-popup", "bg-modal", "bg-dock", "bg-grid", "bg-menu"];
 
 /// O visual que a config pede (Config::look); o padrão é o de sempre.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Look {
     /// O corners = "square": cada canto da tabela vira 0 (os círculos não estão nela)
     pub square: bool,
     /// O component_opacity (80 a 100); None: cada fundo com a opacidade de sempre
     pub opacity: Option<u8>,
+    /// O fundo dos componentes: o do tema GTK escuro (gtk_theme::base) ou o BASE
+    pub base: [u8; 3],
+}
+
+/// O fundo de sempre (o do Mint-Y escuro): o de um tema claro ou sem cor legível.
+pub const BASE: [u8; 3] = [46, 46, 51];
+
+impl Default for Look {
+    fn default() -> Look {
+        Look { square: false, opacity: None, base: BASE }
+    }
 }
 
 /// O branco sobre o painel, com o alfa de cada fundo: com o component_opacity, os cartões são um tom claro translúcido,
@@ -103,12 +115,20 @@ impl Look {
         if self.square && name.starts_with("r-") {
             return Some("0".into());
         }
-        let Some(opacity) = self.opacity else { return Some((*value).into()) };
-        if let Some((_, over, minimum)) = LIGHTENED.iter().find(|(token, ..)| *token == name) {
-            return Some(readable(value, opacity, *over, *minimum).into());
+        let value = self.themed(name, value);
+        let lightened = LIGHTENED.iter().find(|(token, ..)| *token == name);
+        let Some(opacity) = self.opacity else {
+            return Some(match lightened {
+                // Um fundo mais claro que o de sempre: o texto apagado sobe até o contraste
+                Some((_, over, minimum)) if self.base != BASE => self.readable(&value, 100, *over, *minimum).into(),
+                _ => value,
+            });
+        };
+        if let Some((_, over, minimum)) = lightened {
+            return Some(self.readable(&value, opacity, *over, *minimum).into());
         }
         Some(match name {
-            _ if TRANSLUCENT.contains(&name) => panel(opacity).into(),
+            _ if TRANSLUCENT.contains(&name) => self.panel(opacity).into(),
             // Fica sobre o painel da grade, com o alfa dele: somado, faria uma faixa
             "bg-grid-status" => "transparent".into(),
             "bg-card" => white(CARD).into(),
@@ -117,24 +137,80 @@ impl Look {
             // Sobre uma linha com o mouse em cima: um tom a menos, para o texto branco continuar legível
             "bg-action" => white(0.04).into(),
             "bg-action-hover" => "rgba(0, 0, 0, 0.08)".into(),
+            "bg-trough" if self.base != BASE => white(CARD).into(),
             "fg-hover" => "#ffffff".into(),
-            _ => (*value).into(),
+            _ => value,
         })
+    }
+
+    /// O valor do token sobre o fundo do tema; no BASE, o escrito na tabela.
+    fn themed(self, name: &str, value: &'static str) -> Cow<'static, str> {
+        // O login roda com outro usuário
+        if self.base == BASE || name == "bg-greeter" {
+            return value.into();
+        }
+        match name {
+            // O trilho é mais escuro que o painel no BASE; num fundo escuro, mais escuro ainda sumiria
+            "bg-card" | "bg-trough" => self.tint(CARD).into(),
+            "bg-hover" | "bg-hover-card" | "bg-action" => self.tint(HOVER).into(),
+            "bg-action-hover" => self.tint(0.211).into(),
+            _ => {
+                let [r, g, b] = self.base;
+                value.replace("#2e2e33", &self.tint(PANEL)).replace("46, 46, 51", &format!("{r}, {g}, {b}")).into()
+            }
+        }
+    }
+
+    /// A cor que os cartões e o mouse em cima somam ao fundo: branco, num fundo escuro (o único por ora).
+    const INK: [f64; 3] = [255.0, 255.0, 255.0];
+
+    /// O fundo com o INK por cima, com o alfa dado.
+    fn tint(self, alpha: f64) -> String {
+        let [r, g, b]: [u8; 3] =
+            std::array::from_fn(|i| (f64::from(self.base[i]) * (1.0 - alpha) + Self::INK[i] * alpha).round() as u8);
+        format!("#{r:02x}{g:02x}{b:02x}")
+    }
+
+    /// O fundo dos painéis com a opacidade dada (em %), para um fundo do CSS.
+    pub fn panel(self, opacity: u8) -> String {
+        let [r, g, b] = self.base;
+        format!("rgba({r}, {g}, {b}, {}.{:02})", opacity / 100, opacity % 100)
+    }
+
+    /// A luminância do fundo: o painel com a opacidade dada sobre um papel de parede branco (o pior caso) e, sobre
+    /// ele, o INK com o alfa `over`.
+    fn behind(self, opacity: u8, over: f64) -> f64 {
+        let alpha = f64::from(opacity) / 100.0;
+        let on_white = self.base.map(|v| f64::from(v) * alpha + 255.0 * (1.0 - alpha));
+        luminance(std::array::from_fn(|i| on_white[i] * (1.0 - over) + Self::INK[i] * over))
+    }
+
+    /// A cor, clareada só até o contraste pedido com o fundo: um cinza anda junto nos três canais; uma cor se mistura
+    /// com branco (a que separa melhor o aviso do perigo). Sem como chegar lá, o branco.
+    fn readable(self, color: &str, opacity: u8, over: f64, minimum: f64) -> String {
+        let from = channels(color);
+        let behind = self.behind(opacity, over);
+        let grey = from[0] == from[1];
+        for step in 0..=255u8 {
+            let step = f64::from(step);
+            let [r, g, b] =
+                from.map(|v| if grey { (v + step).min(255.0) } else { (v + (255.0 - v) * step / 255.0).round() });
+            if (luminance([r, g, b]) + 0.05) / (behind + 0.05) >= minimum {
+                return format!("#{:02x}{:02x}{:02x}", r as u8, g as u8, b as u8);
+            }
+        }
+        "#ffffff".into()
     }
 
     /// Uma cor de texto (#rrggbb, o destaque do usuário) sobre um fundo: com o component_opacity, clareada até o
     /// STATE; sem ele, ela mesma.
     pub fn colored_text(self, color: &str, over: f64) -> String {
         match self.opacity {
-            Some(opacity) => readable(color, opacity, over, STATE),
+            Some(opacity) => self.readable(color, opacity, over, STATE),
+            None if self.base != BASE => self.readable(color, 100, over, STATE),
             None => color.into(),
         }
     }
-}
-
-/// O cinza dos painéis com a opacidade dada (em %), para um fundo do CSS.
-pub fn panel(opacity: u8) -> String {
-    format!("rgba(46, 46, 51, {}.{:02})", opacity / 100, opacity % 100)
 }
 
 fn white(alpha: f64) -> String {
@@ -151,30 +227,6 @@ fn luminance(color: [f64; 3]) -> f64 {
         if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
     });
     0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-/// A luminância do fundo: o painel com a opacidade dada sobre um papel de parede branco (o pior caso) e, sobre ele, o
-/// branco com o alfa `over`.
-fn behind(opacity: u8, over: f64) -> f64 {
-    let alpha = f64::from(opacity) / 100.0;
-    let on_white = [46.0, 46.0, 51.0].map(|v| v * alpha + 255.0 * (1.0 - alpha));
-    luminance(on_white.map(|v| v * (1.0 - over) + 255.0 * over))
-}
-
-/// A cor, clareada só até o contraste pedido com o fundo: um cinza anda junto nos três canais; uma cor se mistura com
-/// branco (a que separa melhor o aviso do perigo). Sem como chegar lá, o branco.
-fn readable(color: &str, opacity: u8, over: f64, minimum: f64) -> String {
-    let from = channels(color);
-    let behind = behind(opacity, over);
-    let grey = from[0] == from[1];
-    for step in 0..=255u8 {
-        let step = f64::from(step);
-        let [r, g, b] = from.map(|v| if grey { (v + step).min(255.0) } else { (v + (255.0 - v) * step / 255.0).round() });
-        if (luminance([r, g, b]) + 0.05) / (behind + 0.05) >= minimum {
-            return format!("#{:02x}{:02x}{:02x}", r as u8, g as u8, b as u8);
-        }
-    }
-    "#ffffff".into()
 }
 
 /// O expand_for com o visual de sempre: a tela de login e o CSS sem cantos.
@@ -232,7 +284,7 @@ mod tests {
     }
 
     fn contrast(color: &str, opacity: u8, over: f64) -> f64 {
-        (luminance(channels(color)) + 0.05) / (behind(opacity, over) + 0.05)
+        (luminance(channels(color)) + 0.05) / (Look::default().behind(opacity, over) + 0.05)
     }
 
     #[test]
@@ -256,7 +308,7 @@ mod tests {
         assert_eq!(expand("$bg-card $bg-hover $bg-hover-card"), "#38383d #4c4c50 #4c4c50");
         for (over, color) in [(CARD, "#38383d"), (HOVER, "#4c4c50")] {
             // 100%: o mesmo cinza, a menos de um nível por canal
-            assert!((behind(100, over) - luminance(channels(color))).abs() < 0.002, "{color}");
+            assert!((Look::default().behind(100, over) - luminance(channels(color))).abs() < 0.002, "{color}");
         }
         // O do mouse em cima, posto sobre o cartão, dá o mesmo que direto no painel
         assert!((1.0 - (1.0 - CARD) * (1.0 - HOVER_ON_CARD) - HOVER).abs() < 1e-9);
@@ -319,6 +371,46 @@ mod tests {
     fn text_without_a_known_marker_is_untouched() {
         for text in ["a { color: @accent; }", "$", "$nope;", "5$", "$R-PANEL", "", "é $ç"] {
             assert_eq!(expand(text), text);
+        }
+    }
+
+
+    fn over(base: [u8; 3]) -> Look {
+        Look { base, ..Look::default() }
+    }
+
+    const ADW: [u8; 3] = [34, 34, 38];
+
+    #[test]
+    fn the_backgrounds_come_from_the_base() {
+        let css = "$bg-grid $bg-menu $bg-grid-status $bg-keycap $bg-dock $bg-lock-media";
+        let adw = "#222226 #222226 #222226 #222226 rgba(34, 34, 38, 0.90) rgba(34, 34, 38, 0.85)";
+        assert_eq!(expand_for(css, over(ADW)), adw);
+        // O login roda com outro usuário: fica como está
+        assert_eq!(expand_for("$bg-greeter", over(ADW)), "rgba(46, 46, 51, 0.88)");
+        assert_eq!(expand_for("$bg-dock", Look { opacity: Some(85), ..over(ADW) }), "rgba(34, 34, 38, 0.85)");
+    }
+
+    #[test]
+    fn the_cards_the_hover_and_the_trough_follow_the_base() {
+        assert_eq!(expand_for("$bg-card $bg-hover $bg-action-hover", over(ADW)), "#2d2d30 #424245 #515154");
+        // No fundo de sempre, os cinzas escritos; o trilho é mais escuro que o painel
+        assert_eq!(expand("$bg-card $bg-action-hover $bg-trough"), "#38383d #5a5a5f #26262a");
+        // Num fundo mais escuro, um trilho ainda mais escuro sumiria: fica mais claro, como um cartão
+        assert_eq!(expand_for("$bg-trough", over(ADW)), "#2d2d30");
+    }
+
+    #[test]
+    fn on_a_lighter_base_the_texts_keep_their_contrast() {
+        let base = [0x38, 0x3c, 0x4a];
+        for (token, on, minimum) in [("dim", PANEL, TEXT), ("dim-card", CARD, STATE), ("warn", PANEL, STATE)] {
+            let color = expand_for(&format!("${token}"), over(base));
+            let ratio = (luminance(channels(&color)) + 0.05) / (over(base).behind(100, on) + 0.05);
+            assert!(ratio >= minimum, "{token} {color}: {ratio}");
+        }
+        // No fundo de sempre, e num mais escuro, os de sempre
+        for base in [BASE, ADW] {
+            assert_eq!(expand_for("$dim $warn $danger", over(base)), "#8a8a8f #f27835 #fc4138", "{base:?}");
         }
     }
 }

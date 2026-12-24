@@ -4049,11 +4049,11 @@ msgid "invalid %(key)s: %(value)s"
 msgstr ""
 
 #: rust/theme/src/themes.rs
-msgid "Notifications change at the next login"
+msgid "Sway colors"
 msgstr ""
 
 #: rust/theme/src/themes.rs
-msgid "Sway colors"
+msgid "Some open apps may need to be reopened"
 msgstr ""
 
 #: home/.config/sway/keys/base.conf

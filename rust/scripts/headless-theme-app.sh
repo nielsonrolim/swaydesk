@@ -266,7 +266,7 @@ for _ in $(seq $ticks); do config | grep -qx 'component_opacity = 90' && break; 
 sleep 2
 shot 17-componentes
 if config | grep -qx 'corners = "square"' && config | grep -qx 'component_opacity = 90' && [ -s /tmp/reloads ] \
-  && grep -q 'window#waybar:not(.no-opacity) { background: rgba(46, 46, 51, 0.90); }' "$HOME/.config/waybar/accent.css"; then
+  && grep -q 'window#waybar:not(.no-opacity) { background: rgba(56, 60, 74, 0.90); }' "$HOME/.config/waybar/accent.css"; then  # o fundo do Arc-Dark
   ok "os cantos e a opacidade gravam as chaves, recarregam o Sway e mudam a barra"
 else
   fail "os componentes: $(config) / reloads: $(cat /tmp/reloads 2>/dev/null | wc -l)"
@@ -277,7 +277,9 @@ sleep 1
 pointer move $((wx + 1232)) $((wy + 409)) sleep 100 click sleep 100
 for _ in $(seq $ticks); do config | grep -qx 'corners = "round"' && break; sleep 0.1; done
 sleep 1
-if ! config | grep -q '^component_opacity' && config | grep -qx 'corners = "round"' && ! grep -q no-opacity "$HOME/.config/waybar/accent.css"; then
+# Com o Arc-Dark a barra segue com o fundo do tema, mesmo sem o component_opacity
+if ! config | grep -q '^component_opacity' && config | grep -qx 'corners = "round"' \
+  && grep -q 'window#waybar:not(.no-opacity) { background: rgba(56, 60, 74, 0.90); }' "$HOME/.config/waybar/accent.css"; then
   ok "desligar a opacidade tira a chave, e os cantos voltam a redondos"
 else
   fail "os componentes não voltaram: $(config)"

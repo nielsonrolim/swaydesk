@@ -64,7 +64,7 @@ window { background: #1e1e22; }
 .initials { color: @on_accent; font-size: 34px; font-weight: bold; }
 entry.lock-password {
   min-width: 260px; min-height: 36px; padding: 0 12px; border-radius: $r-control;
-  background: #38383d; color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.06);
+  background: $bg-card; color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.06);
   box-shadow: none; outline: none; caret-color: #ffffff;
 }
 entry.lock-password:focus-within { border-color: @accent; }
@@ -960,6 +960,14 @@ fn blur_mode(argv0: &str, args: &[String]) -> Option<Result<(), ()>> {
     }
 }
 
+/// O CSS do bloqueio. Ele não segue o component_opacity: o cartão branco translúcido dele ficaria sobre o fundo do
+/// bloqueio, e não sobre um painel.
+fn lock_css(palette: &config::Palette) -> String {
+    let mut palette = palette.clone();
+    palette.look.opacity = None;
+    swaydesk_common::tokens::expand_for(&format!("{}{CSS}", config::accent_css(&palette)), palette.look)
+}
+
 fn main() -> ExitCode {
     // Só o uso (ou a versão), com 0: um --help nunca bloqueia a tela
     swaydesk_common::early_args!(LOCK_USAGE);
@@ -1040,7 +1048,7 @@ fn main() -> ExitCode {
         settings.set_gtk_entry_select_on_focus(false);
     }
     let provider = gtk4::CssProvider::new();
-    provider.load_from_string(&swaydesk_common::tokens::expand_for(&format!("{}{CSS}", config::accent_css(&palette)), palette.look));
+    provider.load_from_string(&lock_css(&palette));
     gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
 
     let user = sl::current_user().unwrap_or(sl::User { name: String::new(), gecos: String::new(), dir: config::home() });
@@ -1229,5 +1237,20 @@ mod tests {
         assert_eq!(other.position(), 3);
         typed.delete_text(0, 1);
         assert_eq!(other.position(), 2);
+    }
+}
+
+#[cfg(test)]
+mod css_tests {
+    use super::*;
+
+    #[test]
+    fn the_password_field_ignores_the_component_opacity() {
+        let config = config::Config { component_opacity: Some(80), ..Default::default() };
+        let mut palette = config::palette(&config);
+        palette.look.base = swaydesk_common::tokens::BASE;
+        let css = lock_css(&palette);
+        assert!(css.contains("background: #38383d;"), "{css}");
+        assert!(!css.contains("rgba(255, 255, 255, 0.048)"), "{css}");
     }
 }

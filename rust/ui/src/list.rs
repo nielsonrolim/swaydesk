@@ -9,7 +9,7 @@ use gtk4::glib;
 /// Os sliders (brilho, volume).
 pub const CSS_SCALE: &str = r#"
 scale { padding: 0 4px; }
-scale trough { min-height: 4px; border-radius: $r-bar-thin; background: #26262a; border: none; }
+scale trough { min-height: 4px; border-radius: $r-bar-thin; background: $bg-trough; border: none; }
 scale highlight { background: @accent; border-radius: $r-bar-thin; }
 scale slider {
   min-width: 14px; min-height: 14px; margin: -6px; border-radius: 7px;
@@ -46,7 +46,7 @@ button.dev {
 }
 .toggle { font-size: 13px; }
 .glyph { font-family: "Symbols Nerd Font"; font-size: 17px; min-width: 24px; }
-switch { background: #26262a; border: none; border-radius: $r-switch-small; min-height: 18px; min-width: 34px; }
+switch { background: $bg-trough; border: none; border-radius: $r-switch-small; min-height: 18px; min-width: 34px; }
 switch:checked { background: @accent; }
 switch:disabled { opacity: 0.5; }
 switch slider {

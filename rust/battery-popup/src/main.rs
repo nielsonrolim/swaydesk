@@ -43,7 +43,7 @@ const CSS: &str = r#"
 .k      { color: $dim-card; font-size: 12px; }
 .v      { font-size: 12px; }
 .axis   { color: $dim-card; font-size: 10px; }
-levelbar trough { min-height: 6px; border-radius: $r-bar; background: #26262a; border: none; padding: 0; }
+levelbar trough { min-height: 6px; border-radius: $r-bar; background: $bg-trough; border: none; padding: 0; }
 levelbar block.filled { border-radius: $r-bar; background: #dadada; border: none; }
 levelbar.power block.filled { background: @accent; }
 levelbar.warning block.filled { background: #f27835; }

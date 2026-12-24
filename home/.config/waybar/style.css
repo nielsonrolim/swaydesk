@@ -10,6 +10,8 @@
   min-height: 0;
 }
 
+/* Com o component_opacity ou um tema GTK escuro, o fundo vem do accent.css. Para ficar com o daqui: "name": "no-opacity"
+   no config da Waybar */
 window#waybar {
   background: rgba(46, 46, 51, 0.90); /* Mint-Y-Dark bg #2e2e33 */
   color: #dadada;

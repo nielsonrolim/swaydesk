@@ -10,6 +10,7 @@ pub mod config;
 pub mod config_edit;
 pub mod cursor;
 pub mod dirs;
+pub mod gtk_theme;
 pub mod paths;
 pub mod power;
 pub mod reference;
