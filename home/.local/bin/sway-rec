@@ -6,6 +6,7 @@
 # O painel de gravação (sway-capture rec, Super+Shift+R) chama este script.
 # Roda sem terminal e com a saída descartada: toda falha precisa virar notificação.
 set -euo pipefail
+born=${EPOCHREALTIME//[!0-9]/}  # microssegundos, para saber se um stop é desta gravação
 state="${XDG_RUNTIME_DIR:-/tmp}/sway-rec"
 if [ -r "${0%/*}/sway-i18n.sh" ]; then . "${0%/*}/sway-i18n.sh"; else t() { printf '%s' "$1"; }; fi
 
@@ -87,8 +88,9 @@ check_size() { case $1 in *\ 0x*|*x0) nothing "$(t 'The region is too small.')" 
 
 case ${1:-} in
   stop)
-    # A marca diz à gravação em andamento que quem a encerrou foi a pessoa: ela não recomeça pelo processador
-    { mkdir -p "$state" && : >"$state/stop"; } 2>/dev/null || true
+    # A marca, com a hora, diz à gravação em andamento que quem a encerrou foi a pessoa: ela não começa nem
+    # recomeça pelo processador
+    { mkdir -p "$state" && printf '%s' "${EPOCHREALTIME//[!0-9]/}" >"$state/stop"; } 2>/dev/null || true
     pkill -INT -u "$UID" -x wf-recorder || true
     exit ;;
   status)
@@ -144,6 +146,14 @@ if ! single sway-rec.lock || recording; then
   ! recording || notify -i dialog-information "$(t 'Recording')" "$(t 'A recording is already in progress.')"
   exit 0
 fi
+
+# Vale o stop dado depois que este script começou, mesmo antes de o wf-recorder existir; a marca de uma gravação
+# anterior é mais velha. Sem apagar a marca: apagá-la engoliria um stop dado enquanto o script ainda começava
+stopped() {
+  local at
+  at=$(cat "$state/stop" 2>/dev/null) && [[ $at =~ ^[0-9]+$ ]] && (( at >= born ))
+}
+too_short() { notify -i dialog-information "$(t 'Recording')" "$(t 'The recording was too short: nothing was saved.')"; exit 0; }
 
 # A placa que codifica H.264 por VA-API (sway-gpu encoder), antes da seleção: o vainfo não atrasa o
 # começo da gravação. Sem nenhuma, o wf-recorder grava pelo processador, e a notificação final diz
@@ -218,16 +228,31 @@ while [ -e "$file" ]; do
   file="$dir/screencast_${stamp}_$n.mp4"
   n=$((n + 1))
 done
-rm -f "$state/stop"
+! stopped || too_short
 date +%s > "$state/start"
 echo "$audio" > "$state/audio"
 refresh
 
 # Arquivo com dados não prova sucesso: uma queda no meio deixa um MP4 sem índice,
 # que não abre. Ele é mantido, porque às vezes ainda dá para recuperar algo.
+# Sem vídeo nenhum: nada escrito, ou só o cabeçalho do MP4, sem trilha (parado antes do primeiro quadro; o ffprobe
+# sai com 0 nele). Um arquivo maior, mesmo sem índice, pode ter o que recuperar e não entra aqui
+no_video() {
+  [ -s "$file" ] || return 0
+  (( $(stat -c %s "$file") < 1024 )) && grep -qa ftyp "$file" && ! grep -qa trak "$file"
+}
 run() {  # run [opções do codificador]: grava em $file e diz em rc e playable como foi
   rc=0
+  # Um stop dado com o wf-recorder ainda abrindo não acha o processo, ou o sinal chega antes de ele o tratar: nos
+  # primeiros 5 s, com a marca, o sinal é repetido (o wf-recorder só anota que é para sair)
+  ( for _ in {1..25}; do
+      sleep 0.2
+      ! stopped || pkill -INT -u "$UID" -x wf-recorder || true
+    done ) </dev/null >/dev/null 2>&1 9>&- &
+  local watcher=$!
   wf-recorder "${args[@]}" "$@" -f "$file" </dev/null >"$state/log" 2>&1 9>&- || rc=$?
+  kill "$watcher" 2>/dev/null || true
+  wait "$watcher" 2>/dev/null || true
   playable=1
   if [ -s "$file" ] && command -v ffprobe >/dev/null; then
     ffprobe -v error -show_entries format=duration -of csv=p=0 "$file" >/dev/null 2>&1 || playable=0
@@ -238,8 +263,8 @@ run "${gpu_args[@]}"
 # A placa que diz codificar e falha ao abrir: recomeça pelo processador, para a gravação não se perder. Só logo no
 # começo, sem um vídeo que abra e sem a pessoa ter mandado parar (o código de saída não diz nada: o wf-recorder sai com 0
 # quando a placa não abre); uma queda depois disso mantém o que já gravou
-if [ -n "$encoder" ] && (( SECONDS < 5 )) && [ ! -e "$state/stop" ] &&
-   { [ ! -s "$file" ] || (( ! playable )); }; then
+if [ -n "$encoder" ] && (( SECONDS < 5 )) && ! stopped &&
+   { no_video || (( ! playable )); }; then
   rm -f "$file"
   cpu_note=$(t 'Encoded by the processor: the GPU encoder failed to start.')
   mv -f "$state/log" "$state/log.gpu" 2>/dev/null || true  # o erro da GPU, para saber a causa
@@ -248,8 +273,9 @@ fi
 rm -f "$state/start" "$state/audio"
 refresh
 
-if [ ! -s "$file" ]; then
-  rm -f "$file"
+if no_video; then
+  rm -f "$file"  # o arquivo desta gravação: o nome era livre antes dela
+  ! stopped || too_short
   notify -i dialog-error "$(t 'Recording failed')" "$(tail -n 3 "$state/log")"
 elif [ "$rc" -ne 0 ] || [ "$playable" -eq 0 ]; then
   notify -i dialog-warning "$(t 'Incomplete recording')" "$(printf "$(t '%s may not open.')" "${file/#$HOME/\~}") $(tail -n 1 "$state/log")"

@@ -2287,6 +2287,10 @@ msgid "A recording is already in progress."
 msgstr ""
 
 #: home/.local/bin/sway-rec
+msgid "The recording was too short: nothing was saved."
+msgstr ""
+
+#: home/.local/bin/sway-rec
 msgid "Encoded by the processor: no GPU here encodes H.264 by VA-API."
 msgstr ""
 

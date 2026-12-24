@@ -2298,6 +2298,10 @@ msgid "A recording is already in progress."
 msgstr "Ya hay una grabación en curso."
 
 #: home/.local/bin/sway-rec
+msgid "The recording was too short: nothing was saved."
+msgstr "La grabación fue demasiado corta: no se guardó nada."
+
+#: home/.local/bin/sway-rec
 msgid "Encoded by the processor: no GPU here encodes H.264 by VA-API."
 msgstr "Codificada por el procesador: ninguna tarjeta gráfica de este equipo codifica H.264 por VA-API."
 
