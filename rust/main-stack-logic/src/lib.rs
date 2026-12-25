@@ -126,6 +126,15 @@ impl Workspace {
         (depth > 0).then_some((node.id, depth))
     }
 
+    /// A janela lado a lado usada por último; None se foi uma flutuante, ou numa área vazia.
+    fn last_used(&self) -> Option<Window> {
+        let mut node = &self.root;
+        while !node.children.is_empty() {
+            node = node.children.iter().find(|c| Some(c.id) == node.last_focused)?;
+        }
+        (node.id != self.root.id).then_some(node.id)
+    }
+
     /// Se o contêiner `stack` está na área: o layout de abas dele, como o comando `layout` o escreve, ou nenhum.
     fn tabs(&self, stack: Window) -> Option<Option<&'static str>> {
         let found = self.area().children.iter().find(|c| c.id == stack)?;
@@ -360,7 +369,10 @@ impl Area {
         let vertical = workspace.root.layout == "splitv";
         let now = workspace.root.width;
         let width = self.main_width.map(|(main, of)| if of > 0 && now > 0 { (main * now + of / 2) / of } else { main });
-        let commands = rebuild(&workspace.name, vertical, &self.order, focused.map(|(w, _)| w), width.filter(|w| *w > 0));
+        // Sem o foco aqui, a usada por último não sai da área (ver `rebuild`)
+        let kept = if focused.is_none() { workspace.last_used() } else { None };
+        let commands =
+            rebuild(&workspace.name, vertical, &self.order, focused.map(|(w, _)| w), kept, width.filter(|w| *w > 0));
         // Com o foco na própria área, tirar as janelas não o passa a nenhuma outra (nem a uma flutuante, que
         // perderia a marca de urgente) e a ordem do Alt+Tab fica
         let commands = match focused {
@@ -443,12 +455,24 @@ fn quoted(name: &str) -> Option<String> {
 
 /// Remonta a área num só lote (o Sway desenha uma vez): tira as janelas e as devolve na ordem. Testado com árvores
 /// sorteadas no Sway 1.10.1. Só serve para uma área visível: uma escondida some ao esvaziar e voltaria noutra saída.
-pub fn rebuild(name: &str, vertical: bool, order: &[Window], focused: Option<Window>, main_width: Option<i64>) -> String {
+/// `kept` fica na área o lote todo: um que a esvazia, sem o foco nela, faz o Sway pôr o foco na própria área, e ir
+/// para aquele monitor depois não leva a janela nenhuma.
+pub fn rebuild(name: &str, vertical: bool, order: &[Window], focused: Option<Window>, kept: Option<Window>, main_width: Option<i64>) -> String {
     let [main, first, rest @ ..] = order else { return String::new() };
     let Some(name) = quoted(name) else { return String::new() };
     let to = |window: &Window, target: &str| format!("[con_id={window}] move container to workspace {target}");
-    let mut commands: Vec<String> = order.iter().map(|w| to(w, SCRATCH)).collect();
-    commands.extend([main, first].map(|w| to(w, &name)));
+    let kept = kept.filter(|w| order.contains(w));
+    let mut commands: Vec<String> = order.iter().filter(|w| kept != Some(**w)).map(|w| to(w, SCRATCH)).collect();
+    // A mantida tem de estar solta na área: o que a embrulhava sobrou só com ela, e as que voltam cairiam dentro
+    if let Some(window) = kept {
+        commands.extend(std::iter::repeat_n(format!("[con_id={window}] split none"), 2));
+    }
+    // Cada uma entra logo depois da mantida: sendo ela outra da pilha, a principal volta por último para ficar antes
+    let back = if kept.is_some_and(|w| w != *main && w != *first) { [first, main] } else { [main, first] };
+    commands.extend(back.into_iter().filter(|w| kept != Some(**w)).map(|w| to(w, &name)));
+    if kept == Some(*first) {
+        commands.push(format!("[con_id={main}] swap container with con_id {first}"));
+    }
     if vertical {
         commands.push(format!("[con_id={main}] layout splith"));
     }
@@ -677,7 +701,7 @@ mod tree_tests {
     #[test]
     fn rebuilds_the_area_in_one_batch() {
         assert_eq!(
-            rebuild("2: web", false, &[3, 1, 2], Some(1), None),
+            rebuild("2: web", false, &[3, 1, 2], Some(1), None, None),
             "[con_id=3] move container to workspace __main_stack; \
              [con_id=1] move container to workspace __main_stack; \
              [con_id=2] move container to workspace __main_stack; \
@@ -689,11 +713,29 @@ mod tree_tests {
         );
     }
 
+    // Sem o foco nesta área, tirar todas as janelas faria o Sway pôr o foco na própria área: a usada por último não sai
+    #[test]
+    fn the_last_used_window_stays_in_a_workspace_without_the_focus() {
+        let out = |ids: &[i64]| ids.iter().map(|w| format!("[con_id={w}] move container to workspace __main_stack; ")).collect::<String>();
+        let back = |ids: &[i64]| ids.iter().map(|w| format!("[con_id={w}] move container to workspace \"1\"; ")).collect::<String>();
+        let flat = |w: i64| format!("[con_id={w}] split none; [con_id={w}] split none; ");
+        let stacked = "[con_id=1] mark --add __main_stack; [con_id=2] move container to mark __main_stack; [con_id=1] unmark __main_stack";
+        // A principal é a mantida
+        assert_eq!(rebuild("1", false, &[3, 1, 2], None, Some(3), None), format!("{}{}{}[con_id=1] splitv; {stacked}", out(&[1, 2]), flat(3), back(&[1])));
+        // A primeira da pilha: a principal volta depois dela, e as duas trocam de lugar
+        assert_eq!(
+            rebuild("1", false, &[3, 1, 2], None, Some(1), None),
+            format!("{}{}{}[con_id=3] swap container with con_id 1; [con_id=1] splitv; {stacked}", out(&[3, 2]), flat(1), back(&[3]))
+        );
+        // Outra da pilha: solta, vai para o lugar dela na vez dela
+        assert_eq!(rebuild("1", false, &[3, 1, 2], None, Some(2), None), format!("{}{}{}[con_id=1] splitv; {stacked}", out(&[3, 1]), flat(2), back(&[1, 3])));
+    }
+
     // Uma área em splitv continua em splitv vazia: as duas primeiras são embrulhadas num splith
     #[test]
     fn a_splitv_workspace_is_wrapped() {
         assert_eq!(
-            rebuild("1", true, &[3, 1], None, None),
+            rebuild("1", true, &[3, 1], None, None, None),
             "[con_id=3] move container to workspace __main_stack; \
              [con_id=1] move container to workspace __main_stack; \
              [con_id=3] move container to workspace \"1\"; \
@@ -708,13 +750,13 @@ mod tree_tests {
     fn the_workspace_name_is_quoted_without_escapes() {
         for (name, quoted) in [("a\"b", "'a\"b'"), ("it's", "\"it's\""), ("a\\b; c, d", "\"a\\b; c, d\"")] {
             let wanted = format!("[con_id=3] move container to workspace {quoted};");
-            assert!(rebuild(name, false, &[3, 1], None, None).contains(&wanted), "{name}");
+            assert!(rebuild(name, false, &[3, 1], None, None, None).contains(&wanted), "{name}");
         }
-        assert_eq!(rebuild("a\"'b", false, &[3, 1], None, None), "");
+        assert_eq!(rebuild("a\"'b", false, &[3, 1], None, None, None), "");
         // Acabando em barra invertida, a aspa que fecha seria escapada
-        assert_eq!(rebuild("a\\", false, &[3, 1], None, None), "");
+        assert_eq!(rebuild("a\\", false, &[3, 1], None, None, None), "");
         // Um nome que não era UTF-8 chega trocado: o `move` criaria outra área
-        assert_eq!(rebuild("caf\u{fffd}", false, &[3, 1], None, None), "");
+        assert_eq!(rebuild("caf\u{fffd}", false, &[3, 1], None, None, None), "");
     }
 
     #[test]
@@ -731,7 +773,7 @@ mod tree_tests {
 
     #[test]
     fn rebuilding_keeps_the_width_of_the_main_area() {
-        assert!(rebuild("1", false, &[3, 1], Some(3), Some(800))
+        assert!(rebuild("1", false, &[3, 1], Some(3), None, Some(800))
             .ends_with("[con_id=1] splitv; [con_id=3] resize set width 800 px; [con_id=3] focus"));
     }
 
@@ -752,7 +794,7 @@ mod tree_tests {
     #[test]
     fn rebuilds_until_arranged_and_then_stays_quiet() {
         let mut area = Area::default();
-        assert_eq!(step(&mut area, vec![leaf(1), leaf(2)]), Some(rebuild("1", false, &[1, 2], None, None)));
+        assert_eq!(step(&mut area, vec![leaf(1), leaf(2)]), Some(rebuild("1", false, &[1, 2], None, None, None)));
         assert_eq!(step(&mut area, vec![leaf(1), stack(vec![leaf(2)])]), None);
     }
 
@@ -765,12 +807,12 @@ mod tree_tests {
         // O foco estava na pilha: a janela nova nasce lá, e a largura atual da principal é a que vale
         let commands = step(&mut area, vec![wide(leaf(1), 700), stack(vec![leaf(2), new])]);
         let waiting = "[con_id=3] focus; focus parent; focus parent; ";
-        assert_eq!(commands, Some(format!("{waiting}{}", rebuild("1", false, &[3, 1, 2], Some(3), Some(700)))));
+        assert_eq!(commands, Some(format!("{waiting}{}", rebuild("1", false, &[3, 1, 2], Some(3), None, Some(700)))));
         // O foco estava na principal: a janela nova nasce ao lado dela e vale a última largura vista
         let mut area = Area::default();
         step(&mut area, vec![wide(leaf(1), 900), stack(vec![leaf(2)])]);
         let commands = step(&mut area, vec![wide(leaf(1), 400), leaf(3), stack(vec![leaf(2)])]);
-        assert_eq!(commands, Some(rebuild("1", false, &[3, 1, 2], None, Some(900))));
+        assert_eq!(commands, Some(rebuild("1", false, &[3, 1, 2], None, None, Some(900))));
     }
 
     #[test]
@@ -832,7 +874,7 @@ mod tree_tests {
         let mut area = Area::default();
         assert_eq!(step(&mut area, vec![leaf(1), con("tabbed", vec![leaf(2)])]), None);
         assert_eq!(step(&mut area, vec![]), None);
-        assert_eq!(step(&mut area, vec![leaf(3), leaf(4)]), Some(rebuild("1", false, &[3, 4], None, None)));
+        assert_eq!(step(&mut area, vec![leaf(3), leaf(4)]), Some(rebuild("1", false, &[3, 4], None, None, None)));
     }
 
     // Um título que muda sem parar (spinner no terminal) não muda a árvore
@@ -875,7 +917,7 @@ mod tree_tests {
         assert_eq!(step_all(&mut areas, &tree(vec![tabbed]), &[], false), Vec::<String>::new());
         step_all(&mut areas, &tree(vec![workspace("1", "splith", vec![], vec![])]), &[], false);
         let again = workspace("2", "splith", vec![leaf(3), leaf(4)], vec![]);
-        assert_eq!(step_all(&mut areas, &tree(vec![again]), &[], false), [rebuild("2", false, &[3, 4], None, None)]);
+        assert_eq!(step_all(&mut areas, &tree(vec![again]), &[], false), [rebuild("2", false, &[3, 4], None, None, None)]);
     }
 
     // `auto_tiling_workspaces`: como no `autotiling -w`, pelo número; uma área só com nome tem -1
@@ -906,7 +948,7 @@ mod tree_tests {
     }
 
     fn rebuilt(order: &[i64]) -> Option<String> {
-        Some(rebuild("1", false, order, None, None))
+        Some(rebuild("1", false, order, None, None, None))
     }
 
     // As formas são as que o Sway 1.10.1 deixa depois de cada `move` numa área arrumada
@@ -1019,7 +1061,7 @@ mod tree_tests {
         let mut area = Area::default();
         assert_eq!(step_on(&mut area, 1000, vec![wide(leaf(1), 400), stack(vec![leaf(2)])]), None);
         let commands = step_on(&mut area, 2000, vec![leaf(1), leaf(2), leaf(3)]);
-        assert_eq!(commands, Some(rebuild("1", false, &[3, 1, 2], None, Some(800))));
+        assert_eq!(commands, Some(rebuild("1", false, &[3, 1, 2], None, None, Some(800))));
     }
 
     // Um lote que não foi até o fim deixa janelas no workspace de passagem: até voltarem, a ordem lembrada não muda
@@ -1128,7 +1170,7 @@ mod tree_tests {
         let mut area = settled(&[1, 2, 3]);
         let flat = tree(vec![workspace("1", "splitv", leaves(&[1, 3, 2]), vec![])]);
         let commands = area.step(&workspaces(&flat)[0], false);
-        assert_eq!(commands, Some(rebuild("1", true, &[1, 2, 3], None, None)));
+        assert_eq!(commands, Some(rebuild("1", true, &[1, 2, 3], None, None, None)));
     }
 
     // Com uma janela só na pilha, `move left` e `move right` nela deixam a mesma árvore: vale a tecla

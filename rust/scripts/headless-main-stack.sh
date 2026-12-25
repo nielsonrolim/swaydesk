@@ -18,11 +18,11 @@ failed=0
 # A forma da área 1: "splith(C splitv(B A))"; e a largura do primeiro filho
 shape() {
   swaymsg -t get_tree | python3 -c '
-import json, sys
+import json, os, sys
 def s(n):
     return n["name"] if not n["nodes"] else n["layout"] + "(" + " ".join(map(s, n["nodes"])) + ")"
 def walk(n):
-    if n["type"] == "workspace" and n["name"] == "1":
+    if n["type"] == "workspace" and n["name"] == os.environ.get("WS", "1"):
         # Depois de um `move down` a área fica em splitv, com a arrumação num splith que a ocupa: é a mesma tela
         if n["layout"] == "splitv" and [c["layout"] for c in n["nodes"]] == ["splith"]:
             n = n["nodes"][0]
@@ -210,6 +210,103 @@ swaymsg -q "focus output HEADLESS-1, workspace 6"
 open_window Y
 swaymsg -q "move container to workspace 5"
 focused "enviar a única janela ao outro monitor não leva o foco junto" "6 -"
+# A área do monitor sem o foco também é refeita: ir para ela depois leva à janela usada por último, e não à área
+# (o Sway põe o foco na área quando um lote tira todas as janelas dela). Os nomes são os das áreas por monitor
+left() { swaymsg -q "focus output HEADLESS-1"; }
+right() { swaymsg -q "focus output HEADLESS-2"; }
+left; swaymsg -q "workspace 13:3"
+open_window Q1
+open_window Q2
+open_window Q3
+sleep 0.5
+on Q1 "focus"
+right; swaymsg -q "workspace 14:4"
+open_window Z
+on Q3 kill
+focused "fechar a principal no outro monitor não mexe no foco daqui" "14:4 Z"
+WS=13:3 expect "e a área de lá se arruma" "splith(Q2 splitv(Q1))"
+left
+focused "e lá o foco segue na janela usada por último" "13:3 Q1"
+right
+open_window Q4
+swaymsg -q "move container to output left"
+focused "levar uma janela ao outro monitor não leva o foco junto" "14:4 Z"
+left
+focused "e lá o foco é da que chegou" "13:3 Q4"
+WS=13:3 expect "a que chegou é a principal" "splith(Q4 splitv(Q2 Q1))"
+# A usada por último é a que sobe a principal, de dentro da pilha
+on Q2 "focus"
+right
+: > /tmp/events
+swaymsg -r -t subscribe -m '["window"]' > /tmp/events &
+events=$!
+sleep 0.5
+on Q4 kill
+focused "a mantida sobe a principal sem mexer no foco daqui" "14:4 Z"
+kill $events
+# Sem foco nenhum mudado, o ponteiro também não sai do lugar (o Sway só o leva junto com o foco)
+if [ -z "$(mru)" ]; then echo "ok      nenhum aviso de foco"; else echo "FALHOU  focos durante o lote: $(mru)"; failed=1; fi
+left
+focused "e fica com o foco" "13:3 Q2"
+WS=13:3 expect "principal Q2" "splith(Q2 splitv(Q1))"
+# Uma área em splitv (depois de um move down na principal)
+on Q2 "move down"
+sleep 1
+right
+open_window Q7
+swaymsg -q "move container to output left"
+sleep 1.5
+left
+focused "numa área em splitv também" "13:3 Q7"
+WS=13:3 expect "e arrumada" "splith(Q7 splitv(Q2 Q1))"
+on Q7 kill
+sleep 1
+open_window Q4
+open_window Q5
+on Q2 "focus"
+swaymsg -q layout tabbed
+sleep 1
+right
+open_window Q6
+swaymsg -q "move container to output left"
+sleep 1.5
+left
+focused "com a pilha em abas também" "13:3 Q6"
+WS=13:3 expect "as abas ficam" "splith(Q6 tabbed(Q5 Q4 Q2 Q1))"
+# Uma aba usada por último, que continua na pilha: a chegada é por lote, sem o foco nela
+on Q4 "focus"
+right
+on Q6 kill
+sleep 1.5
+left
+focused "a aba usada por último" "13:3 Q4"
+on Q1 "floating enable"
+on Q1 "focus"
+right
+on Q5 kill
+sleep 1.5
+left
+focused "a flutuante usada por último fica com o foco" "13:3 Q1"
+right
+swaymsg -q '[title="^(Q[0-9]|Z)$"] kill'
+sleep 0.5
+left
+# A última das abas usada por último e a principal fechada: a área não fica aninhada numa aba sem principal
+for n in T1 T2 T3 T4; do open_window "$n"; done
+on T3 "focus"
+swaymsg -q layout tabbed
+sleep 1
+on T1 "focus"
+right
+on T4 kill
+sleep 1.5
+left
+focused "a última aba usada por último" "13:3 T1"
+WS=13:3 expect "a principal volta a ser uma janela fora das abas" "splith(T3 tabbed(T2 T1))"
+right
+swaymsg -q '[title="^T[0-9]$"] kill'
+sleep 0.5
+left
 # O Alt+Tab depois de abrir a partir de uma flutuante volta a ela
 : > /tmp/events
 swaymsg -r -t subscribe -m '["window"]' > /tmp/events &
