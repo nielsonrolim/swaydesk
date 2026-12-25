@@ -26,6 +26,7 @@ pub mod cmd;
 pub mod list;
 pub mod live;
 pub mod modal;
+pub mod output;
 pub mod settings;
 
 /// Os popups da barra: abrir um fecha os outros (a mesma lista do `waybar_popup.py`).
@@ -128,6 +129,9 @@ pub fn theme_css() -> String {
     format!("{}{}", config::accent_css(&palette), config::font_css(system_font_family().as_deref()))
 }
 
+/// O motivo do fechamento quando a saída da janela some (a guarda o reconhece)
+pub const OUTPUT_GONE: &str = "saída removida";
+
 /// A janela sob a barra que fecha com Esc, clique fora, foco em outra janela ou troca de workspace.
 pub struct PopupWindow {
     pub program: &'static str,
@@ -148,6 +152,8 @@ pub struct PopupWindow {
     close_guard: RefCell<Option<Rc<dyn Fn(&str) -> bool>>>,
     /// As camadas do clique fora foram tiradas de propósito: um monitor novo não as traz de volta
     catchers_dropped: Cell<bool>,
+    hidden_by_output: Cell<bool>,
+    output: std::cell::OnceCell<Rc<output::OutputWatch>>,
 }
 
 thread_local! {
@@ -203,6 +209,8 @@ impl PopupWindow {
             monitors_handler: RefCell::new(None),
             close_guard: RefCell::new(None),
             catchers_dropped: Cell::new(false),
+            hidden_by_output: Cell::new(false),
+            output: Default::default(),
         });
         *popup.catchers.borrow_mut() = click_catchers(&popup);
         if let Some(display) = gdk::Display::default() {
@@ -211,11 +219,26 @@ impl PopupWindow {
             let id = monitors.connect_items_changed(move |_, _, _, _| {
                 if let Some(p) = weak.upgrade() {
                     p.rebuild_catchers();
+                    p.come_back();
                 }
             });
             *popup.monitors_handler.borrow_mut() = Some((monitors, id));
         }
         popup.connect();
+        // Uma guarda que adia o fechamento (o pareamento) não pode deixar a janela com o teclado
+        let weak = Rc::downgrade(&popup);
+        let watch = output::watch(&popup.window, move || {
+            let Some(p) = weak.upgrade() else { return };
+            p.close(OUTPUT_GONE);
+            if !p.closing.get() {
+                // Fica sem o teclado, e à vista na saída que houver: o que o adiou pode ter um erro a mostrar
+                p.window.set_keyboard_mode(KeyboardMode::None);
+                p.window.set_visible(false);
+                p.hidden_by_output.set(true);
+                p.come_back();
+            }
+        });
+        let _ = popup.output.set(watch);
         popup.watch_sway();
         popup
     }
@@ -267,6 +290,21 @@ impl PopupWindow {
         self.rendered_at.set(Instant::now());
         self.window.set_visible(true);
         self.window.present();
+    }
+
+    /// Escondida por ter perdido a saída com o fechamento adiado: volta quando houver uma
+    fn come_back(&self) {
+        if self.hidden_by_output.get() && gdk::Display::default().is_some_and(|d| d.monitors().n_items() > 0) {
+            self.hidden_by_output.set(false);
+            self.window.set_visible(true);
+        }
+    }
+
+    /// À vista: mapeada, com algum monitor e sem ter perdido a saída
+    pub fn on_screen(&self) -> bool {
+        self.window.is_mapped()
+            && !self.output.get().is_some_and(|o| o.lost())
+            && gdk::Display::default().is_some_and(|d| d.monitors().n_items() > 0)
     }
 
     /// Fecha, a não ser que a guarda adie (ela guarda o motivo e fecha depois, pelo próprio `close`).

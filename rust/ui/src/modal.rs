@@ -20,6 +20,7 @@ pub struct ModalPanel {
     pub card: gtk4::Box,
     main_loop: glib::MainLoop,
     closing: Cell<bool>,
+    output: std::cell::OnceCell<Rc<crate::output::OutputWatch>>,
 }
 
 impl ModalPanel {
@@ -71,7 +72,14 @@ impl ModalPanel {
             card,
             main_loop: main_loop.clone(),
             closing: Cell::new(false),
+            output: Default::default(),
         });
+        let weak = Rc::downgrade(&panel);
+        let watch = crate::output::watch(&panel.window, move || {
+            let Some(p) = weak.upgrade() else { return };
+            p.close("saída removida");
+        });
+        let _ = panel.output.set(watch);
 
         let click = gtk4::GestureClick::new();
         click.set_button(0);
@@ -114,6 +122,24 @@ impl ModalPanel {
     pub fn show(&self) {
         self.window.set_visible(true);
         self.window.present();
+    }
+
+    /// A janela está à vista: mapeada, com algum monitor e sem ter perdido a saída (ver [`crate::output`]). Não
+    /// depende de o GDK saber em qual está: no Sway 1.12, depois de recriada a superfície, ele às vezes não sabe
+    pub fn on_screen(&self) -> bool {
+        self.window.is_mapped()
+            && !self.output.get().is_some_and(|o| o.lost())
+            && gdk::Display::default().is_some_and(|d| d.monitors().n_items() > 0)
+    }
+
+    /// O conector da saída da janela, se o GDK souber
+    pub fn output_name(&self) -> Option<String> {
+        self.output.get().and_then(|o| o.name())
+    }
+
+    /// A janela está com o teclado. Sem layer-shell é uma janela comum, e perder o foco não a esconde
+    pub fn has_keyboard(&self) -> bool {
+        !crate::output::on_layer_shell() || self.window.is_active()
     }
 
     /// Se já está fechando: uma segunda ativação no mesmo ciclo do laço (Enter com repetição, uma tecla

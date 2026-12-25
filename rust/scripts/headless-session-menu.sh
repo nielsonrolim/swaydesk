@@ -247,6 +247,22 @@ SH
   refusal "contagem com outro nomeado" "$before"
   drop_other
 
+  # Sem teclado no assento (como aqui), o foco não diz se a tela está bloqueada: com um bloqueio no ar (o supervisor
+  # do sway-lock), a contagem não anda; desbloqueada, recomeça.
+  # O falso tem o nome de processo do bloqueio do Debian 13 (o supervisor, um script do env bash, aparece como bash)
+  printf '#!/usr/bin/python3\nimport time\ntime.sleep(300)\n' > /tmp/fake/sway-lock-gtk; chmod +x /tmp/fake/sway-lock-gtk
+  : > /tmp/actions
+  /tmp/fake/sway-lock-gtk & lock=$!
+  menu --confirm poweroff; pid=$(up)
+  sleep 65
+  no_action "sem teclado e bloqueada, a contagem"
+  kill "$lock"; wait "$lock" 2>/dev/null
+  ticks=900 wait_for has_action
+  ticks=$((deadline * 10))
+  [ "$(actions)" = "poweroff " ] && ok "desbloqueada, a contagem age" || fail "desbloqueada: '$(actions)'"
+  gone "$pid" || kill "$pid"
+  rm -f "$pidfile"
+
   # Outro está abrindo (tem a trava) e ainda não gravou o PID dele: quem sai espera a gravação
   two --confirm poweroff --wait
   : > /tmp/actions; : > /tmp/notices

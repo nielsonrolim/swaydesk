@@ -460,6 +460,9 @@ impl Drawer {
         adjustment.connect_upper_notify(move |_| d.queue_whole_rows());
 
         let d = self.clone();
+        swaydesk_ui::output::watch(&w.window, move || d.hide());
+
+        let d = self.clone();
         w.window.connect_close_request(move |_| {
             d.hide();
             glib::Propagation::Stop

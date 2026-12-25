@@ -131,6 +131,10 @@ struct Popup {
     saw_discovering: Cell<bool>,
     pairing: Cell<u32>,
     close_pending: RefCell<Option<String>>,
+    /// Um erro de pareamento ainda não visto pelo tempo todo: a perda da saída não o leva
+    error_pending: Cell<bool>,
+    /// O erro mais novo: só o prazo dele conta
+    errors: Cell<u32>,
     _subscriptions: RefCell<Vec<gio::SignalSubscriptionId>>,
 }
 
@@ -199,6 +203,8 @@ impl Popup {
                 saw_discovering: Cell::new(false),
                 pairing: Cell::new(0),
                 close_pending: RefCell::new(None),
+                error_pending: Cell::new(false),
+                errors: Cell::new(0),
                 _subscriptions: RefCell::new(Vec::new()),
             }
         });
@@ -256,6 +262,11 @@ impl Popup {
         let me = Rc::downgrade(&this);
         this.popup.set_close_guard(move |reason| match me.upgrade() {
             Some(p) if p.pairing.get() > 0 => {
+                p.close_pending.replace(Some(reason.to_string()));
+                false
+            }
+            // A saída que some também tira o foco, e esse aviso chega antes
+            Some(p) if p.error_pending.get() && (reason == swaydesk_ui::OUTPUT_GONE || reason == "focus-out") => {
                 p.close_pending.replace(Some(reason.to_string()));
                 false
             }
@@ -678,21 +689,36 @@ impl Popup {
         if self.pairing.get() > 0 {
             return;
         }
-        let Some(reason) = self.close_pending.take() else {
-            self.popup.restore_catchers(); // ficou aberto: o clique fora volta a fechar
-            return;
-        };
         if ok {
-            self.popup.close(&reason);
-        } else {
-            // Fechar já esconderia o erro, e a falha pareceria sucesso
-            let me = Rc::downgrade(self);
-            glib::timeout_add_local_once(Duration::from_secs(ERROR_SECONDS), move || {
-                if let Some(p) = me.upgrade() {
-                    p.popup.close(&reason);
-                }
-            });
+            match self.close_pending.take() {
+                Some(reason) => self.popup.close(&reason),
+                None => self.popup.restore_catchers(), // ficou aberto: o clique fora volta a fechar
+            }
+            return;
         }
+        if self.close_pending.borrow().is_none() {
+            self.popup.restore_catchers();
+        }
+        // Fechar já esconderia o erro, e a falha pareceria sucesso: um fechamento adiado espera o erro ficar à vista
+        self.error_pending.set(true);
+        let error = self.errors.get() + 1;
+        self.errors.set(error);
+        let (me, mut seen) = (Rc::downgrade(self), Duration::ZERO);
+        let step = Duration::from_millis(500);
+        glib::timeout_add_local(step, move || {
+            let Some(p) = me.upgrade().filter(|p| p.errors.get() == error) else { return glib::ControlFlow::Break };
+            if p.popup.on_screen() {
+                seen += step;
+            }
+            if seen < Duration::from_secs(ERROR_SECONDS) {
+                return glib::ControlFlow::Continue;
+            }
+            p.error_pending.set(false);
+            if let Some(reason) = p.close_pending.take() {
+                p.popup.close(&reason);
+            }
+            glib::ControlFlow::Break
+        });
     }
 
     fn bz_remove(self: &Rc<Self>, path: &str) {

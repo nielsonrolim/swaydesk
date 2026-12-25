@@ -175,6 +175,7 @@ struct Switcher {
     rows: RefCell<Vec<gtk4::Box>>,
     selected: Cell<usize>,
     active: Cell<bool>,
+    output: std::cell::OnceCell<Rc<swaydesk_ui::output::OutputWatch>>,
     /// Cada abertura ganha um número: um prazo de uma abertura anterior não age na atual
     generation: Cell<u64>,
     apps: Apps,
@@ -234,6 +235,7 @@ impl Switcher {
         card.add_css_class("switcher");
         window.set_child(Some(&card));
         let me = Rc::new(Switcher {
+            output: Default::default(),
             window,
             card,
             order: RefCell::new(order),
@@ -268,6 +270,13 @@ impl Switcher {
             }
         });
         me.window.add_controller(keys);
+        let weak = Rc::downgrade(&me);
+        let watch = swaydesk_ui::output::watch(&me.window, move || {
+            if let Some(me) = weak.upgrade() {
+                me.close_card();
+            }
+        });
+        let _ = me.output.set(watch);
         // O Alt já foi solto antes de o cartão receber o teclado: o toque rápido. No Wayland, o enter do
         // teclado chega antes dos modificadores: no is-active, o estado ainda pode ser o antigo (com o Alt
         // de um ciclo anterior). Por isso também a mudança dos modificadores: o que chegar por último decide
@@ -405,6 +414,8 @@ impl Switcher {
             return;
         }
         let target = self.windows.borrow().get(self.selected.get()).map(|w| w.id);
+        // Soltar o Alt com o cartão sem saída não escolhe uma janela que ninguém vê
+        let target = target.filter(|_| !self.output.get().is_some_and(|o| o.lost()));
         self.close_card();
         if let Some(id) = target {
             focus(id);

@@ -15,14 +15,15 @@
 //! Para as ações de sessão do lançador (os .desktop do pacote): `--confirm logout|reboot|poweroff --wait` abre a
 //! mesma confirmação sem a contagem (só o clique age), e `--run lock|suspend` age direto, sem janela. O suspend
 //! bloqueia antes e só suspende bloqueado. Sair só existe no lançador: nunca tem contagem.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::ffi::CStr;
 use std::process::ExitCode;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use gtk4::prelude::*;
-use gtk4::{gdk, glib};
+use gtk4::{gdk, gio, glib};
 use swaydesk_common::i18n::{ntr, tr};
 use swaydesk_common::offline_updates::{self, Note, Plan, Request};
 use swaydesk_common::resident;
@@ -155,6 +156,240 @@ fn action_for_key(name: &str, modifiers: bool) -> Option<usize> {
     ACTIONS.iter().position(|a| a.3 == name)
 }
 
+/// Se a tela da janela está acesa, pelo `swaymsg -t get_outputs`: a da saída `connector`; sem saber qual, todas as
+/// ligadas. Sem resposta legível, não: agir sem ser visto é pior que não agir
+fn screen_lit(outputs: &str, connector: Option<&str>) -> bool {
+    let Ok(value) = serde_json::from_str(outputs) else { return false };
+    let outputs = swaydesk_displays_logic::outputs::parse(&value);
+    let lit = |o: &swaydesk_displays_logic::outputs::Output| o.active && o.power;
+    match connector {
+        Some(name) => outputs.iter().any(|o| o.name == name && lit(o)),
+        None => outputs.iter().any(lit) && outputs.iter().filter(|o| o.active).all(lit),
+    }
+}
+
+/// Roda `argv` sem travar a janela: a resposta (o código de saída e a saída) chega depois; None: nem rodou ou morreu
+/// por um sinal
+fn ask(argv: &[&str], then: impl FnOnce(Option<(i32, String)>) + 'static) {
+    let argv: Vec<&std::ffi::OsStr> = argv.iter().map(std::ffi::OsStr::new).collect();
+    let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
+    let Ok(query) = gio::Subprocess::newv(&argv, flags) else { return then(None) };
+    let child = query.clone();
+    query.communicate_utf8_async(None, gio::Cancellable::NONE, move |out| {
+        let out = out.ok().filter(|_| child.has_exited()).map(|(out, _)| out.map(|o| o.to_string()).unwrap_or_default());
+        then(out.map(|out| (child.exit_status(), out)));
+    });
+}
+
+/// Pergunta ao Sway (`swaymsg -t TIPO`); uma resposta que passe de 0,5 s é descartada, que já pode ser velha
+fn ask_sway(kind: &str, then: impl FnOnce(Option<String>) + 'static) {
+    ask(&["timeout", "-k", "1", "0.5", "swaymsg", "-r", "-t", kind], move |out| then(out.filter(|(code, _)| *code == 0).map(|(_, out)| out)));
+}
+
+/// Os bloqueios do sway-lock e o swaylock posto à mão, pelo nome do processo: os mesmos do sway-super. O supervisor
+/// (sway-lock-watch) é um script do env bash, e aparece como bash
+const LOCKERS: &str = "swaylock|sway-lock-gtk|swaydesk-lock|gtklock";
+
+/// Sem teclado nenhum, o foco não diz se a tela está bloqueada: pergunta pelos bloqueios. Na dúvida (o pgrep não respondeu), bloqueada
+fn ask_unlocked(then: impl FnOnce(bool) + 'static) {
+    let user = unsafe { libc::getuid() }.to_string();
+    // O pgrep sai com 1 quando não acha ninguém
+    ask(&["pgrep", "-u", &user, "-x", LOCKERS], move |out| {
+        then(out.is_some_and(|(code, _)| code == 1))
+    });
+}
+
+/// Se a tela da janela está acesa: o `output * power off` (a ociosidade, o atalho) não muda nada que o GDK veja. Fora do
+/// Sway, não há a quem perguntar
+fn ask_lit(panel: &Rc<ModalPanel>, then: impl FnOnce(Option<bool>) + 'static) {
+    if !on_sway() {
+        return then(Some(true));
+    }
+    let panel = panel.clone();
+    ask_sway("get_outputs", move |out| then(out.map(|out| screen_lit(&out, panel.output_name().as_deref()))));
+}
+
+fn on_sway() -> bool {
+    swaydesk_ui::output::on_layer_shell() && std::env::var_os("SWAYSOCK").is_some_and(|s| !s.is_empty())
+}
+
+/// Nenhum assento do Sway tem teclado (só toque ou ponteiro). O GDK diz que há um sempre
+fn no_keyboard(seats: &str) -> bool {
+    const KEYBOARD: u64 = 2; // wl_seat.capability
+    serde_json::from_str::<serde_json::Value>(seats).ok().as_ref().and_then(|v| v.as_array()).is_some_and(|seats| {
+        !seats.is_empty() && seats.iter().all(|s| s["capabilities"].as_u64().is_some_and(|c| c & KEYBOARD == 0))
+    })
+}
+
+/// Quanto uma tela que esteve apagada tem de estar acesa: um monitor externo leva alguns segundos para mostrar algo
+const LIT_AGAIN: Duration = Duration::from_secs(3);
+
+/// Depois de a janela aparecer, o tempo para o GDK dizer em que monitor ela está
+const FIRST_NOTE: Duration = Duration::from_millis(250);
+
+/// A tela do menu ou da confirmação. Só a anotação periódica (ao abrir e a cada segundo) diz se ela está acesa, nunca
+/// uma tecla. Uma tecla, um clique ou o fim da contagem só agem se, na hora deles, a anotação a vê acesa (e, se esteve
+/// apagada, há três segundos) e a resposta pedida ali confirma: a tecla que a acorda (o swayidle a religa com a mesma
+/// tecla, e pode chegar antes dela) não age, nem a seguinte ou a repetição. Na dúvida, não age
+struct Screen {
+    panel: std::rc::Weak<ModalPanel>,
+    /// Desde quando é vista acesa; None: apagada, sem resposta, ou a máquina acabou de acordar
+    lit_since: Cell<Option<Instant>>,
+    dark: Cell<bool>,
+    /// Sem teclado nenhum e sem bloqueio no ar: a janela nunca tem o foco, e a contagem não o exige
+    keyboardless: Cell<bool>,
+    /// Quantas vezes apagou: uma entre a pergunta de uma ação e a resposta a anula
+    offs: Cell<u64>,
+    watching: Cell<bool>,
+    warned: Cell<bool>,
+    /// Os dois relógios da última olhada: o monotônico para enquanto a máquina dorme, o do calendário não
+    clocks: Cell<(Instant, SystemTime)>,
+}
+
+/// A máquina dormiu entre duas olhadas (ou acertaram o relógio para a frente: aí só se recomeça, o que é seguro)
+fn slept(monotonic: Duration, wall: Duration) -> bool {
+    wall > monotonic + Duration::from_secs(2)
+}
+
+impl Screen {
+    fn watch(panel: &Rc<ModalPanel>) -> Rc<Screen> {
+        let screen = Rc::new(Screen {
+            panel: Rc::downgrade(panel),
+            lit_since: Cell::new(Some(Instant::now())),
+            dark: Cell::new(false),
+            keyboardless: Cell::new(false),
+            offs: Cell::new(0),
+            watching: Cell::new(false),
+            warned: Cell::new(false),
+            clocks: Cell::new((Instant::now(), SystemTime::now())),
+        });
+        let weak = Rc::downgrade(&screen);
+        glib::timeout_add_local(Duration::from_secs(1), move || {
+            let Some(screen) = weak.upgrade() else { return glib::ControlFlow::Break };
+            let Some(panel) = screen.panel.upgrade() else { return glib::ControlFlow::Break };
+            // Escondida (sem saída), não há o que perguntar, e ao voltar vale a dúvida
+            if panel.window.is_mapped() {
+                screen.note();
+            } else {
+                screen.off();
+            }
+            glib::ControlFlow::Continue
+        });
+        // A primeira, com a janela já no monitor dela: sem saber qual, outra tela apagada contaria
+        let weak = Rc::downgrade(&screen);
+        panel.window.connect_map(move |_| {
+            let weak = weak.clone();
+            glib::timeout_add_local_once(FIRST_NOTE, move || {
+                if let Some(screen) = weak.upgrade() {
+                    screen.note();
+                }
+            });
+        });
+        screen
+    }
+
+    fn off(&self) {
+        if self.lit_since.take().is_some() {
+            self.offs.set(self.offs.get() + 1);
+        }
+        self.dark.set(true);
+    }
+
+    fn check_sleep(&self) {
+        let (monotonic, wall) = self.clocks.replace((Instant::now(), SystemTime::now()));
+        if slept(monotonic.elapsed(), wall.elapsed().unwrap_or_default()) {
+            self.off();
+        }
+    }
+
+    /// A anotação, uma de cada vez
+    fn note(self: &Rc<Self>) {
+        self.check_sleep();
+        let Some(panel) = self.panel.upgrade() else { return };
+        if on_sway() && !panel.has_keyboard() {
+            let screen = self.clone();
+            ask_sway("get_seats", move |out| {
+                if !out.is_some_and(|out| no_keyboard(&out)) {
+                    return screen.keyboardless.set(false);
+                }
+                ask_unlocked(move |unlocked| screen.keyboardless.set(unlocked));
+            });
+        }
+        if self.watching.replace(true) {
+            return;
+        }
+        let screen = self.clone();
+        ask_lit(&panel, move |answer| {
+            screen.watching.set(false);
+            if answer.is_none() && !screen.warned.replace(true) {
+                eprintln!("{PROGRAM}: sem resposta do swaymsg sobre a tela: só o bloqueio age");
+            }
+            // Sem resposta, nada se sabe de novo: a ação daquela hora é recusada pela pergunta dela
+            match answer {
+                Some(false) => screen.off(),
+                Some(true) if screen.lit_since.get().is_none() => screen.lit_since.set(Some(Instant::now())),
+                _ => {}
+            }
+        });
+    }
+
+    fn lit(&self) -> bool {
+        self.check_sleep();
+        self.lit_since.get().is_some()
+    }
+
+    /// `then(true)` se uma ação pedida agora pode rodar
+    fn ask(self: &Rc<Self>, then: impl FnOnce(bool) + 'static) {
+        self.check_sleep();
+        let settled = self.lit_since.get().is_some_and(|since| !self.dark.get() || since.elapsed() >= LIT_AGAIN);
+        let Some(panel) = self.panel.upgrade().filter(|_| settled) else { return then(false) };
+        let (screen, offs) = (self.clone(), self.offs.get());
+        // A segunda pergunta é a tela na hora de agir: a primeira resposta pode ter vindo de antes de ela apagar
+        let again = panel.clone();
+        ask_lit(&panel, move |answer| {
+            if answer != Some(true) {
+                return then(false);
+            }
+            ask_lit(&again, move |answer| then(answer == Some(true) && screen.offs.get() == offs));
+        });
+    }
+}
+
+/// As teclas seguradas: a repetição de uma não age de novo
+#[derive(Default)]
+struct Held(RefCell<HashSet<u32>>);
+
+impl Held {
+    /// Liga à janela e devolve o conjunto; `press` diz se a tecla é um aperto novo
+    fn watch(window: &gtk4::Window, keys: &gtk4::EventControllerKey) -> Rc<Held> {
+        let held = Rc::new(Held::default());
+        let released = held.clone();
+        keys.connect_key_released(move |_, _, code, _| {
+            released.0.borrow_mut().remove(&code);
+        });
+        let unfocused = held.clone();
+        window.connect_is_active_notify(move |window| {
+            if !window.is_active() {
+                unfocused.0.borrow_mut().clear();
+            }
+        });
+        held
+    }
+
+    fn press(&self, code: u32) -> bool {
+        self.0.borrow_mut().insert(code)
+    }
+}
+
+fn modified(state: gdk::ModifierType) -> bool {
+    state.intersects(gtk4::accelerator_get_default_mod_mask() | gdk::ModifierType::SUPER_MASK)
+}
+
+/// Enter e espaço: acionam o botão focado no próprio aperto, e não no `clicked` que o GTK emite 250 ms depois
+fn activates(key: gdk::Key) -> bool {
+    matches!(key, gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter | gdk::Key::space)
+}
+
 /// O próximo botão das setas, em círculo.
 fn next_index(current: Option<usize>, right: bool, len: usize) -> usize {
     let i = current.unwrap_or(0);
@@ -180,6 +415,9 @@ fn refuse(panel: &ModalPanel, reason: &str) {
 
 struct Menu {
     panel: Rc<ModalPanel>,
+    screen: Rc<Screen>,
+    /// A ação mais nova à espera da resposta sobre a tela: as anteriores não agem
+    question: Cell<u64>,
     buttons: Vec<gtk4::Button>,
 }
 
@@ -225,7 +463,7 @@ impl Menu {
         card.append(&row);
         card.append(&label(&tr("arrows and Enter · click outside or Esc to close"), &["hint"], 0.5));
 
-        let menu = Rc::new(Menu { panel, buttons });
+        let menu = Rc::new(Menu { screen: Screen::watch(&panel), panel, question: Cell::new(0), buttons });
         for (i, button) in menu.buttons.iter().enumerate() {
             let weak = Rc::downgrade(&menu);
             button.connect_clicked(move |_| {
@@ -239,8 +477,12 @@ impl Menu {
         let keys = gtk4::EventControllerKey::new();
         keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
         let weak = Rc::downgrade(&menu);
-        keys.connect_key_pressed(move |_, key, _, state| {
+        let held = Held::watch(&menu.panel.window, &keys);
+        keys.connect_key_pressed(move |_, key, code, state| {
             let Some(m) = weak.upgrade() else { return glib::Propagation::Proceed };
+            if !held.press(code) {
+                return glib::Propagation::Stop;
+            }
             m.on_key(key, state)
         });
         menu.panel.window.add_controller(keys);
@@ -250,29 +492,51 @@ impl Menu {
         menu
     }
 
-    fn on_key(&self, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
+    fn on_key(self: &Rc<Self>, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
         let name = key.to_lower().name().map(|n| n.to_lowercase()).unwrap_or_default();
-        let modifiers = state.intersects(gtk4::accelerator_get_default_mod_mask() | gdk::ModifierType::SUPER_MASK);
+        let modifiers = modified(state);
         if let Some(i) = action_for_key(&name, modifiers) {
             self.run(i);
             return glib::Propagation::Stop;
         }
+        let focus = gtk4::prelude::GtkWindowExt::focus(&self.panel.window);
+        let current = self.buttons.iter().position(|b| focus.as_ref().is_some_and(|f| f == b || f.is_ancestor(b)));
+        if let Some(i) = current.filter(|_| activates(key)) {
+            // Com um modificador, nem o GTK aciona o botão
+            if !modifiers {
+                self.run(i);
+            }
+            return glib::Propagation::Stop;
+        }
         if name == "left" || name == "right" {
-            let focus = gtk4::prelude::GtkWindowExt::focus(&self.panel.window);
-            let current = self.buttons.iter().position(|b| focus.as_ref().is_some_and(|f| f == b || f.is_ancestor(b)));
             self.buttons[next_index(current, name == "right", self.buttons.len())].grab_focus();
             return glib::Propagation::Stop;
         }
         glib::Propagation::Proceed // Tab, Enter e espaço: a navegação normal do GTK; Esc: o ModalPanel
     }
 
-    /// Fecha antes (o bloqueio não deve abrir com o menu por cima) e roda a ação à parte.
-    fn run(&self, i: usize) {
+    /// Só age com a tela acesa: uma tecla apertada para acordá-la não age. O bloqueio nunca espera nem é barrado:
+    /// recusá-lo deixaria a sessão aberta para quem passar
+    fn run(self: &Rc<Self>, i: usize) {
         if self.panel.is_closing() {
             return; // já rodou uma ação: duas ativações juntas dariam, por exemplo, dois suspends
         }
+        if ACTIONS[i].0 == "lock" {
+            return self.act(i);
+        }
+        let question = self.question.get() + 1;
+        self.question.set(question);
+        let menu = self.clone();
+        self.screen.ask(move |lit| {
+            if lit && menu.question.get() == question && !menu.panel.is_closing() {
+                menu.act(i);
+            }
+        });
+    }
+
+    /// Fecha antes (o bloqueio não deve abrir com o menu por cima) e roda a ação à parte.
+    fn act(&self, i: usize) {
         let (action, text, ..) = ACTIONS[i];
-        // O bloqueio nunca é barrado: recusá-lo deixaria a sessão aberta para quem passar
         if action != "lock" && replaced() {
             return refuse(&self.panel, action);
         }
@@ -326,9 +590,12 @@ struct Confirm {
     panel: Rc<ModalPanel>,
     request: Request,
     plan: Plan,
-    bus: Option<gtk4::gio::DBusConnection>,
+    bus: Option<gio::DBusConnection>,
+    screen: Rc<Screen>,
     countdown: Option<gtk4::Label>,
-    started: Instant,
+    started: Cell<Instant>,
+    /// Uma pergunta sobre a tela já feita: a contagem não faz outra por cima
+    asking: Cell<bool>,
     done: Cell<bool>,
     cancel: gtk4::Button,
     accept: gtk4::Button,
@@ -383,7 +650,7 @@ impl Confirm {
         hint.set_max_width_chars(48);
         card.append(&hint);
 
-        let confirm = Rc::new(Confirm { panel, request, plan, bus, countdown, started: Instant::now(), done: Cell::new(false), cancel, accept });
+        let confirm = Rc::new(Confirm { screen: Screen::watch(&panel), panel, request, plan, bus, countdown, started: Cell::new(Instant::now()), asking: Cell::new(false), done: Cell::new(false), cancel, accept });
         let weak = Rc::downgrade(&confirm);
         confirm.cancel.connect_clicked(move |_| {
             if let Some(c) = weak.upgrade() {
@@ -401,8 +668,18 @@ impl Confirm {
         let keys = gtk4::EventControllerKey::new();
         keys.set_propagation_phase(gtk4::PropagationPhase::Capture);
         let weak = Rc::downgrade(&confirm);
-        keys.connect_key_pressed(move |_, key, _, _| {
+        let held = Held::watch(&confirm.panel.window, &keys);
+        keys.connect_key_pressed(move |_, key, code, state| {
             let Some(c) = weak.upgrade() else { return glib::Propagation::Proceed };
+            if !held.press(code) {
+                return glib::Propagation::Stop;
+            }
+            if activates(key) && c.accept.has_focus() {
+                if !modified(state) {
+                    c.run("agora");
+                }
+                return glib::Propagation::Stop;
+            }
             if matches!(key, gdk::Key::Left | gdk::Key::Right | gdk::Key::KP_Left | gdk::Key::KP_Right) {
                 let target = if c.cancel.has_focus() { &c.accept } else { &c.cancel };
                 target.grab_focus();
@@ -416,13 +693,18 @@ impl Confirm {
             let weak = Rc::downgrade(&confirm);
             glib::timeout_add_local(Duration::from_millis(250), move || {
                 let Some(c) = weak.upgrade() else { return glib::ControlFlow::Break };
-                if c.panel.is_closing() {
+                if c.panel.is_closing() || c.done.get() {
                     return glib::ControlFlow::Break;
                 }
-                let left = seconds_left(c.started.elapsed());
+                // Só conta à vista: fora da tela, com ela apagada ou sem o teclado (a tela bloqueada por cima), volta
+                // aos 60 s
+                if !c.panel.on_screen() || !c.screen.lit() || !c.has_keyboard() {
+                    c.started.set(Instant::now());
+                }
+                let left = seconds_left(c.started.get().elapsed());
                 if left == 0 {
                     c.run("contagem");
-                    return glib::ControlFlow::Break;
+                    return glib::ControlFlow::Continue;
                 }
                 if let (Some(label), Some(text)) = (&c.countdown, countdown_text(c.request, left)) {
                     label.set_text(&text);
@@ -431,6 +713,8 @@ impl Confirm {
             });
         }
 
+        // Se a saída dela sumir, o painel pode fechá-la, como o Cancelar: sempre no Sway 1.10, onde, levada a outra, ficava
+        // sem teclado; do 1.11 em diante, o compositor pode levá-la a outra saída a tempo, e ela segue
         confirm.panel.show();
         // O foco no Cancelar: um Enter digitado para outra janela não reinicia a máquina
         confirm.cancel.grab_focus();
@@ -438,10 +722,42 @@ impl Confirm {
     }
 
     /// Esconde o diálogo, trata a atualização offline (o SetAction) e roda a ação à parte, como o menu.
-    fn run(&self, reason: &str) {
-        if self.panel.is_closing() || self.done.replace(true) {
+    fn run(self: &Rc<Self>, reason: &'static str) {
+        if self.panel.is_closing() || self.done.get() || self.asking.replace(true) {
             return;
         }
+        let confirm = self.clone();
+        self.screen.ask(move |lit| {
+            // Sem teclado, o bloqueio é perguntado de novo na hora de a contagem agir
+            if lit && reason == "contagem" && !confirm.panel.has_keyboard() && confirm.screen.keyboardless.get() {
+                return ask_unlocked(move |unlocked| confirm.answered(reason, unlocked));
+            }
+            confirm.answered(reason, lit);
+        });
+    }
+
+    fn answered(&self, reason: &str, lit: bool) {
+        self.asking.set(false);
+        if self.panel.is_closing() || self.done.get() {
+            return;
+        }
+        // Com a tela apagada, ninguém viu: nada feito, e a contagem volta ao começo. O mesmo se a tela foi bloqueada ou
+        // sumiu enquanto a resposta vinha
+        let unseen = reason == "contagem" && !(self.panel.on_screen() && self.has_keyboard());
+        if !lit || unseen {
+            self.started.set(Instant::now());
+            return;
+        }
+        self.done.set(true);
+        self.act(reason);
+    }
+
+    /// Nada tirou o teclado da confirmação (a tela bloqueada por cima o tira)
+    fn has_keyboard(&self) -> bool {
+        self.panel.has_keyboard() || self.screen.keyboardless.get()
+    }
+
+    fn act(&self, reason: &str) {
         // A contagem age sozinha: fora da tela, ninguém a veria para cancelar
         if (reason == "contagem" && !self.panel.window.is_mapped()) || replaced() {
             return refuse(&self.panel, reason);
@@ -539,7 +855,16 @@ fn main() -> ExitCode {
     // com 0 sem mostrar nada: o pedido se perde, mas sem agir, e a atualização agendada continua
     let shown = Rc::new(Cell::new(false));
     let built = shown.clone();
+    let nowhere = Rc::new(Cell::new(false));
+    let unseen = nowhere.clone();
     let code = swaydesk_ui::run_single(PROGRAM, &[], |open| confirm.is_none() && confirm_arg(open).is_none(), |main_loop| {
+        // Sem monitor nenhum a confirmação não abre nem age. Não é a saída 3: com ela o sway-sessionmgr age sem perguntar
+        if confirm.is_some() && gdk::Display::default().is_none_or(|d| d.monitors().n_items() == 0) {
+            eprintln!("{PROGRAM}: no monitor: the confirmation was not opened");
+            built.set(true);
+            unseen.set(true);
+            return None;
+        }
         let window: Rc<dyn std::any::Any> = match confirm {
             Some((request, timed)) => Confirm::new(main_loop, request, timed),
             None => Menu::new(main_loop),
@@ -550,12 +875,54 @@ fn main() -> ExitCode {
     if confirm.is_some() && !shown.get() && code == ExitCode::FAILURE {
         return ExitCode::from(CONFIRM_UNAVAILABLE); // o GTK não iniciou: nada apareceu
     }
+    if nowhere.get() {
+        return ExitCode::SUCCESS;
+    }
     code
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_lit_screen_lets_it_act() {
+        let lit = r#"[{"name":"A","active":true,"power":true},{"name":"B","active":true,"power":false}]"#;
+        assert!(screen_lit(lit, Some("A")));
+        assert!(!screen_lit(lit, Some("B")));
+        assert!(!screen_lit(lit, Some("C")));
+        assert!(!screen_lit(lit, None)); // sem saber qual, todas as ligadas têm de estar acesas
+        assert!(screen_lit(r#"[{"name":"A","active":true,"power":true},{"name":"B","active":false,"power":false}]"#, None));
+        assert!(!screen_lit(r#"[{"name":"A","active":false,"power":false}]"#, None));
+        assert!(!screen_lit("[]", None));
+        assert!(!screen_lit("", Some("A")));
+    }
+
+    #[test]
+    fn a_jump_of_the_wall_clock_alone_is_a_sleep() {
+        let s = Duration::from_secs;
+        assert!(slept(s(1), s(3600)));
+        assert!(!slept(s(1), s(1)));
+        assert!(!slept(s(5), s(6))); // um laço atrasado anda os dois
+        assert!(!slept(s(1), Duration::ZERO)); // o relógio voltou
+    }
+
+    #[test]
+    fn only_a_seat_without_a_keyboard_drops_the_focus_rule() {
+        assert!(no_keyboard(r#"[{"name":"seat0","capabilities":1}]"#));
+        assert!(no_keyboard(r#"[{"capabilities":4},{"capabilities":1}]"#));
+        assert!(!no_keyboard(r#"[{"capabilities":3}]"#));
+        assert!(!no_keyboard(r#"[{"capabilities":1},{"capabilities":2}]"#));
+        assert!(!no_keyboard("[]"));
+        assert!(!no_keyboard(""));
+    }
+
+    #[test]
+    fn the_lockers_are_the_ones_sway_super_looks_for() {
+        let sway_super = include_str!("../../../home/.local/bin/sway-super");
+        assert!(sway_super.contains(&format!("-x '{LOCKERS}'")));
+        assert!(LOCKERS.split('|').all(|name| name.len() <= 15)); // o que o kernel guarda do nome
+    }
 
     #[test]
     fn uptime_keeps_two_parts() {
