@@ -1,8 +1,22 @@
-swaydesk (0.2.3-1) UNRELEASED; urgency=medium
+swaydesk (0.2.3-1) unstable; urgency=medium
 
-  * Development after 0.2.2.
+  * Release 0.2.3.
+  * Workspaces of their own on each monitor (swaydesk-workspaces), on by
+    default; workspaces_per_monitor = false turns it off.
+  * Displays: choose the main monitor.
+  * external_gpu: monitors on a second graphics card, off by default.
+  * swaydesk-main-stack: the main and stack arrangement, off by default;
+    auto_tiling_workspaces limits the automatic arrangement.
+  * The components take the background of the dark GTK theme in use.
+  * Session menu and popups: a replaced popup no longer drops the pid file of
+    the new one; no false failure notice after a log out.
+  * The session menu and its confirmations no longer act unseen; menus and
+    popups close with their monitor (a confirmation may move to another one),
+    and a countdown only runs on a lit, unlocked screen.
+  * Recordings have a constant 30 fps, and one that is too short says so.
+  * swaydesk-desktop accepts Linux Mint's cursor themes package.
 
- -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Wed, 23 Dec 2026 18:00:00 -0300
+ -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Fri, 25 Dec 2026 10:56:03 -0300
 
 swaydesk (0.2.2-1) unstable; urgency=medium
 

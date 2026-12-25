@@ -2,6 +2,44 @@
 
 Each release is published as packages and, shortly after, as install images. Updates arrive through `apt upgrade` or `pacman -Syu`.
 
+## 0.2.3 — 2026-12-25
+
+Workspaces of their own on each monitor, monitors on a second graphics card, a main window with a stack beside it, and components that take the background of your dark theme.
+
+### Upgrading
+
+- **From any 0.2 version:** `sudo apt upgrade` or `pacman -Syu`. From 0.2.1 or older, read the notes of the versions in between too.
+- **Log out and back in after the upgrade.** With two or more monitors, that login is also when each one gets its own workspaces.
+
+### Added
+
+- **Each monitor has its own workspaces.** With two or more monitors, Super+1 to Super+9 and the bar stay on the monitor in use. When one is unplugged, its windows join the workspaces of the one that stays, and go back when it returns. If the keyboard was on that monitor, it goes back too, unless you changed window or workspace in the meantime, or are using the other monitor at that moment (on Debian 13, it can also go back while you type there without a pause). It starts at the next login; with one monitor nothing changes. Turn it off with "Separate workspaces on each monitor" in Settings, under Desktop, or with `workspaces_per_monitor = false` in the `[enabled]` table of `config.toml` and `swaymsg reload`. "Main monitor" in Displays, or `primary_monitor`, chooses the first monitor: it is saved when you click Apply (or Keep, if the layout changed too) and also applies from the next login. A main monitor that lights up after the session started counts only from the login after that. If you have a shortcut or script of your own with `workspace number 3`, it goes to the first monitor: use `swaydesk-workspaces go 3` for the one in use. The whole feature stays off if your own Sway config already assigns workspaces to outputs. It comes in the new `swaydesk-workspaces` package, installed with `swaydesk-desktop`.
+- **A monitor on the second graphics card.** On a computer with two graphics cards, such as an Intel and NVIDIA laptop, the session can now also open the other card when it has an external output, so a monitor connected to that port can show up. It is off by default: put `external_gpu = true` under `[enabled]` in `~/.config/swaydesk/config.toml` and log in again. The card of the internal screen still draws the desktop. The other card may stay awake and use more battery, even without a monitor. If the other card cannot show the desktop, for example with a broken driver, its monitor stays off, the main screen keeps working and a notification says so.
+- **Main and stack.** With `auto_tiling = "main-stack"` (`swaydesk-desktop-config set auto_tiling main-stack`, then `swaymsg reload`), the newest window takes a main area on the left and the others are stacked on the right; the move keys and mouse drags reorder them. It honors `auto_tiling_workspaces`. It comes in the new `swaydesk-main-stack` package, installed with `swaydesk-desktop`.
+- **Automatic tiling only where you want it.** The new `auto_tiling_workspaces` key lists the workspaces automatic tiling applies to (`swaydesk-desktop-config set auto_tiling_workspaces 1,3`, then `swaymsg reload`; `all` goes back to every workspace).
+
+### Changed
+
+- **The components take the GTK theme's background.** With a dark theme, the bar, dock, app grid, popups, notifications and lock screen use the theme's window color instead of a fixed gray; applying another theme in Swaydesk changes them without logging out. They keep the gray with a light theme, with one whose background is too light for white text, or when the theme's color can't be read from its files (Adwaita-dark, for one). The login screen doesn't change. If you changed the bar's background in Waybar's style.css, add "name": "no-opacity" to the bar in Waybar's config to keep yours.
+- **Screen recordings have a constant 30 frames per second.** Before, frames were recorded only when the screen changed, and some players and editors handle such a file badly.
+
+### Fixed
+
+- **A restart or power-off confirmation can no longer act after being replaced.** Now and then, when a session menu, a confirmation or the screenshot and recording panel opened over another, the new one was left with no way to close it by opening it again, and a confirmation left like this still acted when its countdown ended. Now it is closed properly, a confirmation only acts while it is the current one, and a notification tells you when an action was not done.
+- **Menus and confirmations no longer act unseen.** On Sway 1.10 (Debian 13), the session menu, a bar popup, the screenshot panel or the app grid could stay invisible, holding the keyboard, after their monitor was turned off and on; they now close. A restart or shutdown confirmation only counts down while the screen is lit and unlocked, and a key pressed to wake the screen does not log out, suspend, restart or shut down. If the confirmation's monitor goes away it may be cancelled; ask again. The app grid gets the fix at the next login.
+- **Logging out no longer reports that it failed.** Sway closed before answering the request, so a logout that worked left a "Could not run: Log out" notification for the next session. Now that error is not reported when Sway leaves within 10 seconds.
+- **The login screen uses the main graphics card only.** With two cards, one of them without 3D, it could stay black. A monitor connected only to the second card shows no login screen.
+- **Installing on Linux Mint 27.** Installing `swaydesk-desktop` no longer stops with a file conflict between `bibata-cursor-theme` and Mint's own `mint-cursor-themes`: the cursors that Mint already has are used.
+- **The browser's "is sharing your screen" window is hidden again.** With Chromium 156 it stayed on screen; it goes to the scratchpad as before, including when audio is shared or the browser is in Spanish. Takes effect after you log in again.
+- **Screen recording uses the graphics card.** It was encoded by the processor even where the card can encode H.264. If the card's encoder fails to start, the recording goes on with the processor.
+- **Stopping a recording right away no longer says it was saved.** It left a video with nothing in it; now the file is removed and the notification says the recording was too short.
+- **`Include` and `Set` with a capital letter in your Sway files are read too.** Shortcuts in such files were missing from the shortcuts window, and border colors in them were painted over by a new accent color until the next reload.
+
+### Known limitations
+
+- **The bar may not come back after a monitor goes off and on.** Logging out and back in brings it back, and so does restarting only the bar, in a terminal: `/usr/libexec/swaydesk/sway-waybar restart` (on Arch, `/usr/lib/swaydesk/sway-waybar restart`). On Debian 13 it often comes back by itself after about a minute. This isn't new: 0.2.2 does it too.
+- **After a monitor goes off and on with a menu, popup or the window switcher open, sometimes no window has the keyboard.** Click a window to go on typing; if that isn't enough, switch to another workspace and back. This isn't new: 0.2.2 does it too.
+
 ## 0.2.2 — 2026-12-23
 
 Windows that arrange themselves in a spiral, a new app for Sway's own settings, a change of accent color without the flicker, and a notification center that stays quick with a long history.

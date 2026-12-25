@@ -6,7 +6,7 @@ Swaydesk is a desktop session built on [Sway](https://swaywm.org): the tiling Wa
 
 Full documentation, with screenshots and the keyboard shortcuts: **https://swaydesk.org** ([English](https://swaydesk.org/en-us/) · [Português](https://swaydesk.org/pt-br/)).
 
-**Current release: 0.2.2.** What changes in each release is in [CHANGELOG.md](CHANGELOG.md) and on the [releases page](https://github.com/nielsonrolim/swaydesk/releases). Once installed, updates arrive with your usual `apt upgrade` or `pacman -Syu`.
+**Current release: 0.2.3.** What changes in each release is in [CHANGELOG.md](CHANGELOG.md) and on the [releases page](https://github.com/nielsonrolim/swaydesk/releases). Once installed, updates arrive with your usual `apt upgrade` or `pacman -Syu`.
 
 Swaydesk is an independent project built on top of [Sway](https://swaywm.org). It is not affiliated with, or endorsed by, the Sway project or its developers.
 
@@ -19,6 +19,7 @@ Swaydesk is an independent project built on top of [Sway](https://swaywm.org). I
 | Bar items | `swaydesk-calendar`, `swaydesk-weather`, `swaydesk-audio`, `swaydesk-network`, `swaydesk-bluetooth`, `swaydesk-battery`, `swaydesk-brightness`, `swaydesk-caffeine`, `swaydesk-system`, `swaydesk-media`, `swaydesk-language` | One package per Waybar module and its popup |
 | Volume and brightness indicator | `swaydesk-osd` | Icon, bar and percentage on screen for a second; `sway-osd` changes the level from the volume and brightness keys |
 | Window switcher | `swaydesk-switcher` | Alt+Tab: windows in the order you used them, from every workspace |
+| Main and stack | `swaydesk-main-stack` | A window arrangement, off by default: the newest window in a main area on the left, the others stacked on the right |
 | Dock | `swaydesk-dock` | Pinned and running apps, auto-hide, right-click menu |
 | App grid | `swaydesk-drawer` | Full-screen app grid with groups, search, files and a calculator (qalc for units and conversions) |
 | Launcher | `swaydesk-desktop` | rofi (Alt+Space) with apps, open windows, clipboard history and web search |
@@ -322,6 +323,7 @@ include /usr/share/swaydesk/sway/config.d/50-swaydesk-dock.conf
 | Notifications | `swaydesk-notifd` | `50-swaydesk-notifd.conf` | The notification service, and its center on Super+N |
 | Volume and brightness indicator | `swaydesk-osd` | `50-swaydesk-osd.conf` | The indicator, and the volume and brightness keys that show it |
 | Window switcher | `swaydesk-switcher` | `50-swaydesk-switcher.conf` | Alt+Tab |
+| Main and stack | `swaydesk-main-stack` | `50-swaydesk-main-stack.conf` | The newest window in a main area on the left, the others stacked on the right |
 | Displays | `swaydesk-displays` | `50-swaydesk-displays.conf` | The saved layout, applied when screens change and when the lid opens or closes |
 | Workspaces per monitor | `swaydesk-workspaces` | `50-swaydesk-workspaces.conf` | Workspaces 1 to 9 on each monitor, on Super+1 to Super+9, and Super+Shift+1 to Super+Shift+9 to move a window |
 | Clipboard history | `swaydesk-clipboard` | `50-swaydesk-clipboard.conf` | The history, on Super+Shift+V |
