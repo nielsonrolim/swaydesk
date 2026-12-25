@@ -6,6 +6,7 @@
 # used: os atalhos de Super+rolagem avisam por aqui, mesmo que o workspace não mude.
 # Limite: um Super+clique que não muda nada (ou arrastar de volta ao lugar) não é visível
 # aqui, porque o floating_modifier do Sway não passa por um atalho; a grade abre nesse caso.
+# O Super de um atalho (Super+2) roda o press e não o release, e deixa um estado que já não vale.
 
 state="${XDG_RUNTIME_DIR:-/tmp}/sway-super.state"
 
@@ -22,12 +23,14 @@ snapshot() {
 # e a grade abriria sozinha depois de desbloquear. Os quatro bloqueios do sway-lock
 locked() { pgrep -u "$UID" -x 'swaylock|sway-lock-gtk|swaydesk-lock|gtklock' >/dev/null; }
 
+# Um press ainda rodando: num toque rápido, ou com a máquina ocupada, o release começa antes de ele gravar
+pressing() { pgrep -u "$UID" -f 'sway-super press$' >/dev/null; }
+
 case "${1:-}" in
     press)
-        if locked; then
-            rm -f "$state"
-            exit 0
-        fi
+        # Antes de tudo: o estado de um atalho anterior não pode passar pelo deste toque
+        rm -f "$state"
+        locked && exit 0
         # Aparece inteiro de uma vez: o release nunca lê pela metade
         tmp="$state.$$"
         if snapshot >"$tmp"; then
@@ -41,9 +44,11 @@ case "${1:-}" in
             rm -f "$state"
             exit 0
         fi
-        # Num toque rápido, o press pode ainda estar terminando
-        for _ in 1 2 3 4 5 6 7 8 9 10; do
-            [ -s "$state" ] && break
+        # Só depois de o press acabar o estado é o deste toque; até 1 s, que a grade não abra tarde demais.
+        # Sem press nem estado, mais 0,2 s: o press pode ter acabado de nascer
+        end=$((${EPOCHREALTIME//[.,]/} + 1000000)) tries=0
+        while pressing || { [ ! -s "$state" ] && [ "$((tries += 1))" -le 10 ]; }; do
+            [ "${EPOCHREALTIME//[.,]/}" -lt "$end" ] || exit 0
             sleep 0.02
         done
         [ -s "$state" ] || exit 0
