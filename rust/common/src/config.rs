@@ -16,7 +16,7 @@ const KNOWN: &[&str] = &[
     "components", "enabled", "effects", "shortcuts", "power_profiles_in_system", "cursor_size", "cursor_theme", "corners",
     "component_opacity",
     "lock_after", "screen_off_after", "suspend_after", "auto_tiling",
-    "auto_tiling_workspaces",
+    "auto_tiling_workspaces", "primary_monitor",
 ];
 /// A organização automática das janelas (o auto_tiling): "none", "spiral" (o autotiling da distro) ou "main-stack" (o swaydesk-main-stack). O AUTO_TILING
 /// do Python.
@@ -25,7 +25,7 @@ pub const AUTO_TILING: &[&str] = &["none", "spiral", "main-stack"];
 /// external_gpu (as outras placas, para o monitor ligado a elas) é lido pelo sway-session, antes do Sway.
 pub const ENABLED_KEYS: &[&str] = &[
     "dock", "app_grid", "switcher", "notifications", "osd", "clipboard_history", "nightlight", "bing_wallpaper",
-    "polkit_agent", "update_notifier", "displays", "autostart", "input_method", "external_gpu",
+    "polkit_agent", "update_notifier", "displays", "autostart", "input_method", "external_gpu", "workspaces_per_monitor",
 ];
 /// As chaves do [enabled] que vêm desligadas: só um `true` (do usuário ou da camada do sistema) liga. O
 /// input_method (o fcitx5, para o ç no Chromium e no Electron) muda a digitação de todos os apps: num sistema que já
@@ -121,6 +121,9 @@ pub struct Config {
     pub auto_tiling: String,
     /// As áreas de trabalho (os números) em que a organização automática vale, em ordem e sem repetir; vazia: todas
     pub auto_tiling_workspaces: Vec<u32>,
+    /// O monitor que fica com as áreas de números simples, com o workspaces_per_monitor: o nome da saída (`HDMI-A-1`) ou a
+    /// marca, o modelo e a série. Vazio: a tela interna, ou a mais à esquerda
+    pub primary_monitor: String,
     /// Quando o popup Sistema mostra os perfis de energia, um dos power::IN_SYSTEM: "auto" (só sem bateria),
     /// "always" ou "never"; "auto" sem a chave ou com um valor inválido
     pub power_profiles_in_system: String,
@@ -347,6 +350,7 @@ impl Default for Config {
             shortcuts: "swaydesk".to_string(),
             auto_tiling: "none".to_string(),
             auto_tiling_workspaces: Vec::new(),
+            primary_monitor: String::new(),
             power_profiles_in_system: "auto".to_string(),
             corners: "round".to_string(),
             component_opacity: None,
@@ -607,6 +611,7 @@ pub fn parse_config(text: &str) -> (Config, Vec<String>) {
                 warnings.push(format!("config: invalid auto_tiling: {value} (use none, spiral or main-stack)"))
             }
             "auto_tiling" => config.auto_tiling = value.to_string(),
+            "primary_monitor" => config.primary_monitor = value.trim().to_string(),
             "power_profiles_in_system" if !crate::power::IN_SYSTEM.contains(&value) => warnings.push(format!(
                 "config: invalid power_profiles_in_system: {value} (use auto, always or never)"
             )),
@@ -1537,6 +1542,16 @@ mod tests {
         assert_eq!(config.auto_tiling, "none");
         assert_eq!(warnings, ["config: invalid auto_tiling: grid (use none, spiral or main-stack)"]);
         assert_eq!(parse_config("auto_tiling = true").1, ["config: invalid value in auto_tiling"]);
+    }
+
+    #[test]
+    fn workspaces_per_monitor() {
+        // Ligado sem dizer nada (decisão do usuário, 0.2.3)
+        assert!(parse_config("").0.enabled("workspaces_per_monitor"));
+        assert!(!parse_config("[enabled]\nworkspaces_per_monitor = false").0.enabled("workspaces_per_monitor"));
+        let (config, warnings) = parse_config("primary_monitor = \"LG Electronics LG ULTRAWIDE 0x2\"");
+        assert_eq!((config.primary_monitor.as_str(), warnings.len()), ("LG Electronics LG ULTRAWIDE 0x2", 0));
+        assert_eq!(parse_config("primary_monitor = 1").1, ["config: invalid value in primary_monitor"]);
     }
 
     #[test]

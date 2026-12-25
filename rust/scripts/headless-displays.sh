@@ -236,6 +236,71 @@ swaymsg -q output $first mode 800x600 scale 1; sleep 1.5
 expect "o modo posto à mão fica sem reload" "800x600 1.0" "$(mode_of $first) $(scale_of $first)"
 swaymsg -q reload; sleep 1.5
 expect "o reload volta ao modo e à escala guardados" "$kept_mode 1.5" "$(mode_of $first) $(scale_of $first)"
+# O monitor principal: só aparece com o serviço das áreas por monitor valendo (aqui, só o arquivo dele) e dois monitores. O padrão é o mais
+# à esquerda; ligar o interruptor no outro põe nele a marca ★ do mapa, e o Aplicar grava a chave: sem pergunta se é a única mudança, no Manter
+# se o layout também mudou
+config=$HOME/.config/swaydesk/config.toml
+main_key() { grep -c '^primary_monitor = ' "$config" 2>/dev/null || true; }
+right=$(swaymsg -r -t get_outputs | python3 -c "import json,sys; print(max((o['rect']['x'], o['name']) for o in json.load(sys.stdin) if o['active'])[1])")
+open_on() {
+  pkill -u "$(id -u)" -f '/bin/swaydesk-displays$'; app_gone
+  swaymsg -q focus output "$1"
+  app; for _ in $(seq $ticks); do [ "$(windows)" = 1 ] && break; sleep 0.1; done; sleep 1.5
+}
+open_on_right() { open_on "$right"; }
+toggle_main() { keys -k Tab -k Tab -k Tab -k Tab -k Tab -k Tab; sleep 0.3; keys -k space; sleep 1; }
+printf '# meu\naccent = "#3584e4"\n\n[enabled]\ndock = true\n' > "$config"
+open_on_right; toggle_main; grim /out/displays-5e-no-main.png
+expect "sem o serviço das áreas por monitor, não há monitor principal a escolher" "0" "$(main_key)"
+areas=$XDG_RUNTIME_DIR/swaydesk-workspaces-$(basename "$SWAYSOCK").json
+left=$(swaymsg -r -t get_outputs | python3 -c "import json,sys; print(min((o['rect']['x'], o['name']) for o in json.load(sys.stdin) if o['active'])[1])")
+in_force() { printf '{"groups":[{"output":"%s","group":0},{"output":"%s","group":1}]}' "$left" "$right" > "$areas"; }
+in_force
+sed -i 's/^accent.*/&\nprimary_monitor = "nenhum"  # a TV/' "$config"
+open_on_right; grim /out/displays-5f-main-before.png
+toggle_main; grim /out/displays-5g-main-after.png
+expect "o interruptor sozinho não grava nada" "1" "$(grep -c '^primary_monitor = "nenhum"' "$config")"
+open_on_right
+expect "nem ao fechar sem o Aplicar" "1" "$(grep -c '^primary_monitor = "nenhum"' "$config")"
+toggle_main; swaymsg -q output "$right" disable; sleep 1.5; swaymsg -q output "$right" enable; sleep 1.5; apply; sleep 1.5
+expect "a tela escolhida sai: a escolha se perde" "1 1" "$(grep -c '^primary_monitor = "nenhum"' "$config") $(windows)"
+# O layout muda por fora com a escolha pendente: o Aplicar grava só ela, sem trazer o layout de antes
+open_on_right; toggle_main; old_scale=$(scale_of "$left"); swaymsg -q output "$left" scale 1.25; sleep 1.5; apply; sleep 1.5
+expect "uma mudança feita por fora não vira do app" "1 1.25 1" "$(windows) $(scale_of "$left") $(grep -c "^primary_monitor = \"$right\"" "$config")"
+swaymsg -q output "$left" scale "$old_scale"; sed -i 's/^primary_monitor.*/primary_monitor = "nenhum"  # a TV/' "$config"
+# O VRR que o Sway não liga era a única outra mudança
+open_on_right; keys -k Tab -k Tab -k Tab -k Tab; sleep 0.3; keys -k space; sleep 0.5; keys -k Tab -k Tab; sleep 0.3; keys -k space; sleep 1; apply; sleep 2.5
+grim /out/displays-5f-main-and-vrr.png
+expect "com o VRR recusado, o principal é gravado" "1 1" "$(windows) $(grep -c "^primary_monitor = \"$right\"" "$config")"
+sed -i 's/^primary_monitor.*/primary_monitor = "nenhum"  # a TV/' "$config"
+open_on_right; set_scale_up; keys -k Tab -k Tab -k Tab -k Tab; sleep 0.3; keys -k space; sleep 1; apply; sleep 1.5
+grim /out/displays-5f-main-and-scale.png
+expect "com o layout também mudado, a pergunta vem e nada é gravado ainda" "2 1" "$(windows) $(grep -c '^primary_monitor = "nenhum"' "$config")"
+keys -k Escape; sleep 1.5
+expect "o Desfazer não grava" "1" "$(grep -c '^primary_monitor = "nenhum"' "$config")"
+apply; sleep 1.5; keys -k Tab -k Return; sleep 1.5; grim /out/displays-5f-main-kept.png
+expect "e o Manter grava" "1" "$(grep -c "^primary_monitor = \"$right\"" "$config")"
+sed -i 's/^primary_monitor.*/primary_monitor = "nenhum"  # a TV/' "$config"
+# O principal antigo desligado no mesmo Aplicar: sobra uma tela só, e a escolha ainda vale
+cp "$profiles" /tmp/profiles-before; cp "$conf" /tmp/conf-before
+places=$(swaymsg -r -t get_outputs | python3 -c "import json,sys; print(', '.join('output %s enable position %d %d' % (o['name'], o['rect']['x'], o['rect']['y']) for o in json.load(sys.stdin)))")
+open_on "$left"; keys -k Tab; sleep 0.3; keys -k space; sleep 0.5; keys -M shift -k ISO_Left_Tab -m shift; sleep 0.3
+keys -k space; sleep 0.7; [ "$left" = "$first" ] && keys -k Down || keys -k Up; sleep 0.3; keys -k Return; sleep 0.7
+toggle_main; grim /out/displays-5f-main-old-off.png; apply; sleep 2; keys -k Tab -k Return; sleep 2
+expect "com o antigo desligado junto, a escolha também é gravada" "False 1" "$(swaymsg -r -t get_outputs | python3 -c "import json,sys; print([o['active'] for o in json.load(sys.stdin) if o['name']=='$left'][0])") $(grep -c "^primary_monitor = \"$right\"" "$config")"
+mv /tmp/profiles-before "$profiles"; mv /tmp/conf-before "$conf"; swaymsg -q "$places"; sleep 1.5
+sed -i 's/^primary_monitor.*/primary_monitor = "nenhum"  # a TV/' "$config"
+open_on_right; toggle_main; apply; sleep 1.5; grim /out/displays-5g-main-applied.png
+expect "o Aplicar grava o monitor principal, antes das tabelas" "primary_monitor = \"$right\"  # a TV" "$(sed '/^\[/,$d' "$config" | grep '^primary_monitor')"
+expect "e o resto do config.toml fica" "# meu|accent = \"#3584e4\"|[enabled]|dock = true" "$(grep -v '^primary_monitor\|^$' "$config" | paste -sd'|')"
+expect "sem a pergunta, e nada fica pendente" "1 no" "$(windows) $([ -e "$pending" ] && echo yes || echo no)"
+# O serviço desliga com a página aberta: a linha some sem reabrir
+sed -i '/^primary_monitor/d' "$config"; swaymsg -q focus output "$right"
+rm "$areas"; sleep 1; grim /out/displays-5h-main-gone.png; in_force
+printf '[enabled]\nworkspaces_per_monitor = false\n' > "$config"
+open_on_right; toggle_main
+expect "com as áreas por monitor desligadas, também não há o que escolher" "0" "$(main_key)"
+rm "$config" "$areas"
 # Com uma tela só, desligá-la é recusado com o aviso (a captura mostra a mensagem)
 pkill -f '/bin/swaydesk-displays$'; sleep 0.5
 other=$(swaymsg -r -t get_outputs | python3 -c "import json,sys; print([o['name'] for o in json.load(sys.stdin) if o['name']!='$first'][0])")

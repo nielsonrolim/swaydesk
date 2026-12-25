@@ -74,6 +74,10 @@ gone() {  # espera o programa sair: até $2 tentativas de 0,1 s
 if [[ ${1:-} == restart ]]; then
   # Sem o Sway (SWAYSOCK de fora, TTY): 2, para quem chamou não dizer que reiniciou
   swaymsg -t get_version >/dev/null 2>&1 || exit 2
+  # Um de cada vez: os Ajustes e as áreas por monitor podem pedir juntos, e o segundo não pode achar a barra no meio da troca
+  if [[ -d ${XDG_RUNTIME_DIR-} ]] && command -v flock >/dev/null && exec 9>"$XDG_RUNTIME_DIR/swaydesk-waybar.lock"; then
+    flock -w 15 9 || true
+  fi
   pgrep -u "$UID" -x waybar >/dev/null || exit 0  # quem a fechou de propósito não a vê voltar
   # A nova abre pelo caminho fixo: sem ele (antes do install criar os links), não derruba a que está
   # rodando, que não voltaria. No pacote, a pasta deste script. O Sway expande $ e separa por ; antes
@@ -110,6 +114,11 @@ if [[ ${1:-} == restart ]]; then
   # terminal) e precisa do ambiente da sessão. Caminho fixo: o Sway expande $ e separa por ; antes
   # do sh, e o ~ fica para o sh
   swaymsg -q exec "$dir/sway-after-env $dir/sway-waybar"
+  # E espera a nova, para quem vem atrás a encontrar
+  for ((i = 0; i < tries && i < 30; i++)); do
+    pgrep -u "$UID" -x waybar >/dev/null && break
+    sleep 0.1
+  done
   exit 0
 fi
 

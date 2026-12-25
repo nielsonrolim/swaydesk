@@ -56,6 +56,11 @@ shortcuts = "swaydesk"
 # Só nestas áreas de trabalho (os números); sem a linha, em todas.
 # auto_tiling_workspaces = [1, 3]
 
+# O monitor que fica com os workspaces 1 a 9 de nome simples quando cada um tem os seus (o workspaces_per_monitor, no
+# [enabled]): o nome da saída ou a marca, o modelo e a série. Sem a linha, a tela interna ou a mais à esquerda. O app Telas
+# grava a escolha, que vale no próximo login
+# primary_monitor = "HDMI-A-1"
+
 # Os perfis de energia (Economia, Equilibrado, Desempenho) no popup Sistema da barra. "auto": só num
 # computador sem bateria, onde o ícone da bateria não aparece e os botões do popup dela somem junto. "always":
 # também nos notebooks. "never": nunca. Com bateria, o popup da bateria continua com os botões. Vale ao abrir o popup
@@ -104,6 +109,7 @@ update_notifier = true     # o aviso de atualizações da distro. No Arch, o do 
                            # firmware): desligado, a loja volta a cuidar das atualizações
 displays = true            # os perfis de telas ao plugar um monitor e na tampa, e o resgate quando
                            # nenhuma tela fica ligada (o app Telas continua)
+workspaces_per_monitor = true  # cada monitor com os seus workspaces de 1 a 9; vale no swaymsg reload
 autostart = true           # os apps do autostart (~/.config/autostart e /etc/xdg/autostart), como os de
                            # sincronização; o Swaydesk não abre os que ele já roda (Bluetooth, rede, polkit)
 # input_method = true      # o fcitx5 como método de entrada, para o ç e os acentos no Chromium, no Chrome,

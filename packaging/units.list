@@ -9,3 +9,4 @@ switcher    swaydesk-switcher.service
 displays    swaydesk-displays.service
 drawer      swaydesk-drawer.service
 clip-store  swaydesk-clipboard.service
+workspaces  swaydesk-workspaces.service

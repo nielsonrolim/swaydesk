@@ -19,6 +19,8 @@ swaydesk-common.workspace = true
 # O --settings-panel passa a vez à Central só quando ela está instalada: a lógica, sem depender do pacote dela
 swaydesk-settings-logic.workspace = true
 swaydesk-displays-logic.workspace = true
+# O monitor principal: a regra das áreas por monitor, sem depender do pacote delas
+swaydesk-workspaces-logic.workspace = true
 swaydesk-ui.workspace = true
 pangocairo.workspace = true
 gtk4.workspace = true

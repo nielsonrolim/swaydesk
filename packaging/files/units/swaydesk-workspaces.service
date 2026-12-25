@@ -1,0 +1,35 @@
+# Swaydesk: separate workspaces 1 to 9 on each monitor.
+# For a plain Sway, outside the Swaydesk session; it talks only to Sway, so it is of no use on niri or Hyprland. The
+# package doesn't enable it. With a Sway that starts graphical-session.target (uwsm): systemctl --user enable --now
+# swaydesk-workspaces. Otherwise, the component's snippet starts the unit and stops it when Sway exits:
+# /usr/share/swaydesk/sway/config.d/50-swaydesk-workspaces.conf. It never starts inside the Swaydesk session, whose
+# Sway config runs the component itself (SWAYDESK_SESSION: sway-session sets it, sway-env-cleanup unsets it)
+[Unit]
+Description=Swaydesk: separate workspaces 1 to 9 on each monitor
+Documentation=man:swaydesk-workspaces(1)
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+ConditionEnvironment=!SWAYDESK_SESSION
+# A Wayland that went away (the compositor quit without stopping the unit): a few tries, then it stops
+StartLimitIntervalSec=30
+StartLimitBurst=5
+
+[Service]
+ExecStart=/usr/bin/swaydesk-workspaces daemon
+# Always, as the session's respawn loops do: the theme tool restarts the dock and the OSD with pkill (SIGTERM,
+# a clean exit). systemctl --user stop still stops it
+Restart=always
+RestartSec=1
+# 4: another copy holds the lock (one from an exec line of the Sway config, say), so no restart beside it
+RestartPreventExitStatus=4
+# ...and it isn't a failure: the unit ends inactive, with the other copy running
+SuccessExitStatus=4
+# SIGTERM to the component only, then SIGKILL to whatever is left in the cgroup: it opens no apps. Its helpers
+# (the swaymsg of the Sway events) die with it (setpriv --pdeathsig); the default control-group mode would
+# SIGTERM them at the same time, and their EOF could reach the component first and end it with an error
+# (failed on a plain stop)
+KillMode=mixed
+
+[Install]
+WantedBy=graphical-session.target

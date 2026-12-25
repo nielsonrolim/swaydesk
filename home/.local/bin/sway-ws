@@ -1,22 +1,44 @@
 #!/usr/bin/env bash
-# uso: sway-ws prev|next [move]
-# Anda pelos workspaces 1-9 pelo número. Fora dessa faixa (workspace com nome, ou acima
-# de 9), anda pelos que existem nesta tela. Com mais de uma tela, pula os números que
-# estão na outra, como Super+rolagem: o atalho não leva você nem a janela para lá.
+# uso: sway-ws N|prev|next [move|follow]
+#      N        a área 1 a 9 da tela em uso
+#      prev|next  a anterior ou a próxima, pelo número
+#      move     leva a janela, e o foco fica (com prev e next, o foco vai junto, como sempre foi)
+#      follow   leva a janela, e o foco vai junto
+# Com o swaydesk-workspaces, cada monitor tem as suas áreas de 1 a 9. Sem ele (os dotfiles, ou um pacote que falta), as áreas
+# são as do Sway: prev e next andam de 1 a 9 e pulam os números que estão na outra tela, para o atalho não levar
+# você nem a janela para lá; fora dessa faixa (workspace com nome, ou acima de 9), andam pelos que existem nesta tela.
 set -euo pipefail
-case ${1:-}/${2:-} in
-  prev/|next/|prev/move|next/move) ;;
-  *) echo "usage: sway-ws prev|next [move]" >&2; exit 2 ;;
-esac
-dir=$1 move=${2:-}
+usage() { echo "usage: sway-ws N|prev|next [move|follow]" >&2; exit 2; }
+to=${1:-} how=${2:-}
+[[ $to =~ ^([1-9]|prev|next)$ && $how =~ ^(move|follow|)$ ]] || usage
+[[ $to$how == *[a-z]move ]] && how=follow
+
+# Um por vez, na ordem em que as teclas chegaram: um "levar a janela" e um "ir" seguidos não podem trocar de lugar. A
+# trava passa ao programa do exec e se solta quando ele sai. O swaydesk-workspaces que demora a solta antes, em 1 s, e a fila
+# segue na ordem; os 2 s são para o que nem isso faz
+if [[ -d ${XDG_RUNTIME_DIR-} ]] && exec 9>"$XDG_RUNTIME_DIR/swaydesk-ws.lock"; then flock -w 2 9 || true; fi
+
+if command -v swaydesk-workspaces >/dev/null; then
+  case $how in
+    move) exec swaydesk-workspaces move "$to" ;;
+    follow) exec swaydesk-workspaces move --follow "$to" ;;
+    *) exec swaydesk-workspaces go "$to" ;;
+  esac
+fi
 
 go() {
-  if [[ $move == move ]]; then
-    swaymsg "move container to workspace $1, workspace $1" >/dev/null
-  else
-    swaymsg "workspace $1" >/dev/null
-  fi
+  case $how in
+    move) swaymsg "move container to workspace $1" >/dev/null ;;
+    follow) swaymsg "move container to workspace $1, workspace $1" >/dev/null ;;
+    *) swaymsg "workspace $1" >/dev/null ;;
+  esac
 }
+
+if [[ $to =~ ^[1-9]$ ]]; then
+  go "number $to"
+  exit 0
+fi
+dir=$to
 
 workspaces=$(swaymsg -t get_workspaces)
 read -r cur output < <(jq -r '.[] | select(.focused) | "\(.num) \(.output)"' <<<"$workspaces")

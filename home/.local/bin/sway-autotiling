@@ -54,11 +54,19 @@ flock 9 || exit 0
 config=$(sibling sway-desktop-config)
 # Sem resposta (um binário de antes da chave), nada muda
 value=$("$config" get auto_tiling 2>/dev/null) || exit 0
-# Os números das áreas de trabalho (o -w do autotiling); vazio, ou um binário sem a chave: todas
+# Os números das áreas de trabalho (o -w do autotiling); vazio, ou um binário sem a chave: todas. O 3 vale na área 3 de
+# qualquer monitor: a do segundo se chama 13:3, a do terceiro, 23:3 (swaydesk-workspaces), e o -w compara o número inteiro. Só com
+# as áreas por monitor ligadas: sem elas, uma 13 é da pessoa
 read -r -a listed <<<"$("$config" get auto_tiling_workspaces 2>/dev/null)"
-workspaces=()
+workspaces=() each_monitor=
+if command -v swaydesk-workspaces >/dev/null; then
+  "$config" enabled workspaces_per_monitor >/dev/null 2>&1
+  [[ $? -eq 1 ]] || each_monitor=1
+fi
 for number in "${listed[@]}"; do
-  [[ $number =~ ^[0-9]+$ ]] && workspaces+=("$number")
+  [[ $number =~ ^[0-9]+$ ]] || continue
+  workspaces+=("$number")
+  [[ $each_monitor && $number =~ ^[1-9]$ ]] && workspaces+=({1..9}"$number")
 done
 
 # A primeira linha é o PID; a segunda, o valor e as áreas com que ele foi iniciado

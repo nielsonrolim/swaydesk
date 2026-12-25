@@ -316,7 +316,7 @@ impl Switcher {
             title.set_hexpand(true);
             title.add_css_class("switcher-title");
             row.append(&title);
-            let workspace = gtk4::Label::new(Some(&window.workspace));
+            let workspace = gtk4::Label::new(Some(&swaydesk_workspaces_logic::shown(&window.workspace)));
             workspace.add_css_class("switcher-workspace");
             row.append(&workspace);
             let click = gtk4::GestureClick::new();

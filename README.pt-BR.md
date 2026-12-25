@@ -27,6 +27,7 @@ O Swaydesk é um projeto independente, construído sobre o [Sway](https://swaywm
 | Captura e gravação | `swaydesk-capture` | Os painéis de captura de tela (área, janela, tela) e de gravação |
 | Tema | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | O app Tema: cor de destaque, claro ou escuro e ícones, aplicados ao GTK, ao Qt, ao Sway, à Waybar e ao rofi; as ferramentas de linha de comando que ele usa e o portal que dá a cor de destaque aos apps libadwaita |
 | Telas | `swaydesk-displays` | O app Telas: arruma as telas num mapa, com resolução, taxa de atualização, escala e rotação, e um perfil por conjunto de monitores, aplicado ao conectá-los ou ao fechar a tampa |
+| Áreas de trabalho por monitor | `swaydesk-workspaces` | Áreas de trabalho de 1 a 9 em cada monitor. Quando um é desconectado, as janelas dele vão para as áreas do que ficou, e voltam quando ele volta |
 | Configurações | `swaydesk-settings` | Uma janela com um painel para cada parte do desktop: aparência, telas, teclado, mouse e touchpad, energia e bloqueio, componentes do desktop, apps padrão, região e sobre. Os apps Tema e Telas continuam separados, e os painéis deles aparecem quando estão instalados |
 | Ajuda | `swaydesk-help` | Uma janela com os atalhos do Sway em uso e um cartão por app do desktop |
 | Tela de bloqueio | `swaydesk-lock` | Hora, data e a senha em todos os monitores, sobre o papel de parede desfocado |
@@ -322,13 +323,14 @@ include /usr/share/swaydesk/sway/config.d/50-swaydesk-dock.conf
 | Indicador de volume e brilho | `swaydesk-osd` | `50-swaydesk-osd.conf` | O indicador, e as teclas de volume e brilho que o mostram |
 | Troca de janelas | `swaydesk-switcher` | `50-swaydesk-switcher.conf` | O Alt+Tab |
 | Telas | `swaydesk-displays` | `50-swaydesk-displays.conf` | O arranjo salvo, aplicado quando as telas mudam e quando a tampa abre ou fecha |
+| Workspaces por monitor | `swaydesk-workspaces` | `50-swaydesk-workspaces.conf` | Workspaces de 1 a 9 em cada monitor, no Super+1 a Super+9, e Super+Shift+1 a Super+Shift+9 para levar uma janela |
 | Histórico da área de transferência | `swaydesk-clipboard` | `50-swaydesk-clipboard.conf` | O histórico, no Super+Shift+V |
 | Tela de bloqueio | `swaydesk-lock` | `50-swaydesk-lock.conf` | O Ctrl+Alt+L, e o bloqueio depois de 10 minutos sem uso e antes de suspender, pelo swayidle |
 | Abas | `swaydesk-theme-tool` | `50-swaydesk-theme-tool.conf` | As abas dos grupos em abas e empilhados mais altas, com o título no centro e as cores que o app Tema do Desktop gera a partir do destaque |
 
 - **Os componentes que ficam rodando** (todos menos o bloqueio) sobem como serviços de usuário do systemd, reiniciados se caírem, e param quando aquele Sway sai. Cada trecho se explica nos comentários e termina com a linha de `exec` simples para usar no lugar, num sistema sem sessão de usuário do systemd.
-- **Se o seu config já inicia o componente** com uma linha de `exec` própria, tire essa linha: a dock, a grade, a troca de janelas, as telas e o indicador saem na hora ao lado de uma cópia já rodando, o serviço de notificações espera o outro (o mako, por exemplo) sair, e dois vigias da área de transferência guardariam cada cópia duas vezes.
-- **Numa sessão que inicia o `graphical-session.target`** (o niri, ou o Hyprland com o uwsm, por exemplo), ligue o serviço uma vez no lugar do trecho: `systemctl --user enable --now swaydesk-dock` (os nomes dos serviços são os dos pacotes). Nenhum pacote os liga, e eles nunca sobem dentro da sessão do Swaydesk.
+- **Se o seu config já inicia o componente** com uma linha de `exec` própria, tire essa linha: a dock, a grade, a troca de janelas, as telas, os workspaces e o indicador saem na hora ao lado de uma cópia já rodando, o serviço de notificações espera o outro (o mako, por exemplo) sair, e dois vigias da área de transferência guardariam cada cópia duas vezes.
+- **Numa sessão que inicia o `graphical-session.target`** (o niri, ou o Hyprland com o uwsm, por exemplo), ligue o serviço uma vez no lugar do trecho: `systemctl --user enable --now swaydesk-dock` (os nomes dos serviços são os dos pacotes). O `swaydesk-workspaces` só funciona no Sway. Nenhum pacote os liga, e eles nunca sobem dentro da sessão do Swaydesk.
 - **Itens da barra para a sua própria Waybar:** cada um traz o módulo dele em `/usr/share/swaydesk/waybar/`, por exemplo o `swaydesk-calendar.jsonc`, com as linhas para colar no config da sua Waybar.
 - **A cor de destaque nos apps libadwaita** (`swaydesk-portal`): copie o `/usr/share/swaydesk/xdg-desktop-portal/sway-portals.conf` para `~/.config/xdg-desktop-portal/` (ele mantém as linhas do arquivo do próprio Sway; se você já tem um lá, acrescente só a linha do Settings) e entre de novo. Ele precisa do xdg-desktop-portal-gtk e do -wlr, e do `XDG_CURRENT_DESKTOP=sway` no ambiente do systemd do usuário; os comentários do arquivo dizem como. Até lá, o xdg-desktop-portal não pergunta ao portal.
 

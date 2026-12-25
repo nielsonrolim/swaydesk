@@ -1384,6 +1384,7 @@ dependencies = [
  "serde_json",
  "swaydesk-common",
  "swaydesk-theme",
+ "swaydesk-workspaces-logic",
 ]
 
 [[package]]
@@ -1399,6 +1400,7 @@ dependencies = [
  "swaydesk-displays-logic",
  "swaydesk-settings-logic",
  "swaydesk-ui",
+ "swaydesk-workspaces-logic",
 ]
 
 [[package]]
@@ -1421,6 +1423,7 @@ dependencies = [
  "swaydesk-common",
  "swaydesk-dock-logic",
  "swaydesk-ui",
+ "swaydesk-workspaces-logic",
 ]
 
 [[package]]
@@ -1704,6 +1707,7 @@ dependencies = [
  "swaydesk-settings-logic",
  "swaydesk-theme-app",
  "swaydesk-ui",
+ "swaydesk-workspaces-logic",
 ]
 
 [[package]]
@@ -1727,6 +1731,7 @@ dependencies = [
  "swaydesk-dock-logic",
  "swaydesk-switcher-logic",
  "swaydesk-ui",
+ "swaydesk-workspaces-logic",
 ]
 
 [[package]]
@@ -1831,6 +1836,26 @@ dependencies = [
  "swaydesk-common",
  "swaydesk-ui",
  "swaydesk-weather",
+]
+
+[[package]]
+name = "swaydesk-workspaces"
+version = "0.2.3"
+dependencies = [
+ "libc",
+ "serde_json",
+ "swaydesk-common",
+ "swaydesk-help-logic",
+ "swaydesk-workspaces-logic",
+ "wayland-client",
+ "wayland-protocols",
+]
+
+[[package]]
+name = "swaydesk-workspaces-logic"
+version = "0.2.3"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

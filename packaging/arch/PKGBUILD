@@ -9,7 +9,7 @@ pkgname=(swaydesk-common swaydesk-notifd swaydesk-dock swaydesk-drawer swaydesk-
         swaydesk-audio swaydesk-network swaydesk-bluetooth swaydesk-battery swaydesk-brightness
         swaydesk-caffeine swaydesk-system swaydesk-media swaydesk-clipboard swaydesk-osd swaydesk-language
         swaydesk-switcher swaydesk-help swaydesk-click-catcher swaydesk-main-stack swaydesk-capture swaydesk-theme-tool
-        swaydesk-portal swaydesk-theme-app swaydesk-displays swaydesk-settings swaydesk-session-menu swaydesk-lock
+        swaydesk-portal swaydesk-theme-app swaydesk-displays swaydesk-workspaces swaydesk-settings swaydesk-session-menu swaydesk-lock
         swaydesk-keyring swaydesk-sessionmgr swaydesk-desktop swaydesk-greeter swaydesk-widgets swaydesk-theme
         swaydesk-session swaydesk-bar swaydesk-apps)
 pkgver=0.2.3
@@ -197,6 +197,13 @@ package_swaydesk-osd() {
   _install swaydesk-osd
 }
 
+package_swaydesk-workspaces() {
+  pkgdesc="Sway desktop components - separate workspaces 1 to 9 on each monitor"
+  depends=("swaydesk-common=$pkgver-$pkgrel" sway util-linux glibc libgcc)
+  optdepends=('libnotify: the notice of the first time')
+  _install swaydesk-workspaces
+}
+
 package_swaydesk-language() {
   pkgdesc="Sway desktop components - keyboard layout indicator"
   depends=("swaydesk-common=$pkgver-$pkgrel" sway glibc libgcc)
@@ -337,7 +344,7 @@ package_swaydesk-desktop() {
            swaydesk-brightness swaydesk-caffeine swaydesk-system swaydesk-media swaydesk-clipboard swaydesk-osd
            swaydesk-language swaydesk-switcher swaydesk-help swaydesk-click-catcher swaydesk-capture
            swaydesk-main-stack
-           swaydesk-theme-tool swaydesk-portal swaydesk-theme-app swaydesk-displays swaydesk-settings swaydesk-session-menu
+           swaydesk-theme-tool swaydesk-portal swaydesk-theme-app swaydesk-displays swaydesk-workspaces swaydesk-settings swaydesk-session-menu
            swaydesk-lock swaydesk-keyring swaydesk-sessionmgr
            sway swaybg swayidle waybar kitty rofi libqalculate jq curl
            wl-clipboard cliphist xdg-desktop-portal-wlr xdg-desktop-portal-gtk dconf glib2 noto-fonts noto-fonts-emoji gnome-themes-extra adw-gtk-theme systemd

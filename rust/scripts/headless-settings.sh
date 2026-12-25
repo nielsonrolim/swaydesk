@@ -72,7 +72,7 @@ printf '# mine\n[enabled]\ndock = false  # no dock\n' > "$config_toml"
 printf '[enabled]\nosd = false\n' > /tmp/etc/system.toml
 export SWAYDESK_SYSTEM_CONFIG=/tmp/etc/system.toml
 for program in sway-dock sway-drawer sway-switcher sway-osd-bar sway-nightlight bing-wallpaper sway-update-notifier \
-  sway-waybar sway-desktop-config; do
+  sway-waybar sway-desktop-config sway-workspaces; do
   printf '#!/bin/sh\necho "%s $*" >> /tmp/calls\n' "$program" > "$HOME/.local/bin/$program"
   chmod +x "$HOME/.local/bin/$program"
 done
@@ -284,7 +284,7 @@ done
 # lado a lado (a tela toda), a barra lateral de 220 px e a página no topo, nesta ordem de cliques (a linha do OSD
 # perde o "Definido pelo sistema" ao ser clicada e encolhe: ela vem depois das que estão abaixo dela). Quem mudar a
 # página tira um grim e mede de novo (os prints settings-4-* ficam no /out)
-DOCK_SWITCH="989 130" DOCK_RESET="934 130" OSD_SWITCH="989 281" WEATHER_SWITCH="989 541"
+DOCK_SWITCH="989 130" DOCK_RESET="934 130" OSD_SWITCH="989 281" WORKSPACES_SWITCH="989 475" WEATHER_SWITCH="989 588"
 PROFILE_DROPDOWN="976 757" PROFILE_I3="948 573" PROFILE_SWAYDESK="981 538"  # com a página rolada até o fim
 PROFILE_MISSING="1002 707" MISSING_SWAYDESK="1020 490"  # com o aviso do arquivo em falta abaixo do seletor
 toml() { python3 -c 'import sys, tomllib; print(eval(sys.argv[1], {"t": tomllib.load(open(sys.argv[2], "rb"))}))' "$1" "$config_toml" 2>&1; }
@@ -338,6 +338,19 @@ restarts_are "start end start end " && ok "um restart da barra por vez, e um a m
 click_weather False || fail "o Tempo não voltou a false: $(cat "$config_toml")"
 wait_for restarts_are "start end start end start end " || fail "restarts da barra: '$(tr '\n' ' ' < /tmp/restarts)'"
 printf '#!/bin/sh\necho "sway-waybar $*" >> /tmp/calls\n' > "$HOME/.local/bin/sway-waybar"
+# As áreas por monitor (as linhas acima não mudam de altura): fora de uma sessão do Swaydesk, só grava, sem recarregar o Sway
+pointer move $WORKSPACES_SWITCH sleep 100 click sleep 500
+[ "$(toml 't["enabled"]["workspaces_per_monitor"]')" = False ] && ok "desligar as áreas por monitor grava a chave" || fail "áreas por monitor: $(cat "$config_toml")"
+# O serviço diz que o config da pessoa já prende áreas: a linha explica isso com a página aberta, e volta a uma linha só. A
+# explicação deixa a linha mais alta: a do Tempo, embaixo, desce
+areas=$XDG_RUNTIME_DIR/swaydesk-workspaces-$(basename "$SWAYSOCK").json
+strip() { grim -g '470,440 560x120' - | md5sum; }
+before=$(strip)
+printf '{"groups":[],"pinned":true}' > "$areas"; sleep 1
+grim /out/settings-4-desktop-pinned.png 2>/dev/null
+[ "$(strip)" != "$before" ] && ok "a linha das áreas explica por que ficam desligadas, sem reabrir" || fail "a linha das áreas não mudou"
+rm "$areas"; sleep 1
+[ "$(strip)" = "$before" ] && ok "e a explicação some com o motivo" || fail "a explicação ficou"
 # O interruptor da dock (false do usuário): liga, e os comentários ficam
 pointer move $DOCK_SWITCH sleep 100 click sleep 500
 [ "$(toml 't["enabled"]["dock"]')" = True ] && ok "ligar a dock grava dock = true" || fail "dock: $(cat "$config_toml")"

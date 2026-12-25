@@ -12,7 +12,7 @@ use gtk4::{gio, glib};
 use swaydesk_common::config;
 use swaydesk_common::config_edit::{self, Edit, Value};
 use swaydesk_common::i18n::tr;
-use swaydesk_common::paths;
+use swaydesk_common::{paths, resident};
 use swaydesk_settings_logic::desktop::{apply_for, exec_line, live_command, loads_sway_component, profile_choices, Apply, Program, Serial, BAR_LABELS, SWITCHES};
 use swaydesk_settings_logic::layers::{Layers, Source};
 
@@ -74,6 +74,17 @@ fn live_here() -> bool {
     })
 }
 
+/// O arquivo do serviço das áreas por monitor nesta sessão.
+fn areas_file() -> PathBuf {
+    swaydesk_workspaces_logic::state_file(&resident::runtime_dir(), &std::env::var("SWAYSOCK").unwrap_or_default())
+}
+
+/// O swaymsg reload muda as áreas por monitor: só com o serviço no ar (a trava dele). Uma sessão aberta antes da atualização
+/// que o trouxe não o tem até o próximo login.
+fn reload_here() -> bool {
+    live_here() && resident::take_lock(&areas_file().with_extension("lock"), std::time::Duration::ZERO).is_none()
+}
+
 /// Liga ou desliga KEY na hora, pelo estado que está no disco agora (o último clique vale). Ligar vai pelo `swaymsg
 /// exec`: o componente sobe com o ambiente da sessão, como no login, e não como filho da Central. Desligar roda
 /// aqui e espera (o stop só volta com o laço fora do ar): assim o Serial põe o desligar antes do próximo ligar.
@@ -125,7 +136,10 @@ fn apply(how: Apply) -> Result<(), String> {
             }
             None => Ok(()),
         },
-        Apply::Now | Apply::Live | Apply::NextLogin => Ok(()),
+        Apply::Reload if reload_here() => {
+            run_ok(std::path::Path::new("swaymsg"), &["reload"]).then_some(()).ok_or_else(|| tr("Sway did not reload"))
+        }
+        Apply::Reload | Apply::Now | Apply::Live | Apply::NextLogin => Ok(()),
     }
 }
 
@@ -136,6 +150,7 @@ fn when_text(how: Apply) -> String {
         Apply::Waybar => tr("Changes apply when the bar restarts"),
         Apply::Keys if desktop_config().is_some() => tr("Changes apply at once"),
         Apply::Now => tr("Changes apply at once"),
+        Apply::Reload if reload_here() => tr("Changes apply at once"),
         Apply::Live if live_here() => tr("Changes apply at once"),
         _ => tr("Changes apply at the next login"),
     }
@@ -155,6 +170,7 @@ struct Panel {
     /// Uma aplicação por vez: a da barra (sway-waybar restart) e a dos atalhos (desktop-config keys + reload)
     waybar_serial: RefCell<Serial>,
     keys_serial: RefCell<Serial>,
+    reload_serial: RefCell<Serial>,
     /// Um por componente: dois cliques seguidos no mesmo interruptor rodam um de cada vez, e o último lê o arquivo
     live_serials: RefCell<std::collections::HashMap<String, Serial>>,
 }
@@ -254,6 +270,7 @@ impl Panel {
         match how {
             Apply::Waybar => Some(&self.waybar_serial),
             Apply::Keys => Some(&self.keys_serial),
+            Apply::Reload => Some(&self.reload_serial),
             Apply::Now | Apply::Live | Apply::NextLogin => None,
         }
     }
@@ -287,8 +304,10 @@ impl Panel {
             Some(with(tr("Not installed (%(package)s)"), "package", package))
         } else if state.source == Source::System {
             Some(tr("Set by the system"))
-        } else if !key.starts_with("bar.") && apply_for(key) == Apply::NextLogin && live_here() {
-            // O resto da seção vale na hora; este (o aviso de atualizações), só no próximo login
+        } else if apply_for(key) == Apply::Reload && swaydesk_workspaces_logic::pinned(&std::fs::read_to_string(areas_file()).unwrap_or_default()) {
+            Some(tr("Stays off: your Sway config already assigns workspaces to monitors"))
+        } else if live_here() && (apply_for(key) == Apply::NextLogin || apply_for(key) == Apply::Reload && !reload_here()) {
+            // O resto da seção vale na hora; estes (o aviso de atualizações, um serviço que não está no ar), só no próximo login
             Some(tr("Changes apply at the next login"))
         } else {
             None
@@ -298,6 +317,7 @@ impl Panel {
             note.add_css_class("dim-label");
             note.add_css_class("caption");
             note.set_xalign(0.0);
+            note.set_wrap(true); // numa linha só, o texto longo alargaria a página
             texts.append(&note);
         }
         line.append(&texts);
@@ -420,6 +440,7 @@ pub fn page() -> gtk4::Widget {
         filling: std::cell::Cell::new(false),
         waybar_serial: RefCell::default(),
         keys_serial: RefCell::default(),
+        reload_serial: RefCell::default(),
         live_serials: RefCell::default(),
     });
 
@@ -472,6 +493,16 @@ pub fn page() -> gtk4::Widget {
     });
 
     panel.reload();
+    // O serviço das áreas por monitor responde ao interruptor segundos depois: a linha dele diz o que ficou valendo
+    let areas = gio::File::for_path(areas_file()).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE).ok();
+    if let Some(areas) = &areas {
+        let weak = Rc::downgrade(&panel);
+        areas.connect_changed(move |_, _, _, _| {
+            if let Some(panel) = weak.upgrade() {
+                panel.fill();
+            }
+        });
+    }
     let scroll = gtk4::ScrolledWindow::new();
     scroll.connect_map(move |_| keys_state());
     scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
@@ -479,7 +510,7 @@ pub fn page() -> gtk4::Widget {
     scroll.set_child(Some(&content));
     // O painel vive enquanto a página viver: o tratador do destroy é dono dele (os outros só têm o Weak)
     scroll.connect_destroy(move |_| {
-        let _ = &panel;
+        let _ = (&panel, &areas);
     });
     scroll.upcast()
 }

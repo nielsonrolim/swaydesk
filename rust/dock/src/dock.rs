@@ -1023,7 +1023,7 @@ impl Bar {
             .into_iter()
             .map(|w| {
                 let title = if w.title.is_empty() { w.app_id.clone() } else { w.title.clone() };
-                let text = format!("{title}  \u{b7}  {}", w.workspace);
+                let text = format!("{title}  \u{b7}  {}", swaydesk_workspaces_logic::shown(&w.workspace));
                 MenuEntry::Action(text, Box::new(move |bar: &Rc<Bar>| bar.focus(&w)))
             })
             .collect();

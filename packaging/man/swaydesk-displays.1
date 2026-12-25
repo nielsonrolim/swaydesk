@@ -14,7 +14,9 @@ snap to each other), and choose, for each one, whether it is on, its resolution,
 \fBsway\fR(5)). Identify shows the name of each screen on it. Apply changes the
 screens at once and asks whether to keep the change; with no answer in 15 seconds, the previous settings come
 back. Keep saves the layout as the profile of the connected set of monitors and writes the Sway file read at
-login. Opening it again raises the open window. Its menu entry is org.swaydesktop.Displays.
+login. Main monitor, shown with two screens or more while each monitor has its own workspaces (see
+\fBswaydesk\-workspaces\fR(1)), picks the one with the plain workspace names 1 to 9: it is saved as primary_monitor in config.toml by Apply, or
+by Keep when the layout changed too, and applies from the next login. Opening it again raises the open window. Its menu entry is org.swaydesktop.Displays.
 .PP
 Each set of monitors is identified by the make, model and serial number of each one (as in Sway's
 \fBoutput "<make> <model> <serial>"\fR), not by the port name. Two identical monitors without a serial number

@@ -18,6 +18,8 @@ swaydesk-ui.workspace = true
 swaydesk-theme-app.workspace = true
 # O painel Telas: a página do app Telas, do mesmo jeito
 swaydesk-displays.workspace = true
+# O interruptor das áreas por monitor: o arquivo em que o serviço diz como está
+swaydesk-workspaces-logic.workspace = true
 gtk4.workspace = true
 libc.workspace = true
 serde_json.workspace = true

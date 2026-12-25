@@ -1,0 +1,67 @@
+.TH SWAYDESK-WORKSPACES 1 2026-12-23 "swaydesk 0.2.3" "Sway desktop components"
+.SH NAME
+swaydesk\-workspaces \- separate workspaces 1 to 9 on each monitor
+.SH SYNOPSIS
+.B swaydesk\-workspaces daemon
+.br
+.B swaydesk\-workspaces go
+.IR N | prev | next
+.br
+.B swaydesk\-workspaces move
+.RB [ \-\-follow ]
+.IR N | prev | next
+.SH DESCRIPTION
+With two or more monitors, each one has its own workspaces 1 to 9. The first monitor keeps the plain names (1 to 9); on the others, Sway knows them as 11:1 to 19:9, 21:1 to 29:9 and so on, and the bar shows only 1 to 9. With a single monitor nothing changes: the names are always the plain ones.
+.PP
+When a monitor is unplugged, or turned off by closing the lid, the windows of its workspace 3 join workspace 3 of the monitor that stays. When it returns, the windows that came from it go back, except those moved or opened in the meantime. Moving a monitor to another position, or turning its panel off and on, changes nothing.
+.PP
+It does nothing for someone who already assigns workspaces to outputs in the Sway configuration
+.RB ( workspace
+.I N
+.B output
+.IR name ).
+.PP
+In your own bindings and scripts,
+.B workspace number 3
+goes to workspace 3 of the first monitor;
+.B swaydesk\-workspaces go 3
+goes to that of the monitor in use. In swaybar, set
+.B strip_workspace_numbers yes
+to see 1 to 9 on every monitor.
+.SH COMMANDS
+.TP
+.B daemon
+Follow the monitors until Sway exits. The Swaydesk session starts it. On a plain Sway, include
+.I /usr/share/swaydesk/sway/config.d/50\-swaydesk\-workspaces.conf
+in its configuration: it starts the daemon and sets the keys.
+.TP
+.BR go " N|prev|next"
+Go to a workspace of the monitor in use. Without the daemon, or with a single monitor, the numbers are those of Sway.
+.TP
+.BR move " [\-\-follow] N|prev|next"
+Move the focused container there; with \-\-follow, the focus goes along.
+.SH OPTIONS
+.TP
+.B \-\-help
+Show the usage and exit.
+.SH EXIT STATUS
+0 on success, 1 when Sway does not answer or refuses the command, 2 on a usage error, 4 when another daemon already runs in the session.
+.SH ENVIRONMENT
+.TP
+.B SWAYSOCK
+Sway's IPC socket.
+.SH FILES
+.TP
+.I ~/.config/swaydesk/config.toml
+.B workspaces_per_monitor = false
+in the [enabled] table turns it off;
+.B primary_monitor
+is the first monitor, by the name of the output (HDMI\-A\-1) or by make, model and serial as shown by swaymsg \-t get_outputs. The Displays app writes it with its Main monitor switch. Without it, the first is the built\-in screen, or the leftmost one. A swaymsg reload applies the first; the second is read at the next login, so that nothing in use is renumbered.
+.TP
+.I $XDG_RUNTIME_DIR/swaydesk\-workspaces\-*.json
+The outputs in use and the workspaces of each, for the shortcuts and the bar.
+.SH SEE ALSO
+.BR swaydesk (7),
+.BR swaydesk\-displays (1),
+.BR sway (5),
+.BR waybar\-sway\-workspaces (5)

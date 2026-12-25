@@ -45,8 +45,9 @@ pub fn strip_jsonc(text: &str) -> String {
 /// Debian e no Ubuntu a loja avisa do apt, e o config fica como era.
 pub const UPDATES_MODULE: &str = "custom/updates";
 
-/// O config filtrado, em JSON. Err se o modelo não for um JSONC válido. `checkupdates`: se o programa existe.
-pub fn filtered(template: &str, config: &Config, checkupdates: bool) -> Result<String, String> {
+/// O config filtrado, em JSON. Err se o modelo não for um JSONC válido. `checkupdates`: se o programa existe. `groups`: as
+/// áreas de cada monitor (o swaydesk-workspaces); vazio, as do modelo.
+pub fn filtered(template: &str, config: &Config, checkupdates: bool, groups: &[(String, usize)]) -> Result<String, String> {
     let mut data: Value = serde_json::from_str(&strip_jsonc(template)).map_err(|e| e.to_string())?;
     let mut off: Vec<&str> = BAR_MODULES
         .iter()
@@ -67,6 +68,13 @@ pub fn filtered(template: &str, config: &Config, checkupdates: bool) -> Result<S
             if let Some(Value::Array(modules)) = bar.get_mut(side) {
                 modules.retain(|m| m.as_str().is_none_or(|m| !off.contains(&m)));
             }
+        }
+        // Só troca a lista que o modelo já tem: quem a tirou não quer as áreas vazias na barra
+        if let (Some(areas), Some(list)) = (
+            swaydesk_workspaces_logic::persistent(groups),
+            bar.get_mut("sway/workspaces").and_then(|module| module.get_mut("persistent-workspaces")),
+        ) {
+            *list = areas;
         }
     }
     let json = serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?;
@@ -93,12 +101,19 @@ pub fn template_path() -> PathBuf {
     default_template(package, std::env::current_exe().ok().as_deref(), &dc::config_home())
 }
 
+/// As áreas de cada monitor desta sessão.
+fn groups() -> Vec<(String, usize)> {
+    let Ok(sock) = std::env::var("SWAYSOCK") else { return vec![] };
+    let file = swaydesk_workspaces_logic::state_file(&swaydesk_common::resident::runtime_dir(), &sock);
+    swaydesk_workspaces_logic::groups_of(&std::fs::read_to_string(file).unwrap_or_default())
+}
+
 /// Grava o filtrado e devolve o caminho.
 pub fn write(config: &Config, template: Option<&Path>) -> Result<PathBuf, String> {
     let template = template.map_or_else(template_path, Path::to_path_buf);
     let text = std::fs::read_to_string(&template).map_err(|e| format!("{}: {e}", template.display()))?;
     let out = swaydesk_common::dirs::waybar_dir().join(GENERATED);
-    dc::write_file(&out, &filtered(&text, config, swaydesk_theme::which("checkupdates"))?).map_err(|e| format!("{}: {e}", out.display()))?;
+    dc::write_file(&out, &filtered(&text, config, swaydesk_theme::which("checkupdates"), &groups())?).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(out)
 }
 
@@ -119,7 +134,7 @@ mod tests {
     fn drops_only_the_disabled_modules() {
         let (config, warnings) = parse_config("[enabled.bar]\nweather = false\nrecording = false\nclock = true\n");
         assert!(warnings.is_empty(), "{warnings:?}");
-        let out = filtered(TEMPLATE, &config, true).unwrap();
+        let out = filtered(TEMPLATE, &config, true, &[]).unwrap();
         assert!(out.starts_with("// Generated"));
         let data: Value = serde_json::from_str(&strip_jsonc(&out)).unwrap();
         assert_eq!(data["modules-center"], serde_json::json!(["custom/clock"]));
@@ -130,11 +145,25 @@ mod tests {
 
     #[test]
     fn nothing_disabled_keeps_every_module_and_bad_json_is_an_error() {
-        let out = filtered(TEMPLATE, &Config::default(), true).unwrap();
+        let out = filtered(TEMPLATE, &Config::default(), true, &[]).unwrap();
         let data: Value = serde_json::from_str(&strip_jsonc(&out)).unwrap();
         assert_eq!(data["modules-right"].as_array().unwrap().len(), 4);
-        assert!(filtered("{ \"modules-left\": [", &Config::default(), true).is_err());
-        assert!(filtered("[1, 2]", &Config::default(), true).is_err());
+        assert!(filtered("{ \"modules-left\": [", &Config::default(), true, &[]).is_err());
+        assert!(filtered("[1, 2]", &Config::default(), true, &[]).is_err());
+    }
+
+    #[test]
+    fn each_monitor_has_its_own_areas() {
+        let template = r#"{ "sway/workspaces": { "format": "{name}", "persistent-workspaces": { "1": [], "2": [] } } }"#;
+        let areas = |template: &str, groups: &[(String, usize)]| {
+            let out = filtered(template, &Config::default(), true, groups).unwrap();
+            serde_json::from_str::<Value>(&strip_jsonc(&out)).unwrap()["sway/workspaces"]["persistent-workspaces"].clone()
+        };
+        let groups = [("eDP-1".to_string(), 0), ("HDMI-A-1".to_string(), 1)];
+        let both = areas(template, &groups);
+        assert_eq!((&both["1"], &both["11:1"]), (&serde_json::json!(["eDP-1"]), &serde_json::json!(["HDMI-A-1"])));
+        assert_eq!(areas(template, &[]), serde_json::json!({ "1": [], "2": [] }));
+        assert_eq!(areas(r#"{ "sway/workspaces": { "format": "{name}" } }"#, &groups), Value::Null);
     }
 
     #[test]
@@ -142,7 +171,7 @@ mod tests {
         let template = r#"{ "modules-right": ["custom/media", "custom/updates", "custom/power"] }"#;
         let right = |checkupdates, config: &str| {
             let (config, _) = parse_config(config);
-            let out = filtered(template, &config, checkupdates).unwrap();
+            let out = filtered(template, &config, checkupdates, &[]).unwrap();
             serde_json::from_str::<Value>(&strip_jsonc(&out)).unwrap()["modules-right"].clone()
         };
         assert_eq!(right(true, ""), serde_json::json!(["custom/media", "custom/updates", "custom/power"]));

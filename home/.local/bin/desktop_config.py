@@ -188,7 +188,7 @@ SHORTCUT_PROFILES = {"swaydesk": "Swaydesk", "i3": "i3", "sway": "Sway", "hyprla
 # external_gpu (as outras placas, para o monitor ligado a elas) é lido pelo sway-session, antes do Sway
 ENABLED_KEYS = ("dock", "app_grid", "switcher", "notifications", "osd", "clipboard_history", "nightlight",
                 "bing_wallpaper", "polkit_agent", "update_notifier", "displays", "autostart", "input_method",
-                "external_gpu")
+                "external_gpu", "workspaces_per_monitor")
 # As que vêm desligadas: só um true (do usuário ou da camada do sistema) liga. O input_method (o fcitx5, para o ç
 # no Chromium e no Electron) muda a digitação de todos os apps: num sistema que já existe, nada o liga sozinho; as
 # ISOs ligam pelo SYSTEM_PATH. O DEFAULT_OFF do swaydesk_common::config
@@ -265,7 +265,7 @@ def parse_config(data):
     # O turned_on e o accent_auto_set saem do parse: não são chaves do arquivo
     known = {f.name for f in fields(Config)} - {"turned_on", "accent_auto_set"}
     for key, value in data.items():
-        if key == "auto_tiling_workspaces":  # só a versão Rust a usa (o Python está congelado)
+        if key in ("auto_tiling_workspaces", "primary_monitor"):  # só a versão Rust as usa (o Python está congelado)
             continue
         if key not in known:
             warnings.append(f"config: unknown option: {key}")

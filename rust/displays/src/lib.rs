@@ -13,6 +13,7 @@
 pub mod daemon;
 mod given_up;
 mod identify;
+mod primary;
 mod sway;
 mod wake;
 mod window;

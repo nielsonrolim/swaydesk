@@ -17,7 +17,7 @@ use swaydesk_displays_logic::pending;
 use swaydesk_displays_logic::profiles::{self, Profile, Profiles};
 
 use crate::daemon::switches;
-use crate::{identify, sway, take_preview_lock, warn};
+use crate::{identify, primary, sway, take_preview_lock, warn};
 
 /// Quanto tempo a prévia espera antes de voltar sozinha
 const CONFIRM_SECONDS: u32 = 15;
@@ -163,6 +163,14 @@ pub(crate) struct Page {
     rotation: gtk4::DropDown,
     vrr: SwitchRow,
     tearing: SwitchRow,
+    /// O monitor principal: vale para as áreas de trabalho por monitor
+    primary: SwitchRow,
+    /// None esconde a linha
+    main: RefCell<Option<primary::Main>>,
+    /// O monitor principal escolhido aqui e ainda não gravado (o nome da saída): espera o Aplicar
+    choice: RefCell<Option<String>>,
+    /// O serviço das áreas mudou o arquivo dele (ligou, desligou, um monitor saiu)
+    areas_file: RefCell<Option<gio::FileMonitor>>,
     info: gtk4::Label,
     /// As linhas do 99-local.conf que valem para a tela escolhida (vencem o app)
     local_notice: gtk4::Label,
@@ -250,6 +258,8 @@ impl Page {
         let tearing = SwitchRow::new(&grid, rows.len() as i32 + 1, &tr("Tearing"));
         tearing.note.set_text(&tr("Less lag in full screen games that ask for it; the picture may tear."));
 
+        let primary = SwitchRow::new(&grid, rows.len() as i32 + 2, &tr("Main monitor"));
+
         // O aviso fica por cima do mapa, embaixo: aparecer e sumir não empurra os controles (um clique já mirado
         // não cai no lugar errado)
         let info = gtk4::Label::new(None);
@@ -328,6 +338,10 @@ impl Page {
             rotation,
             vrr,
             tearing,
+            primary,
+            main: RefCell::new(None),
+            choice: RefCell::default(),
+            areas_file: RefCell::new(None),
             info,
             local_notice,
             apply_button,
@@ -481,6 +495,8 @@ impl Page {
         self.vrr.switch.connect_active_notify(move |_| f());
         let f = later(&self.me, |w| w.set_tearing(w.tearing.switch.is_active()));
         self.tearing.switch.connect_active_notify(move |_| f());
+        let f = later(&self.me, |w| w.set_main(w.primary.switch.is_active()));
+        self.primary.switch.connect_active_notify(move |_| f());
         let f = self.with(|w, ()| w.reset());
         self.reset_button.connect_clicked(move |_| f(()));
         let f = self.with(|w, ()| w.apply());
@@ -510,12 +526,12 @@ impl Page {
 
     // --- Estado ---
 
-    /// Relê as saídas do Sway e descarta as mudanças
-    fn reload(&self) {
+    /// Relê as saídas do Sway e descarta as mudanças; false se o Sway não respondeu
+    fn reload(&self) -> bool {
         let Some(list) = sway::get_outputs() else {
             self.show_info(&tr("Could not read the screens from Sway. This app works only in a Sway session."));
             self.apply_button.set_sensitive(false);
-            return;
+            return false;
         };
         let name = self.outputs.borrow().get(self.selected.get()).map(|o| o.name.clone());
         *self.edits.borrow_mut() = list.iter().map(Output::config).collect();
@@ -524,14 +540,21 @@ impl Page {
             .and_then(|n| list.iter().position(|o| o.name == n))
             .or_else(|| list.iter().position(|o| o.focused))
             .unwrap_or(0);
+        *self.main.borrow_mut() = primary::current(&list);
         *self.outputs.borrow_mut() = list;
+        self.check_choice();
         self.selected.set(selected);
         self.fill_screens();
         self.refresh();
+        true
     }
 
     /// Alguma mudança ainda não aplicada?
     fn dirty(&self) -> bool {
+        self.choice.borrow().is_some() || self.layout_dirty()
+    }
+
+    fn layout_dirty(&self) -> bool {
         let outputs = self.outputs.borrow();
         self.edits.borrow().iter().zip(outputs.iter()).any(|(edit, output)| !edit.matches(&output.config()))
     }
@@ -606,6 +629,18 @@ impl Page {
             }
             self.vrr.note.set_text(&note);
             self.tearing.show(edit.tearing.is_some(), edit.tearing == Some(true), edit.enabled);
+            // Sempre há um: desligar o dele não diria qual é o outro
+            let main = self.main.borrow();
+            let is_main = self.is_main(&output.name);
+            let in_use = main.as_ref().is_some_and(|m| m.now == output.name);
+            self.primary.show(main.is_some(), is_main, output.active && !is_main);
+            self.primary.note.set_text(&if is_main && in_use {
+                tr("Your own rules for workspaces 1 to 9 open here.")
+            } else if is_main {
+                tr("From the next login, your own rules for workspaces 1 to 9 open here.")
+            } else {
+                tr("Turn on to choose this one, from the next login.")
+            });
             self.show_local(output);
         }
         drop(edits);
@@ -767,10 +802,52 @@ impl Page {
         self.change(|edit| edit.tearing = edit.tearing.map(|_| on));
     }
 
+    fn set_main(&self, on: bool) {
+        let name = self.outputs.borrow().get(self.selected.get()).map(|o| o.name.clone());
+        let Some(name) = name.filter(|n| on && !self.is_main(n)) else { return };
+        // De volta ao que já está gravado: não há o que aplicar
+        let saved = self.main.borrow().as_ref().is_some_and(|main| main.chosen == name);
+        *self.choice.borrow_mut() = Some(name).filter(|_| !saved);
+        self.show_info("");
+        self.refresh();
+    }
+
+    /// O principal que a página mostra: o escolhido aqui, ou o gravado.
+    fn is_main(&self, name: &str) -> bool {
+        match self.choice.borrow().as_ref() {
+            Some(choice) => choice == name,
+            None => self.main.borrow().as_ref().is_some_and(|main| main.chosen == name),
+        }
+    }
+
+    /// Esquece a escolha se o monitor dela saiu, se já é a gravada ou se não há mais o que escolher.
+    fn check_choice(&self) {
+        let main = self.main.borrow();
+        let on = |name: &String| self.outputs.borrow().iter().any(|o| o.active && o.name == *name);
+        self.choice.borrow_mut().take_if(|name| !on(name) || main.as_ref().is_none_or(|main| main.chosen == *name));
+    }
+
+    /// Grava o principal escolhido. O aviso do que muda, ou o erro; None se não havia escolha ou nada muda no login.
+    fn save_main(&self) -> Option<String> {
+        let name = self.choice.borrow_mut().take()?;
+        match primary::choose(&self.outputs.borrow(), &name) {
+            Ok(()) if self.main.borrow().as_ref().is_some_and(|main| main.now == name) => None,
+            Ok(()) => Some(tr("The main monitor changes at your next login.")),
+            Err(err) => Some(format!("{}: {err}", tr("Could not save the main monitor"))),
+        }
+    }
+
+    fn reread_main(&self) {
+        *self.main.borrow_mut() = primary::current(&self.outputs.borrow());
+        self.check_choice();
+        self.refresh();
+    }
+
     fn reset(&self) {
         self.show_info("");
         let current: Vec<OutputConfig> = self.outputs.borrow().iter().map(Output::config).collect();
         *self.edits.borrow_mut() = current;
+        self.choice.borrow_mut().take();
         self.refresh();
     }
 
@@ -808,7 +885,8 @@ impl Page {
             cr.set_line_width(1.0);
             let _ = cr.stroke();
             let Some(output) = outputs.get(i) else { continue };
-            let text = format!("<b>{}</b>\n{}", glib::markup_escape_text(&output.name), glib::markup_escape_text(&output.description()));
+            let star = if self.is_main(&output.name) { "★ " } else { "" };
+            let text = format!("<b>{star}{}</b>\n{}", glib::markup_escape_text(&output.name), glib::markup_escape_text(&output.description()));
             let layout = area.create_pango_layout(None);
             layout.set_markup(&text);
             layout.set_alignment(gtk4::pango::Alignment::Center);
@@ -873,6 +951,13 @@ impl Page {
 
     fn apply(self: &Rc<Self>) {
         if self.preview.borrow().is_some() {
+            return;
+        }
+        // Só o monitor principal: nada muda na tela agora, então não há o que perguntar
+        if !self.layout_dirty() {
+            let message = self.save_main();
+            self.reread_main();
+            self.show_info(&message.unwrap_or_default());
             return;
         }
         // O serviço confere a trava pegando e soltando: se for neste instante, uma segunda tentativa basta
@@ -1024,7 +1109,32 @@ impl Page {
         if let Err(err) = conf::save(&conf::path(), &conf::render(&items)) {
             message = format!("{}: {err}", tr("Could not save the layout"));
         }
-        self.reload();
+        self.reload_and_save_main(message);
+    }
+
+    /// Grava o monitor principal se, relidas as saídas, o escolhido está ligado; sem resposta do Sway, vale o layout que
+    /// a pessoa acabou de aceitar. Só isso conta: com o antigo desligado por este mesmo layout, pode não haver mais o que
+    /// escolher, ou o escolhido já ser o padrão, e a escolha vale.
+    fn reload_and_save_main(&self, mut message: String) {
+        let choice = self.choice.borrow_mut().take();
+        let kept = self.named(&self.edits.borrow());
+        let read = self.reload();
+        let on = |name: &String| {
+            if read {
+                self.outputs.borrow().iter().any(|o| o.active && o.name == *name)
+            } else {
+                kept.iter().any(|(n, edit)| n == name && edit.enabled)
+            }
+        };
+        *self.choice.borrow_mut() = choice.filter(on);
+        if let Some(main) = self.save_main() {
+            message = format!("{message} {main}");
+        }
+        if read {
+            self.reread_main();
+        } else {
+            message = format!("{message} {}", self.info.text());
+        }
         self.show_info(&message);
     }
 
@@ -1049,8 +1159,8 @@ impl Page {
             self.set_pending(None);
             self.preview.borrow_mut().take();
             self.home.borrow_mut().take();
-            self.reload();
-            self.show_info(&message);
+            // Sobrou, no máximo, o monitor principal, que não pergunta nada
+            self.reload_and_save_main(message);
             return;
         }
         self.confirm(previous, Some(message));
@@ -1176,6 +1286,17 @@ impl Page {
     // --- Monitores plugados com a janela aberta ---
 
     fn watch(self: &Rc<Self>) {
+        let me = self.me.clone();
+        let monitor = gio::File::for_path(primary::state_file()).monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE);
+        if let Ok(monitor) = monitor {
+            monitor.connect_changed(move |_, _, _, _| {
+                let Some(w) = me.upgrade() else { return };
+                if w.preview.borrow().is_none() && w.drag.borrow().is_none() {
+                    w.reread_main();
+                }
+            });
+            *self.areas_file.borrow_mut() = Some(monitor);
+        }
         let Ok((mut child, reader)) = sway::subscribe() else { return };
         let me = self.me.clone();
         glib::MainContext::default().spawn_local(async move {
@@ -1204,7 +1325,7 @@ impl Page {
 
     fn on_outputs_changed(&self) {
         let before: Vec<String> = profiles::set_of(&outputs::keys(&self.outputs.borrow()));
-        if self.dirty() {
+        if self.layout_dirty() {
             let edits = self.edits.borrow().clone();
             let Some(list) = sway::get_outputs() else { return };
             let after = profiles::set_of(&outputs::keys(&list));
@@ -1212,7 +1333,7 @@ impl Page {
                 // Mesmo conjunto: as mudanças continuam, comparadas com o estado novo
                 *self.outputs.borrow_mut() = list;
                 *self.edits.borrow_mut() = edits;
-                self.refresh();
+                self.reread_main();
                 return;
             }
         }

@@ -28,6 +28,7 @@ swaydesk-theme-tool: theme desktop-config
 swaydesk-portal: portal
 swaydesk-theme-app: theme-app
 swaydesk-displays: displays
+swaydesk-workspaces: workspaces
 swaydesk-settings: settings
 swaydesk-session-menu: session-menu
 swaydesk-lock: lock

@@ -2956,6 +2956,10 @@ msgid "Less lag in full screen games that ask for it; the picture may tear."
 msgstr "Menos atraso em jogos de tela cheia que pedem; pode mostrar cortes na imagem."
 
 #: rust/displays/src/window.rs
+msgid "Main monitor"
+msgstr "Monitor principal"
+
+#: rust/displays/src/window.rs
 msgid "Identify"
 msgstr "Identificar"
 
@@ -2988,12 +2992,32 @@ msgid "Sway cannot tell whether this monitor supports it."
 msgstr "O Sway não informa se este monitor suporta."
 
 #: rust/displays/src/window.rs
+msgid "Your own rules for workspaces 1 to 9 open here."
+msgstr "As suas regras para os workspaces 1 a 9 abrem aqui."
+
+#: rust/displays/src/window.rs
+msgid "From the next login, your own rules for workspaces 1 to 9 open here."
+msgstr "A partir do próximo login, as suas regras para os workspaces 1 a 9 abrem aqui."
+
+#: rust/displays/src/window.rs
+msgid "Turn on to choose this one, from the next login."
+msgstr "Ligue para escolher este, a partir do próximo login."
+
+#: rust/displays/src/window.rs
 msgid "Set in your 99-local.conf, which wins over this app for this screen. Lines: %s"
 msgstr "Definido no seu 99-local.conf, que vale mais que este app para esta tela. Linhas: %s"
 
 #: rust/displays/src/window.rs
 msgid "At least one screen must stay on."
 msgstr "Pelo menos uma tela precisa ficar ligada."
+
+#: rust/displays/src/window.rs
+msgid "The main monitor changes at your next login."
+msgstr "O monitor principal muda no próximo login."
+
+#: rust/displays/src/window.rs
+msgid "Could not save the main monitor"
+msgstr "Não foi possível gravar o monitor principal"
 
 #: rust/displays/src/window.rs
 msgid "Another Displays window is waiting for a confirmation."
@@ -3459,6 +3483,10 @@ msgid "Update notifications"
 msgstr "Avisos de atualizações"
 
 #: rust/settings-logic/src/desktop.rs
+msgid "Separate workspaces on each monitor"
+msgstr "Workspaces separados em cada monitor"
+
+#: rust/settings-logic/src/desktop.rs
 msgid "Weather"
 msgstr "Tempo"
 
@@ -3632,6 +3660,10 @@ msgstr "Não instalado (%(package)s)"
 #: rust/settings/src/desktop.rs
 msgid "Set by the system"
 msgstr "Definido pelo sistema"
+
+#: rust/settings/src/desktop.rs
+msgid "Stays off: your Sway config already assigns workspaces to monitors"
+msgstr "Fica desligado: o seu config do Sway já prende workspaces a monitores"
 
 #: rust/settings/src/desktop.rs
 msgid "Use the default"
@@ -4113,6 +4145,14 @@ msgstr "cores do Sway"
 #: rust/theme/src/themes.rs
 msgid "Some open apps may need to be reopened"
 msgstr "Alguns apps abertos podem precisar ser reabertos"
+
+#: rust/workspaces/src/main.rs
+msgid "Each monitor now has its own workspaces 1 to 9. To go back, turn off \"Separate workspaces on each monitor\" in Settings, under Desktop; or set workspaces_per_monitor = false in the [enabled] table of ~/.config/swaydesk/config.toml and run swaymsg reload."
+msgstr "Cada monitor agora tem os seus workspaces de 1 a 9. Para voltar atrás, desligue \"Workspaces separados em cada monitor\" em Configurações, na página Desktop; ou ponha workspaces_per_monitor = false na tabela [enabled] de ~/.config/swaydesk/config.toml e rode swaymsg reload."
+
+#: rust/workspaces/src/main.rs
+msgid "Separate workspaces"
+msgstr "Workspaces separados"
 
 #: home/.config/sway/keys/base.conf
 msgid "Session and apps"

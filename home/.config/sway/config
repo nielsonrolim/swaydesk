@@ -63,6 +63,10 @@ exec $bin/sway-kwallet-init
 # Os apps GTK que pedem o portal esperam o ambiente chegar ao systemd (sway-after-env): antes dele,
 # o portal subia sem o WAYLAND_DISPLAY e travava por 120 s, levando a Waybar junto
 exec $bin/sway-if-enabled polkit_agent $bin/sway-after-env $bin/sway-polkit-agent
+# As áreas de trabalho de cada monitor (swaydesk-workspaces), antes da barra, que lê quais são. Roda também com o
+# workspaces_per_monitor desligado, sem fazer nada: ele confere a chave no swaymsg reload, e ligar não pede um login novo. O
+# laço o reabre se cair; o 4 é outro já no ar
+exec sh -c 'command -v swaydesk-workspaces >/dev/null || exit 0; while swaymsg -t get_version >/dev/null 2>&1; do swaydesk-workspaces daemon; [ $? -eq 4 ] && break; sleep 1; done'
 # A Waybar num laço que a abre de novo se ela sair com erro (sway-waybar). O sway-theme e o
 # install.sh a reiniciam com "sway-waybar restart", que encerra esta e abre outra com o laço
 exec $bin/sway-after-env $bin/sway-waybar

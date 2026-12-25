@@ -27,6 +27,7 @@ Swaydesk is an independent project built on top of [Sway](https://swaywm.org). I
 | Screenshot and recording | `swaydesk-capture` | Panels for screenshots (area, window, screen) and screen recording |
 | Theme | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | The Theme app: accent color, light/dark and icons, applied to GTK, Qt, Sway, Waybar and rofi; the command-line tools it uses, and the portal that gives the accent color to libadwaita apps |
 | Displays | `swaydesk-displays` | The Displays app: arrange the screens on a map, with resolution, refresh rate, scale and rotation, and a profile per set of monitors, applied when they're plugged in or the lid closes |
+| Workspaces per monitor | `swaydesk-workspaces` | Workspaces 1 to 9 on each monitor. When one is unplugged, its windows join the workspaces of the one that stays, and go back when it returns |
 | Settings | `swaydesk-settings` | One window with a panel for each part of the desktop: appearance, displays, keyboard, mouse and touchpad, power and lock, desktop components, default apps, region and about. The Theme and Displays apps stay separate apps, and their panels appear when they're installed |
 | Help | `swaydesk-help` | A window with the Sway shortcuts in use and a card per desktop app |
 | Lock screen | `swaydesk-lock` | Time, date and the password on every monitor, over the blurred wallpaper |
@@ -322,13 +323,14 @@ include /usr/share/swaydesk/sway/config.d/50-swaydesk-dock.conf
 | Volume and brightness indicator | `swaydesk-osd` | `50-swaydesk-osd.conf` | The indicator, and the volume and brightness keys that show it |
 | Window switcher | `swaydesk-switcher` | `50-swaydesk-switcher.conf` | Alt+Tab |
 | Displays | `swaydesk-displays` | `50-swaydesk-displays.conf` | The saved layout, applied when screens change and when the lid opens or closes |
+| Workspaces per monitor | `swaydesk-workspaces` | `50-swaydesk-workspaces.conf` | Workspaces 1 to 9 on each monitor, on Super+1 to Super+9, and Super+Shift+1 to Super+Shift+9 to move a window |
 | Clipboard history | `swaydesk-clipboard` | `50-swaydesk-clipboard.conf` | The history, on Super+Shift+V |
 | Lock screen | `swaydesk-lock` | `50-swaydesk-lock.conf` | Ctrl+Alt+L, and the lock after 10 minutes idle and before sleep, through swayidle |
 | Tabs | `swaydesk-theme-tool` | `50-swaydesk-theme-tool.conf` | Taller tabs in tabbed and stacked groups, with the title centred and the colors the Desktop Theme app derives from the accent |
 
 - **The running components** (all but the lock) start as systemd user services, restarted if they crash, and stop when that Sway exits. Each snippet explains itself in its comments, and ends with the plain `exec` line to use instead on a system without a systemd user session.
-- **If your config already starts the component** with its own `exec` line, remove that line: the dock, the grid, the switcher, the displays and the indicator exit at once beside a copy already running, the notifications service waits until the other one (mako, say) exits, and two clipboard watchers would store every copy twice.
-- **In a session that starts `graphical-session.target`** (niri, or Hyprland with uwsm, for example), turn the service on once instead: `systemctl --user enable --now swaydesk-dock` (the service names are the package names). No package turns them on, and they never start inside the Swaydesk session.
+- **If your config already starts the component** with its own `exec` line, remove that line: the dock, the grid, the switcher, the displays, the workspaces and the indicator exit at once beside a copy already running, the notifications service waits until the other one (mako, say) exits, and two clipboard watchers would store every copy twice.
+- **In a session that starts `graphical-session.target`** (niri, or Hyprland with uwsm, for example), turn the service on once instead: `systemctl --user enable --now swaydesk-dock` (the service names are the package names). `swaydesk-workspaces` only works on Sway. No package turns them on, and they never start inside the Swaydesk session.
 - **Bar items for your own Waybar:** each one ships its module in `/usr/share/swaydesk/waybar/`, for example `swaydesk-calendar.jsonc`, with the lines to paste into your Waybar config.
 - **The accent color in libadwaita apps** (`swaydesk-portal`): copy `/usr/share/swaydesk/xdg-desktop-portal/sway-portals.conf` to `~/.config/xdg-desktop-portal/` (it keeps the lines of Sway's own file; if you already have one there, add only its Settings line) and log in again. It needs xdg-desktop-portal-gtk and -wlr, and `XDG_CURRENT_DESKTOP=sway` in the systemd user environment; the file's comments say how. Until then, xdg-desktop-portal doesn't ask the portal.
 

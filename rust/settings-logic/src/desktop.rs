@@ -37,6 +37,7 @@ pub const SWITCHES: &[SwitchInfo] = &[
     switch("nightlight", n_("Night light"), Program::Helper("sway-nightlight"), "swaydesk-brightness"),
     switch("bing_wallpaper", n_("Wallpaper of the day"), Program::Helper("bing-wallpaper"), "swaydesk-desktop"),
     switch("update_notifier", n_("Update notifications"), Program::Helper("sway-update-notifier"), "swaydesk-desktop"),
+    switch("workspaces_per_monitor", n_("Separate workspaces on each monitor"), Program::Component("sway-workspaces", "swaydesk-workspaces"), "swaydesk-workspaces"),
 ];
 
 const fn switch(key: &'static str, label: &'static str, program: Program, package: &'static str) -> SwitchInfo {
@@ -95,6 +96,8 @@ pub enum Apply {
     Keys,
     /// Liga e desliga o componente na hora, na sessão do Swaydesk ([`live_command`])
     Live,
+    /// O swaymsg reload, na sessão do Swaydesk (as áreas por monitor: o serviço relê a chave no reload)
+    Reload,
     /// No próximo login (os componentes da sessão, o idioma)
     NextLogin,
 }
@@ -109,6 +112,7 @@ pub fn apply_for(key: &str) -> Apply {
         "weather_location" | "holidays" => Apply::Now,
         // Os componentes da sessão: ligados e desligados na hora (live_command)
         "dock" | "app_grid" | "switcher" | "osd" | "nightlight" | "bing_wallpaper" => Apply::Live,
+        "workspaces_per_monitor" => Apply::Reload,
         // O update_notifier (o gnome-software --gapplication-service é o processo de uma janela aberta da loja: matá-lo a
         // fecharia), os outros do [enabled] (o sway-if-enabled só olha no login) e o locale (o ambiente da sessão)
         _ => Apply::NextLogin,
@@ -229,7 +233,7 @@ mod tests {
     #[test]
     fn the_switches_are_the_documents_list_of_enabled_keys() {
         let keys: Vec<&str> = SWITCHES.iter().map(|s| s.key).collect();
-        assert_eq!(keys, ["dock", "app_grid", "switcher", "osd", "nightlight", "bing_wallpaper", "update_notifier"]);
+        assert_eq!(keys, ["dock", "app_grid", "switcher", "osd", "nightlight", "bing_wallpaper", "update_notifier", "workspaces_per_monitor"]);
         assert!(keys.iter().all(|k| ENABLED_KEYS.contains(k)));
         assert!(SWITCHES.iter().all(|s| !s.label.is_empty()));
     }
@@ -251,6 +255,7 @@ mod tests {
         assert_eq!(program("nightlight"), Program::Helper("sway-nightlight"));
         assert_eq!(program("bing_wallpaper"), Program::Helper("bing-wallpaper"));
         assert_eq!(program("update_notifier"), Program::Helper("sway-update-notifier"));
+        assert_eq!(program("workspaces_per_monitor"), Program::Component("sway-workspaces", "swaydesk-workspaces"));
     }
 
     #[test]
@@ -263,6 +268,7 @@ mod tests {
         assert_eq!(package("nightlight"), "swaydesk-brightness");
         assert_eq!(package("bing_wallpaper"), "swaydesk-desktop");
         assert_eq!(package("update_notifier"), "swaydesk-desktop");
+        assert_eq!(package("workspaces_per_monitor"), "swaydesk-workspaces");
     }
 
     #[test]
@@ -282,6 +288,7 @@ mod tests {
         assert_eq!(apply_for("holidays"), Apply::Now);
         assert_eq!(apply_for("update_notifier"), Apply::NextLogin);
         assert_eq!(apply_for("locale"), Apply::NextLogin);
+        assert_eq!(apply_for("workspaces_per_monitor"), Apply::Reload);
     }
 
     #[test]

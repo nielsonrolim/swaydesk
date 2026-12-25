@@ -2945,6 +2945,10 @@ msgid "Less lag in full screen games that ask for it; the picture may tear."
 msgstr ""
 
 #: rust/displays/src/window.rs
+msgid "Main monitor"
+msgstr ""
+
+#: rust/displays/src/window.rs
 msgid "Identify"
 msgstr ""
 
@@ -2977,11 +2981,31 @@ msgid "Sway cannot tell whether this monitor supports it."
 msgstr ""
 
 #: rust/displays/src/window.rs
+msgid "Your own rules for workspaces 1 to 9 open here."
+msgstr ""
+
+#: rust/displays/src/window.rs
+msgid "From the next login, your own rules for workspaces 1 to 9 open here."
+msgstr ""
+
+#: rust/displays/src/window.rs
+msgid "Turn on to choose this one, from the next login."
+msgstr ""
+
+#: rust/displays/src/window.rs
 msgid "Set in your 99-local.conf, which wins over this app for this screen. Lines: %s"
 msgstr ""
 
 #: rust/displays/src/window.rs
 msgid "At least one screen must stay on."
+msgstr ""
+
+#: rust/displays/src/window.rs
+msgid "The main monitor changes at your next login."
+msgstr ""
+
+#: rust/displays/src/window.rs
+msgid "Could not save the main monitor"
 msgstr ""
 
 #: rust/displays/src/window.rs
@@ -3448,6 +3472,10 @@ msgid "Update notifications"
 msgstr ""
 
 #: rust/settings-logic/src/desktop.rs
+msgid "Separate workspaces on each monitor"
+msgstr ""
+
+#: rust/settings-logic/src/desktop.rs
 msgid "Weather"
 msgstr ""
 
@@ -3618,6 +3646,10 @@ msgstr ""
 
 #: rust/settings/src/desktop.rs
 msgid "Set by the system"
+msgstr ""
+
+#: rust/settings/src/desktop.rs
+msgid "Stays off: your Sway config already assigns workspaces to monitors"
 msgstr ""
 
 #: rust/settings/src/desktop.rs
@@ -4074,6 +4106,14 @@ msgstr ""
 
 #: rust/theme/src/themes.rs
 msgid "Some open apps may need to be reopened"
+msgstr ""
+
+#: rust/workspaces/src/main.rs
+msgid "Each monitor now has its own workspaces 1 to 9. To go back, turn off \"Separate workspaces on each monitor\" in Settings, under Desktop; or set workspaces_per_monitor = false in the [enabled] table of ~/.config/swaydesk/config.toml and run swaymsg reload."
+msgstr ""
+
+#: rust/workspaces/src/main.rs
+msgid "Separate workspaces"
 msgstr ""
 
 #: home/.config/sway/keys/base.conf
