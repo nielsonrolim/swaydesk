@@ -2,6 +2,44 @@
 
 O que muda em cada versão do Swaydesk, em português a partir da 0.1.4. As versões anteriores estão no [CHANGELOG.md](CHANGELOG.md), em inglês. Cada versão sai primeiro em pacotes e, logo depois, em imagens de instalação. As atualizações chegam pelo `apt upgrade` ou pelo `pacman -Syu`.
 
+## 0.2.3 — 2026-12-25
+
+Áreas de trabalho próprias em cada monitor, monitores numa segunda placa de vídeo, uma janela principal com uma pilha ao lado, e componentes com o fundo do seu tema escuro.
+
+### Como atualizar
+
+- **De qualquer versão 0.2:** `sudo apt upgrade` ou `pacman -Syu`. Da 0.2.1 ou de uma anterior, leia também as notas das versões do meio.
+- **Saia da sessão e entre de novo depois de atualizar.** Com dois monitores ou mais, é nesse login que cada um ganha as suas áreas de trabalho.
+
+### Novo
+
+- **Cada monitor tem as suas áreas de trabalho.** Com dois monitores ou mais, Super+1 a Super+9 e a barra ficam no monitor em uso. Quando um é desconectado, as janelas dele vão para as áreas de trabalho do que ficou, e voltam quando ele volta. Se o teclado estava nele, volta também, a não ser que você tenha mudado de janela ou de área de trabalho nesse meio-tempo, ou esteja usando o outro monitor na hora (no Debian 13, ele também pode voltar enquanto você digita lá sem parar). Vale a partir do próximo login; com um monitor só, nada muda. Desligue em "Workspaces separados em cada monitor", nas Configurações, na página Desktop, ou com `workspaces_per_monitor = false` na tabela `[enabled]` do `config.toml` e `swaymsg reload`. "Monitor principal", em Telas, ou `primary_monitor`, escolhe o primeiro monitor: é gravado ao clicar em Aplicar (ou em Manter, se o layout também mudou) e também vale a partir do próximo login. Um monitor principal que acende depois de a sessão começar só vale a partir do login seguinte. Se você tem um atalho ou script seu com `workspace number 3`, ele vai para o primeiro monitor: use `swaydesk-workspaces go 3` para o monitor em uso. O recurso todo fica desligado se o seu config do Sway já fixa áreas de trabalho em saídas. Vem no pacote novo `swaydesk-workspaces`, instalado com o `swaydesk-desktop`.
+- **Monitor na segunda placa de vídeo.** Num computador com duas placas de vídeo, como um notebook com Intel e NVIDIA, a sessão agora pode abrir também a outra placa quando ela tem uma saída externa, para o monitor ligado a essa porta poder aparecer. Vem desligado: ponha `external_gpu = true` no `[enabled]` do `~/.config/swaydesk/config.toml` e entre de novo. A placa da tela interna continua a desenhar o desktop. A outra pode ficar acordada e gastar mais bateria, mesmo sem monitor. Se a outra placa não conseguir mostrar o desktop, por exemplo com o driver quebrado, o monitor dela fica desligado, a tela principal continua funcionando e um aviso explica.
+- **Principal e pilha.** Com `auto_tiling = "main-stack"` (`swaydesk-desktop-config set auto_tiling main-stack` e depois `swaymsg reload`), a janela mais nova fica numa área principal à esquerda e as outras empilhadas à direita; as teclas de mover e o arrasto com o mouse mudam a ordem. Respeita o `auto_tiling_workspaces`. Vem no pacote novo `swaydesk-main-stack`, instalado com o `swaydesk-desktop`.
+- **Organização automática só onde você quiser.** A chave nova `auto_tiling_workspaces` lista as áreas de trabalho em que a organização automática vale (`swaydesk-desktop-config set auto_tiling_workspaces 1,3` e depois `swaymsg reload`; `all` volta a todas).
+
+### Mudou
+
+- **Os componentes usam o fundo do tema GTK.** Com um tema escuro, a barra, a dock, a grade de apps, os popups, as notificações e a tela de bloqueio usam a cor de janela do tema no lugar de um cinza fixo; aplicar outro tema no Swaydesk muda esses componentes sem sair da sessão. Continuam cinza com um tema claro, com um cujo fundo é claro demais para texto branco, ou quando a cor do tema não se lê nos arquivos dele (o Adwaita-dark, por exemplo). A tela de login não muda. Se você mudou o fundo da barra no style.css da Waybar, ponha "name": "no-opacity" na barra, no config da Waybar, para ficar com o seu.
+- **As gravações de tela têm 30 quadros por segundo constantes.** Antes, só entrava um quadro quando a tela mudava, e alguns players e editores lidam mal com um arquivo assim.
+
+### Corrigido
+
+- **Uma confirmação de reiniciar ou desligar não age mais depois de substituída.** Às vezes, quando o menu de sessão, uma confirmação ou o painel de captura e gravação abria sobre outro, o novo ficava sem como ser fechado ao abrir de novo, e uma confirmação deixada assim ainda agia ao fim da contagem. Agora ele fecha direito, a confirmação só age enquanto é a atual, e uma notificação avisa quando uma ação não foi feita.
+- **Menus e confirmações não agem mais sem serem vistos.** No Sway 1.10 (Debian 13), o menu da sessão, um popup da barra, o painel de captura ou a grade de apps podiam ficar invisíveis, segurando o teclado, depois de o monitor deles ser desligado e ligado; agora fecham. A confirmação de reiniciar ou desligar só faz a contagem com a tela acesa e desbloqueada, e uma tecla apertada para acordar a tela não sai da sessão, suspende, reinicia nem desliga. Se o monitor da confirmação sai, ela pode ser cancelada; peça de novo. A grade de apps recebe a correção no próximo login.
+- **Sair da sessão não avisa mais que falhou.** O Sway fechava antes de responder ao pedido, então uma saída que funcionou deixava o aviso "Falha ao executar: Sair" para a sessão seguinte. Agora esse erro não é avisado quando o Sway fecha em até 10 segundos.
+- **A tela de login usa só a placa de vídeo principal.** Com duas placas, uma delas sem 3D, ela podia ficar preta. Um monitor ligado só à segunda placa não mostra a tela de login.
+- **Instalação no Linux Mint 27.** Instalar o `swaydesk-desktop` não para mais num conflito de arquivos entre o `bibata-cursor-theme` e o `mint-cursor-themes` do Mint: são usados os cursores que o Mint já tem.
+- **A janela "está compartilhando sua tela" do navegador volta a ser escondida.** Com o Chromium 156 ela ficava na tela; agora vai para o scratchpad como antes, inclusive com áudio compartilhado ou com o navegador em espanhol. Vale depois de sair da sessão e entrar de novo.
+- **A gravação de tela usa a placa de vídeo.** Ela era codificada pelo processador mesmo onde a placa consegue codificar H.264. Se o codificador da placa falhar ao iniciar, a gravação segue pelo processador.
+- **Parar uma gravação logo no começo não diz mais que ela foi salva.** Ficava um vídeo sem nada; agora o arquivo é apagado e o aviso diz que a gravação foi curta demais.
+- **`Include` e `Set` com maiúscula nos seus arquivos do Sway também são lidos.** Os atalhos desses arquivos faltavam na janela de atalhos, e uma cor de destaque nova cobria as cores de borda deles até o próximo reload.
+
+### Limitações conhecidas
+
+- **A barra pode não voltar depois que um monitor é desligado e ligado.** Sair da sessão e entrar de novo a traz de volta, e reiniciar só a barra, num terminal, também: `/usr/libexec/swaydesk/sway-waybar restart` (no Arch, `/usr/lib/swaydesk/sway-waybar restart`). No Debian 13, ela muitas vezes volta sozinha depois de cerca de um minuto. Não é novidade desta versão: a 0.2.2 também faz isso.
+- **Depois que um monitor é desligado e ligado com um menu, um popup ou o alternador de janelas aberto, às vezes nenhuma janela fica com o teclado.** Clique numa janela para continuar digitando; se não bastar, vá para outra área de trabalho e volte. Não é novidade desta versão: a 0.2.2 também faz isso.
+
 ## 0.2.2 — 2026-12-23
 
 Janelas que se organizam sozinhas em espiral, um app novo para os ajustes do próprio Sway, a troca da cor de destaque sem a tela piscar, e uma central de notificações que continua rápida com um histórico longo.

@@ -6,7 +6,7 @@ O Swaydesk é uma sessão de desktop sobre o [Sway](https://swaywm.org), o compo
 
 A documentação completa, com capturas de tela e os atalhos de teclado, está em **https://swaydesk.org** ([Português](https://swaydesk.org/pt-br/) · [English](https://swaydesk.org/en-us/)).
 
-**Versão atual: 0.2.2.** O que muda em cada versão está nas [Novidades](CHANGELOG.pt-BR.md) (desde a 0.1.4; as anteriores, no [CHANGELOG.md](CHANGELOG.md), em inglês) e na [página de lançamentos](https://github.com/nielsonrolim/swaydesk/releases). Depois de instalado, as atualizações chegam com o `apt upgrade` ou o `pacman -Syu` de sempre.
+**Versão atual: 0.2.3.** O que muda em cada versão está nas [Novidades](CHANGELOG.pt-BR.md) (desde a 0.1.4; as anteriores, no [CHANGELOG.md](CHANGELOG.md), em inglês) e na [página de lançamentos](https://github.com/nielsonrolim/swaydesk/releases). Depois de instalado, as atualizações chegam com o `apt upgrade` ou o `pacman -Syu` de sempre.
 
 O Swaydesk é um projeto independente, construído sobre o [Sway](https://swaywm.org). Ele não é afiliado ao projeto Sway nem aos seus desenvolvedores, nem endossado por eles.
 
@@ -19,6 +19,7 @@ O Swaydesk é um projeto independente, construído sobre o [Sway](https://swaywm
 | Itens da barra | `swaydesk-calendar`, `swaydesk-weather`, `swaydesk-audio`, `swaydesk-network`, `swaydesk-bluetooth`, `swaydesk-battery`, `swaydesk-brightness`, `swaydesk-caffeine`, `swaydesk-system`, `swaydesk-media`, `swaydesk-language` | Um pacote por módulo da Waybar, com o popup dele |
 | Indicador de volume e brilho | `swaydesk-osd` | Ícone, barra e porcentagem na tela por um segundo; o `sway-osd` muda o nível pelas teclas de volume e brilho |
 | Troca de janelas | `swaydesk-switcher` | O Alt+Tab: as janelas na ordem de uso, de todos os workspaces |
+| Principal e pilha | `swaydesk-main-stack` | Um arranjo de janelas, desligado por padrão: a janela mais nova na área principal, à esquerda, e as outras empilhadas à direita |
 | Dock | `swaydesk-dock` | Apps fixados e abertos, esconde sozinha, menu do botão direito |
 | Grade de apps | `swaydesk-drawer` | A grade de apps em tela cheia, com grupos, busca, arquivos e uma calculadora (o qalc para unidades e conversões) |
 | Lançador | `swaydesk-desktop` | O rofi (Alt+Espaço), com apps, janelas abertas, histórico da área de transferência e busca na web |
@@ -322,8 +323,9 @@ include /usr/share/swaydesk/sway/config.d/50-swaydesk-dock.conf
 | Notificações | `swaydesk-notifd` | `50-swaydesk-notifd.conf` | O serviço de notificações, e a central no Super+N |
 | Indicador de volume e brilho | `swaydesk-osd` | `50-swaydesk-osd.conf` | O indicador, e as teclas de volume e brilho que o mostram |
 | Troca de janelas | `swaydesk-switcher` | `50-swaydesk-switcher.conf` | O Alt+Tab |
+| Principal e pilha | `swaydesk-main-stack` | `50-swaydesk-main-stack.conf` | A janela mais nova na área principal, à esquerda, e as outras empilhadas à direita |
 | Telas | `swaydesk-displays` | `50-swaydesk-displays.conf` | O arranjo salvo, aplicado quando as telas mudam e quando a tampa abre ou fecha |
-| Workspaces por monitor | `swaydesk-workspaces` | `50-swaydesk-workspaces.conf` | Workspaces de 1 a 9 em cada monitor, no Super+1 a Super+9, e Super+Shift+1 a Super+Shift+9 para levar uma janela |
+| Áreas de trabalho por monitor | `swaydesk-workspaces` | `50-swaydesk-workspaces.conf` | Áreas de trabalho de 1 a 9 em cada monitor, no Super+1 a Super+9, e Super+Shift+1 a Super+Shift+9 para levar uma janela |
 | Histórico da área de transferência | `swaydesk-clipboard` | `50-swaydesk-clipboard.conf` | O histórico, no Super+Shift+V |
 | Tela de bloqueio | `swaydesk-lock` | `50-swaydesk-lock.conf` | O Ctrl+Alt+L, e o bloqueio depois de 10 minutos sem uso e antes de suspender, pelo swayidle |
 | Abas | `swaydesk-theme-tool` | `50-swaydesk-theme-tool.conf` | As abas dos grupos em abas e empilhados mais altas, com o título no centro e as cores que o app Tema do Desktop gera a partir do destaque |
