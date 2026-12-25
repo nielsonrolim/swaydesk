@@ -474,6 +474,9 @@ impl Service {
     /// Antes de mexer em algo: se o teclado ainda está na tela da pessoa, onde ele está é onde ela está, com o nome de agora da área e a
     /// janela que ela pode ter trocado sem o Sway nos dizer. Se não está, alguém o levou, e não foi ela: disso haveria um evento.
     fn locate(&mut self, outputs: &[logic::Output]) {
+        if self.lost && self.here.as_ref().is_some_and(|place| place.window.is_none()) {
+            self.window_in_use(); // caiu com todas as telas: as áreas só aparecem agora, com a primeira que voltou
+        }
         let Some(place) = self.here.as_ref().filter(|_| !self.lost && self.screens.is_some()) else { return };
         let home = self.output_of(place).filter(|name| outputs.iter().any(|o| o.active && o.name == *name));
         let Some(home) = home else { return self.lose() };
@@ -500,7 +503,8 @@ impl Service {
     fn window_in_use(&mut self) {
         let Some(place) = &mut self.here else { return };
         if let Some(tree) = sway::get("get_tree") {
-            place.window = logic::area_in(&tree, &place.area).and_then(logic::focused).or(place.window);
+            // Sem tela nenhuma ligada, o Sway não mostra as áreas: a guardada pode ser de outra vez, e a área sabe qual era a dela
+            place.window = logic::area_in(&tree, &place.area).and_then(logic::focused);
         }
     }
 
