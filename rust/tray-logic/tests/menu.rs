@@ -91,3 +91,25 @@ fn a_hostile_tree_is_capped() {
 fn something_that_is_not_a_node_is_refused() {
     assert!(Entry::parse(&"x".to_variant()).is_none());
 }
+
+#[test]
+fn a_row_carries_its_icon_name_and_picture() {
+    let data = vec![1u8, 2, 3].to_variant();
+    let got = parse(vec![node(1, &[("label", "a".to_variant()), ("icon-name", "folder".to_variant())], vec![]),
+        node(2, &[("label", "b".to_variant()), ("icon-data", data)], vec![]), label(3, "c")]);
+    assert_eq!(got[0].icon_name, "folder");
+    assert_eq!(got[1].icon_data.as_deref(), Some(&[1u8, 2, 3][..]));
+    assert_eq!((got[2].icon_name.as_str(), &got[2].icon_data), ("", &None));
+}
+
+#[test]
+fn row_pictures_and_names_are_capped() {
+    let big = |n: usize| vec![0u8; n].to_variant();
+    let one = |id, d| node(id, &[("icon-data", d)], vec![]);
+    let long = node(1, &[("icon-name", "x".repeat(10_000).to_variant())], vec![]);
+    let got = parse(vec![long, one(2, big(300 * 1024))]);
+    assert_eq!((got[0].icon_name.as_str(), &got[1].icon_data), ("", &None));
+    // O menu inteiro não passa de 2 MiB de figuras
+    let many = parse((0..20).map(|id| one(id, big(200 * 1024))).collect());
+    assert_eq!(many.iter().filter(|e| e.icon_data.is_some()).count(), 10);
+}

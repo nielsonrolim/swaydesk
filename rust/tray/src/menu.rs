@@ -1,7 +1,7 @@
 //! O menu de um item (com.canonical.dbusmenu), numa superfície própria: cobre o monitor abaixo da barra, fica
 //! com o teclado só enquanto está aberta (Esc), e um clique fora do menu a destrói. Sem popover e sem grab.
 use crate::host::Host;
-use crate::{call, log};
+use crate::{call, icons, log};
 use gtk4::gdk;
 use gtk4::gio::{self, prelude::*};
 use gtk4::glib::{self, Variant};
@@ -28,6 +28,11 @@ pub(crate) fn debug() -> bool {
 }
 
 struct State {
+    item: Item,
+    /// O IconThemePath do item, e a escala, para os ícones das linhas.
+    folder: String,
+    scale: i32,
+    icons: RefCell<Vec<Rc<icons::Icon>>>,
     service: String,
     path: String,
     root: RefCell<Entry>,
@@ -167,6 +172,13 @@ fn is_locker(status: &str, me: &str) -> bool {
         && field("Uid:").split_ascii_whitespace().next() == Some(me)
 }
 
+/// O desfoque do papel de parede e a conferência são o mesmo programa do bloqueio, e não bloqueiam.
+fn only_the_wallpaper(cmdline: &[u8]) -> bool {
+    let mut args = cmdline.split(|b| *b == 0);
+    // Como sway-lock-blur (o nome em argv[0]) o programa roda sem o --blur
+    args.next().is_some_and(|name| name.ends_with(b"sway-lock-blur")) || args.any(|arg| arg == b"--blur" || arg == b"--check")
+}
+
 /// Um bloqueio de tela deste usuário está de pé. Sem conseguir ler o /proc, conta como bloqueada.
 fn locked() -> bool {
     let Ok(own) = std::fs::read_to_string("/proc/self/status") else { return true };
@@ -175,6 +187,7 @@ fn locked() -> bool {
     processes.flatten().any(|process| {
         process.file_name().as_encoded_bytes().iter().all(u8::is_ascii_digit)
             && std::fs::read_to_string(process.path().join("status")).is_ok_and(|status| is_locker(&status, me))
+            && !std::fs::read(process.path().join("cmdline")).is_ok_and(|line| only_the_wallpaper(&line))
     })
 }
 
@@ -255,7 +268,16 @@ fn show(host: &Rc<Host>, item: Item, path: String, root: Entry, anchor: &gtk4::W
     scroll.set_valign(gtk4::Align::Start);
     scroll.set_margin_top(4);
 
+    let folder = {
+        let entries = host.entries.borrow();
+        let entry = entries.iter().find(|e| e.item == item);
+        entry.and_then(|e| e.props.borrow().as_ref().map(|p| p.icon_theme_path.clone())).unwrap_or_default()
+    };
     let state = Rc::new(State {
+        item: item.clone(),
+        folder,
+        scale: anchor.scale_factor().max(1),
+        icons: Default::default(),
         service: item.service.clone(),
         path: path.clone(),
         root: RefCell::new(root),
@@ -323,8 +345,11 @@ fn show(host: &Rc<Host>, item: Item, path: String, root: Entry, anchor: &gtk4::W
     for window in &windows {
         window.present();
     }
-    // O teclado começa na primeira linha (uma superfície reaproveitada não a foca sozinha)
-    state.list.child_focus(gtk4::DirectionType::TabForward);
+    // O teclado começa na primeira linha. Uma superfície reaproveitada não a foca sozinha; a primeira já a traz
+    // focada, e mais um passo iria para a segunda
+    if state.list.focus_child().is_none() {
+        state.list.child_focus(gtk4::DirectionType::TabForward);
+    }
     log(format_args!("menu open: {} entries={}", item.id(), state.root.borrow().children.len()));
     if debug() {
         log_separators(&state.list);
@@ -435,9 +460,10 @@ fn fill(host: &Rc<Host>, state: &Rc<State>) {
     while let Some(child) = state.list.first_child() {
         state.list.remove(&child);
     }
+    state.icons.borrow_mut().clear();
     let root = state.root.borrow().clone();
     let focused = state.focused.get();
-    append(host, state, &root.children, 0);
+    append(host, state, &root.children, 0, has_icons(&root.children));
     state.focused.set(focused);
     let mut rows = vec![];
     describe(state, &root.children, &mut rows);
@@ -459,7 +485,32 @@ fn describe(state: &State, entries: &[Entry], out: &mut Vec<String>) {
     }
 }
 
-fn append(host: &Rc<Host>, state: &Rc<State>, entries: &[Entry], depth: i32) {
+fn has_icons(entries: &[Entry]) -> bool {
+    entries.iter().any(|e| !e.icon_name.is_empty() || e.icon_data.is_some() || has_icons(&e.children))
+}
+
+/// O nome vale se é um caminho, se a pasta do item pode tê-lo ou se o tema o tem; senão, a figura que veio.
+fn row_icon(state: &State, entry: &Entry) -> gtk4::Image {
+    const SIZE: i32 = 16;
+    let image = gtk4::Image::new();
+    image.set_pixel_size(SIZE);
+    let icon = icons::Icon::row(format!("{} row {}", state.item.id(), entry.id), image.clone());
+    let (name, pixels) = (entry.icon_name.as_str(), SIZE * state.scale);
+    let themed = || gdk::Display::default().is_some_and(|d| gtk4::IconTheme::for_display(&d).has_icon(name));
+    if name.starts_with('/') {
+        icon.file_or_data(name, pixels, entry.icon_data.clone());
+    } else if !name.is_empty() && std::path::Path::new(&state.folder).is_absolute() && entry.icon_data.is_none() {
+        icon.in_folder(&state.folder, name, pixels, None);
+    } else if !name.is_empty() && themed() {
+        icon.named(name, None);
+    } else if let Some(data) = &entry.icon_data {
+        icon.data(data.clone(), pixels);
+    }
+    state.icons.borrow_mut().push(icon);
+    image
+}
+
+fn append(host: &Rc<Host>, state: &Rc<State>, entries: &[Entry], depth: i32, icons: bool) {
     for entry in entries {
         if entry.kind == Kind::Separator {
             state.list.append(&gtk4::Separator::new(gtk4::Orientation::Horizontal));
@@ -482,6 +533,9 @@ fn append(host: &Rc<Host>, state: &Rc<State>, entries: &[Entry], depth: i32) {
         label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
         label.set_max_width_chars(48);
         row.append(&mark);
+        if icons {
+            row.append(&row_icon(state, entry));
+        }
         row.append(&label);
         if entry.submenu {
             row.append(&gtk4::Label::new(Some(if open { "▾" } else { "▸" })));
@@ -550,7 +604,7 @@ fn append(host: &Rc<Host>, state: &Rc<State>, entries: &[Entry], depth: i32) {
             button.grab_focus();
         }
         if open {
-            append(host, state, &entry.children, depth + 1);
+            append(host, state, &entry.children, depth + 1, icons);
         }
     }
 }
@@ -568,5 +622,8 @@ mod tests {
         assert!(!is_locker(&status("swaylock", "Z (zombie)", 1000), "1000"));
         assert!(!is_locker(&status("swaylock", "S (sleeping)", 1001), "1000"));
         assert!(!is_locker(&status("sway-lock-watch", "S (sleeping)", 1000), "1000"));
+        assert!(only_the_wallpaper(b"swaydesk-lock\0--blur\0a\0b\0"));
+        assert!(!only_the_wallpaper(b"swaydesk-lock\0--image\0a\0"));
+        assert!(only_the_wallpaper(b"/usr/local/bin/sway-lock-blur\0"));
     }
 }

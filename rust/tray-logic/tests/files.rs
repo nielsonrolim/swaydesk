@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
-use swaydesk_tray_logic::files::{image_fits, find_icon, read_regular};
+use swaydesk_tray_logic::files::{image_format, find_icon, read_regular};
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("tray-files-{}-{name}", std::process::id()));
@@ -87,7 +87,8 @@ fn a_double_scale_folder_holds_the_bigger_icon() {
     let find = |name, size| find_icon(dir.to_str().unwrap(), name, size, "");
     assert_eq!(find("app", 32), Some(dir.join("hicolor/16x16@2/apps/app.png")));
     assert_eq!(find("app", 16), Some(dir.join("hicolor/16x16/apps/app.png")));
-    assert_eq!(find("old", 16), Some(dir.join("old.xpm")));
+    // O XPM não é desenhado, então nem é procurado
+    assert_eq!(find("old", 16), None);
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -117,6 +118,10 @@ fn a_huge_theme_does_not_hide_hicolor() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+fn image_fits(data: &[u8], max_side: u32) -> bool {
+    image_format(data, max_side).is_some()
+}
+
 #[test]
 fn only_an_image_whose_header_fits_is_decoded() {
     let png = |w: u32, h: u32| {
@@ -130,17 +135,23 @@ fn only_an_image_whose_header_fits_is_decoded() {
     assert!(!image_fits(&png(22, 22)[..16], 1024));
     assert!(image_fits(b"<?xml version=\"1.0\"?><svg/>", 1024));
     assert!(image_fits(b"\xef\xbb\xbf\n  <svg/>", 1024));
-    assert!(image_fits(b"/* XPM */\nstatic char *a[] = {\n\"16 16 2 1\",\n", 1024));
-    assert!(!image_fits(b"/* XPM */\nstatic char *a[] = {\n\"12000 12000 2 1\",\n", 1024));
     // Um formato que não se mede pelo cabeçalho (TIFF)
     assert!(!image_fits(b"II*\0\x08\0\0\0", 1024));
 }
 
 #[test]
-fn a_comment_in_an_xpm_does_not_pass_for_its_size() {
-    assert!(!image_fits(b"/* XPM */\n/* \"1 1\" */\nchar *a[] = {\n\"12000 12000 2 1\",\n", 1024));
-    assert!(image_fits(b"/* XPM */\n/* \"12000 12000\" */\nchar *a[] = {\n/* x */ \"16 16 2 1\",\n", 1024));
-    assert!(!image_fits(b"/* XPM */\n/* never closed \"16 16\"", 1024));
+fn an_xpm_is_not_drawn() {
+    assert!(!image_fits(b"/* XPM */\nstatic char *a[] = {\n\"16 16 2 1\",\n", 1024));
+    assert!(!image_fits(b"/* XPM */\n\"1 1\" {\n\"12000 12000 2 1\"", 1024));
+}
+
+#[test]
+fn a_jpeg_cannot_hide_its_size_behind_a_stuffed_byte() {
+    // FF 00 com um "tamanho" que pula o SOF de 12000x12000 e cai num falso de 16x16
+    let sof = |side: u16| [&[0xff, 0xc0, 0, 11, 8][..], &side.to_be_bytes(), &side.to_be_bytes(), &[1; 4]].concat();
+    let big = sof(12000);
+    let data = [&[0xff, 0xd8, 0xff, 0x00][..], &(big.len() as u16 + 2).to_be_bytes(), &big, &sof(16)].concat();
+    assert!(!image_fits(&data, 1024));
 }
 
 #[test]

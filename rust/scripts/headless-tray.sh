@@ -165,7 +165,7 @@ kill -9 $mute_pid
 mark=0
 start() { mark=$(wc -l < $L); python3 /repo/rust/scripts/fake-tray.py $1 >> $F 2>&1 & item_pid=$!; }
 fresh() { tail -n +$((mark + 1)) $L | grep -q -- "$1"; }  # só o que o registro ganhou desde o último start
-stop_item() { kill $item_pid; check "the $1 item goes" has $L "item removed: .*NotificationItem/$1"; sleep 0.3; }
+stop_item() { kill $item_pid; check "the $1 item goes" fresh "item removed: .*NotificationItem/$1"; sleep 0.3; }
 start late
 check "an item whose first read fails shows later" has $L "item loaded: .*NotificationItem/late"
 stop_item late
@@ -436,9 +436,12 @@ who() {  # quem recebe o que se digita agora: use, other, layer ou none (o menu,
 opens() { grep -c "menu open:" $L; }
 row() {  # row NOME QUEM ABERTURAS_ANTES ABERTURAS_A_MAIS
   local got n; got=$(who); n=$(($(opens) - $3))
+  [ "$(requests)" -gt $asked ] || bad "$1: the click asked the item nothing"  # sem item, a linha passaria à toa
   [ "$got" = "$2" ] && [ $n = $4 ] && ok "$1: keyboard with $2" || bad "$1: keyboard with $got (expected $2), $n menus opened (expected $4)"
 }
-ask() { start $1; sleep 1; opened=$(opens); }  # um item só dele, pronto para o clique
+requests() { grep -c " item \(GetLayout\|Activate\)" $F; }
+# um item só dele, carregado e pronto para o clique
+ask() { start $1; check "the $1 item is loaded" fresh "item loaded: .*NotificationItem/$1"; sleep 0.5; opened=$(opens); asked=$(requests); }
 new_window() { wtype -M logo -k t -m logo; }
 close_other() { pkill -u "$(id -u)" -f /tmp/other.py; sleep 0.5; }
 gone() { kill $item_pid 2>/dev/null; wtype -s 300 -k Escape; sleep 0.8; swaymsg -q '[title="in use"] focus'; sleep 0.3; }
@@ -503,6 +506,29 @@ wtype -s 300 -k Escape; pkill -u "$(id -u)" -f /tmp/other.py
 kill $item_pid; sleep 0.5
 kill $tray; wait $tray 2>/dev/null
 swaydesk-tray >> $L 2>&1 & tray=$!; sleep 2
+# O primeiro menu de uma bandeja que acabou de subir começa na primeira linha, como os seguintes
+start long
+check "the item for the first menu" fresh "item loaded: .*NotificationItem/long"
+P move 1262 13 click right
+check "the first menu of a new tray" fresh "menu open: .*NotificationItem/long"
+sleep 0.5; wtype -s 300 -k Return
+check "Enter on it picks the first entry" has $F "long event 1 clicked"
+stop_item long
+# Ícones nas linhas do menu, com as regras dos ícones da barra
+start icons
+check "the item with row icons shows" has $L "item loaded: .*NotificationItem/icons"
+P move 1262 13 click right
+check "its menu" has $L "menu open: .*NotificationItem/icons"
+check "a PNG row icon is drawn" has $L "NotificationItem/icons row 1 drawn: data"
+check "a named row icon is drawn" has $L "NotificationItem/icons row 2 drawn: name folder"
+check "a row icon path that can't be opened falls back to the picture" has $L "NotificationItem/icons row 6 drawn: data"
+sleep 0.5; grim -g "900,30 380x250" -t ppm /tmp/rows.ppm
+python3 -c 'd=open("/tmp/rows.ppm","rb").read().split(b"\n",3)[3]; raise SystemExit(bytes((255,0,255)) not in [d[i:i+3] for i in range(0,len(d),3)])' &&
+  ok "the row icon is on the screen" || bad "the row icon is not on the screen"
+answers && ok "a FIFO as a row icon: the tray answers" || bad "a FIFO as a row icon hangs the tray"
+! grep -q "row 3 drawn\|row 4 drawn" $L && ok "a pipe and a huge picture are left out" || bad "a bad row icon was drawn"
+wtype -s 300 -k Escape
+stop_item icons
 
 # Na área vazia, um menu que responde na hora, e a assinatura de pé só com o menu já na tela: ele fica
 kill $tray; wait $tray 2>/dev/null

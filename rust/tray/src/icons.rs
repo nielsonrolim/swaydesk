@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
-use swaydesk_tray_logic::files::{image_fits, find_icon, read_regular};
+use swaydesk_tray_logic::files::{image_format, find_icon, read_regular};
 use swaydesk_tray_logic::item::Pixmap;
 
 /// Um ícone de bandeja maior que isto é erro ou abuso.
@@ -26,6 +26,8 @@ enum Source {
     Path(String),
     /// IconName a procurar no IconThemePath, com o tema de ícones em uso.
     Folder(String, String, String),
+    /// Os bytes de um PNG (o icon-data de uma linha do menu).
+    Data(Vec<u8>),
 }
 
 #[derive(Clone, PartialEq)]
@@ -34,6 +36,8 @@ struct Want {
     pixels: i32,
     /// Se o arquivo não servir.
     pixmap: Option<Pixmap>,
+    /// Numa linha do menu, o PNG que veio junto do nome, se o arquivo não servir.
+    data: Option<Vec<u8>>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -54,7 +58,7 @@ struct Picture {
 
 enum Loaded {
     Unchanged,
-    Picture(Stamp, Picture, Option<Private>),
+    Picture(Option<Stamp>, Picture, Option<Private>),
     Nothing,
 }
 
@@ -86,10 +90,8 @@ impl Drop for Private {
 
 /// Decodifica no tamanho da tela (um SVG fica nítido).
 fn decode(data: &[u8], pixels: i32) -> Option<Picture> {
-    if !image_fits(data, MAX_SIDE as u32) {
-        return None;
-    }
-    let loader = PixbufLoader::new();
+    // O carregador do formato conferido: o palpite dele não escolhe outro
+    let loader = PixbufLoader::with_type(image_format(data, MAX_SIDE as u32)?).ok()?;
     loader.connect_size_prepared(move |loader, width, height| {
         let vector = loader.format().is_some_and(|f| f.name().as_deref() == Some("svg"));
         // 0x0 faz o carregador desistir antes de alocar a imagem
@@ -114,9 +116,28 @@ fn decode(data: &[u8], pixels: i32) -> Option<Picture> {
     })
 }
 
+/// Só PNG (o que o dbusmenu manda).
+fn png(data: &[u8], pixels: i32) -> Option<Picture> {
+    data.starts_with(b"\x89PNG").then(|| decode(data, pixels)).flatten()
+}
+
 /// Fora da linha da interface.
 fn load(want: &Want, previous: Option<Stamp>) -> Loaded {
+    match load_source(want, previous) {
+        Loaded::Nothing => want
+            .data
+            .as_deref()
+            .and_then(|data| png(data, want.pixels))
+            .map_or(Loaded::Nothing, |picture| Loaded::Picture(None, picture, None)),
+        loaded => loaded,
+    }
+}
+
+fn load_source(want: &Want, previous: Option<Stamp>) -> Loaded {
     let path = match &want.source {
+        Source::Data(data) => {
+            return png(data, want.pixels).map_or(Loaded::Nothing, |picture| Loaded::Picture(None, picture, None));
+        }
         Source::Path(path) => Some(PathBuf::from(path)),
         Source::Folder(folder, name, theme) => find_icon(folder, name, want.pixels, theme),
     };
@@ -129,7 +150,7 @@ fn load(want: &Want, previous: Option<Stamp>) -> Loaded {
     let Some(picture) = decode(&data, want.pixels) else { return Loaded::Nothing };
     let symbolic = stamp.path.file_name().filter(|n| n.to_string_lossy().ends_with("-symbolic.svg"));
     let copy = symbolic.and_then(|name| Private::new(name, &data));
-    Loaded::Picture(stamp, picture, copy)
+    Loaded::Picture(Some(stamp), picture, copy)
 }
 
 fn memory_texture(image: &gtk4::Image, width: i32, height: i32, format: gdk::MemoryFormat, data: Vec<u8>, stride: usize) {
@@ -139,6 +160,8 @@ fn memory_texture(image: &gtk4::Image, width: i32, height: i32, format: gdk::Mem
 
 pub(crate) struct Icon {
     id: String,
+    /// Numa linha do menu, o que não se desenha fica em branco, sem a figura de "faltando".
+    row: bool,
     image: gtk4::Image,
     want: RefCell<Option<Want>>,
     /// O arquivo que a imagem mostra agora.
@@ -150,8 +173,17 @@ pub(crate) struct Icon {
 
 impl Icon {
     pub fn new(id: String, image: gtk4::Image) -> Rc<Icon> {
+        Icon::make(id, image, false)
+    }
+
+    pub fn row(id: String, image: gtk4::Image) -> Rc<Icon> {
+        Icon::make(id, image, true)
+    }
+
+    fn make(id: String, image: gtk4::Image, row: bool) -> Rc<Icon> {
         Rc::new(Icon {
             id,
+            row,
             image,
             want: Default::default(),
             shown: Default::default(),
@@ -185,13 +217,20 @@ impl Icon {
 
     pub fn missing(&self) {
         self.forget_file();
+        if self.row {
+            return self.image.clear();
+        }
         self.drawn(format_args!("missing"));
         self.image.set_icon_name(Some("image-missing"));
     }
 
     /// Um ícone do tema do sistema: pelo nome, segue a troca de tema e a cor do texto.
     pub fn named(&self, name: &str, pixmap: Option<Pixmap>) {
-        match pixmap.filter(|_| !gtk4::IconTheme::for_display(&self.image.display()).has_icon(name)) {
+        let known = gtk4::IconTheme::for_display(&self.image.display()).has_icon(name);
+        if self.row && !known {
+            return self.missing();
+        }
+        match pixmap.filter(|_| !known) {
             Some(pixmap) => self.pixmap(pixmap),
             None => {
                 self.forget_file();
@@ -202,12 +241,21 @@ impl Icon {
     }
 
     pub fn file(self: &Rc<Self>, path: &str, pixels: i32, pixmap: Option<Pixmap>) {
-        self.ask(Want { source: Source::Path(path.into()), pixels, pixmap });
+        self.ask(Want { source: Source::Path(path.into()), pixels, pixmap, data: None });
     }
 
     pub fn in_folder(self: &Rc<Self>, folder: &str, name: &str, pixels: i32, pixmap: Option<Pixmap>) {
         let theme = gtk4::IconTheme::for_display(&self.image.display()).theme_name().to_string();
-        self.ask(Want { source: Source::Folder(folder.into(), name.into(), theme), pixels, pixmap });
+        self.ask(Want { source: Source::Folder(folder.into(), name.into(), theme), pixels, pixmap, data: None });
+    }
+
+    pub fn data(self: &Rc<Self>, data: Vec<u8>, pixels: i32) {
+        self.ask(Want { source: Source::Data(data), pixels, pixmap: None, data: None });
+    }
+
+    /// Um caminho absoluto numa linha do menu, com o PNG que veio para quando ele não se abre.
+    pub fn file_or_data(self: &Rc<Self>, path: &str, pixels: i32, data: Option<Vec<u8>>) {
+        self.ask(Want { source: Source::Path(path.into()), pixels, pixmap: None, data });
     }
 
     fn ask(self: &Rc<Self>, want: Want) {
@@ -254,7 +302,10 @@ impl Icon {
                 }
             }
             Loaded::Picture(stamp, picture, copy) => {
-                self.drawn(format_args!("file {}", stamp.path.display()));
+                match &stamp {
+                    Some(stamp) => self.drawn(format_args!("file {}", stamp.path.display())),
+                    None => self.drawn(format_args!("data")),
+                }
                 match &copy {
                     // Como gicon, e não como paintable: um -symbolic toma a cor do texto
                     Some(Private(path)) => self.image.set_from_gicon(&gio::FileIcon::new(&gio::File::for_path(Path::new(path)))),
@@ -263,7 +314,7 @@ impl Icon {
                         memory_texture(&self.image, picture.width, picture.height, format, picture.data, picture.stride);
                     }
                 }
-                *self.shown.borrow_mut() = Some(stamp);
+                *self.shown.borrow_mut() = stamp;
                 *self.copy.borrow_mut() = copy;
             }
             // Um caminho que não se abre (um app numa caixa de areia) fica com o pixmap, se veio um
@@ -273,6 +324,7 @@ impl Icon {
                     None => self.missing(),
                 },
                 Source::Folder(_, name, _) => self.named(&name, want.pixmap),
+                Source::Data(_) => self.missing(),
             },
         }
     }

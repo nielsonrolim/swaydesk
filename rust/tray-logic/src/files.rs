@@ -23,23 +23,20 @@ pub fn read_regular(path: &Path, max: u64) -> Option<Vec<u8>> {
     (data.len() as u64 <= max).then_some(data)
 }
 
-/// Se o cabeçalho diz que a imagem cabe em `max_side` de lado. O carregador do gdk-pixbuf 2.44 aloca a imagem
-/// inteira antes de deixar recusar o tamanho (12000x12000 tomou 1 GB), e por isso o cabeçalho é lido antes: PNG, GIF,
-/// JPEG, BMP, ICO, WebP, XPM e SVG (vetorial, desenhado no tamanho pedido). Os outros (TIFF, TGA, PNM...) não são
-/// desenhados.
-pub fn image_fits(data: &[u8], max_side: u32) -> bool {
+/// O formato (o nome do carregador do gdk-pixbuf) de uma imagem cujo cabeçalho diz que cabe em `max_side` de lado. O
+/// carregador do 2.44 aloca a imagem inteira antes de deixar recusar o tamanho (12000x12000 tomou 1 GB), e por isso o
+/// cabeçalho é lido antes: PNG, GIF, JPEG, BMP, ICO, WebP e SVG (vetorial, desenhado no tamanho pedido). Os outros não
+/// são desenhados; nem o XPM, em que o tamanho só se acha imitando o leitor de texto do carregador.
+pub fn image_format(data: &[u8], max_side: u32) -> Option<&'static str> {
     let fits = |(w, h): (u32, u32)| (1..=max_side).contains(&w) && (1..=max_side).contains(&h);
     if data.starts_with(b"\0\0\x01\0") {
-        return ico_sides(data).is_some_and(|all| !all.is_empty() && all.into_iter().all(fits));
+        return ico_sides(data).is_some_and(|all| !all.is_empty() && all.into_iter().all(fits)).then_some("ico");
     }
-    if data.starts_with(b"/* XPM */") {
-        return xpm_side(data).is_some_and(fits);
-    }
-    if let Some(side) = raster_side(data) {
-        return fits(side);
+    if let Some((format, side)) = raster_side(data) {
+        return fits(side).then_some(format);
     }
     let text = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
-    text.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'<')
+    (text.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'<')).then_some("svg")
 }
 
 fn number<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
@@ -47,22 +44,22 @@ fn number<const N: usize>(data: &[u8], at: usize) -> Option<[u8; N]> {
 }
 
 /// Largura e altura de um PNG, GIF, BMP, JPEG ou WebP.
-fn raster_side(data: &[u8]) -> Option<(u32, u32)> {
+fn raster_side(data: &[u8]) -> Option<(&'static str, (u32, u32))> {
     let le16 = |at| number(data, at).map(u16::from_le_bytes).map(u32::from);
     let be16 = |at| number(data, at).map(u16::from_be_bytes).map(u32::from);
     let be32 = |at| number(data, at).map(u32::from_be_bytes);
     let le32 = |at| number(data, at).map(u32::from_le_bytes);
     let le24 = |at| number::<3>(data, at).map(|b| u32::from_le_bytes([b[0], b[1], b[2], 0]));
     if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return (data.get(12..16) == Some(b"IHDR")).then_some(()).and_then(|()| be32(16).zip(be32(20)));
+        return (data.get(12..16) == Some(b"IHDR")).then_some(()).and_then(|()| Some(("png", be32(16).zip(be32(20))?)));
     }
     if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
-        return le16(6).zip(le16(8));
+        return Some(("gif", le16(6).zip(le16(8))?));
     }
     if data.starts_with(b"BM") {
         // O cabeçalho antigo (12 bytes) fica de fora
         let signed = |at| number(data, at).map(i32::from_le_bytes).map(i32::unsigned_abs);
-        return le32(14).filter(|&size| size >= 40).and_then(|_| signed(18).zip(signed(22)));
+        return le32(14).filter(|&size| size >= 40).and_then(|_| Some(("bmp", signed(18).zip(signed(22))?)));
     }
     if data.starts_with(b"\xff\xd8") {
         let mut at = 2;
@@ -73,21 +70,24 @@ fn raster_side(data: &[u8]) -> Option<(u32, u32)> {
             let marker = *data.get(at + 1)?;
             match marker {
                 0xff => at += 1,
+                // O libjpeg descarta um FF 00 e segue lendo: seguir o "tamanho" dele pularia o SOF de verdade
+                0x00 => return None,
                 0x01 | 0xd0..=0xd8 => at += 2,
                 // SOF: o tamanho da imagem
-                0xc0..=0xcf if !matches!(marker, 0xc4 | 0xc8 | 0xcc) => return be16(at + 7).zip(be16(at + 5)),
+                0xc0..=0xcf if !matches!(marker, 0xc4 | 0xc8 | 0xcc) => return Some(("jpeg", be16(at + 7).zip(be16(at + 5))?)),
                 0xd9 | 0xda => return None,
                 _ => at += 2 + be16(at + 2)? as usize,
             }
         }
     }
     if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
-        return match data.get(12..16)? {
+        let side = match data.get(12..16)? {
             b"VP8 " => le16(26).zip(le16(28)).map(|(w, h)| (w & 0x3fff, h & 0x3fff)),
             b"VP8L" => le32(21).map(|bits| ((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1)),
             b"VP8X" => le24(24).zip(le24(27)).map(|(w, h)| (w + 1, h + 1)),
             _ => None,
         };
+        return Some(("webp", side?));
     }
     None
 }
@@ -100,28 +100,13 @@ fn ico_sides(data: &[u8]) -> Option<Vec<(u32, u32)>> {
             let offset = u32::from_le_bytes(number(data, 6 + 16 * n + 12)?) as usize;
             let image = data.get(offset..)?;
             if image.starts_with(b"\x89PNG") {
-                return raster_side(image);
+                return raster_side(image).map(|(_, side)| side);
             }
             // Um DIB: a altura conta também a máscara
             let side = |at| number(image, at).map(i32::from_le_bytes).map(i32::unsigned_abs);
             Some((side(4)?, side(8)? / 2))
         })
         .collect()
-}
-
-/// "largura altura" da primeira cadeia de um XPM, fora dos comentários (o carregador os pula).
-fn xpm_side(data: &[u8]) -> Option<(u32, u32)> {
-    let mut rest = data;
-    loop {
-        let at = (0..rest.len()).find(|&i| rest[i] == b'"' || rest[i..].starts_with(b"/*"))?;
-        if rest[at] == b'"' {
-            let values = rest[at + 1..].split(|&b| b == b'"').next()?;
-            let mut numbers = std::str::from_utf8(values).ok()?.split_ascii_whitespace().map_while(|n| n.parse().ok());
-            return numbers.next().zip(numbers.next());
-        }
-        let comment = &rest[at + 2..];
-        rest = &comment[comment.windows(2).position(|w| w == b"*/")? + 2..];
-    }
 }
 
 /// Quão longe do tamanho pedido está o ícone de uma pasta: o exato, o vetorial, o maior mais perto, o menor.
@@ -206,7 +191,7 @@ fn walk(folder: &Path, search: &Search, dirs: &mut Vec<String>, budget: &mut usi
 }
 
 struct Search {
-    files: [String; 3],
+    files: [String; 2],
     size: i32,
     themes: Vec<String>,
 }
@@ -218,7 +203,7 @@ pub fn find_icon(folder: &str, name: &str, size: i32, theme: &str) -> Option<Pat
     }
     // O caminho como o sistema o resolve: um ".." depois de um link não é o que o texto parece
     let folder = fs::canonicalize(folder).ok()?;
-    let search = Search { files: ["png", "svg", "xpm"].map(|e| format!("{name}.{e}")), size, themes: chain(&folder, theme) };
+    let search = Search { files: ["png", "svg"].map(|e| format!("{name}.{e}")), size, themes: chain(&folder, theme) };
     let mut best = None;
     // Um orçamento para a cadeia do tema e outro para o hicolor e a raiz: um tema enorme não os esconde
     let (mut budget, mut reserved) = (BUDGET, BUDGET);

@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Itens de bandeja falsos para o headless-tray.sh (só no D-Bus privado do teste).
 
-uso: fake-tray.py name|path|slow|broken|mute|watcher|late|themea|themeb|nofile|big|long|systheme|symbolic|svg|dotdot|slowact|fifo|zero|newicon|unowned|flood|anim|many|race|lagging|rotate
+uso: fake-tray.py name|path|slow|broken|mute|watcher|late|themea|themeb|nofile|big|long|systheme|symbolic|svg|dotdot|slowact|fifo|zero|newicon|unowned|flood|anim|many|race|lagging|rotate|icons
   name     como o Qt/Electron: nome próprio, /StatusNotifierItem, IconName, Activate e um menu
   path     como o AppIndicator: registra só o caminho, IconPixmap, sem Activate; SIGUSR1 troca o ícone
   slow     por caminho; o Activate falha e o menu chega só depois de 3 s
@@ -25,6 +25,7 @@ uso: fake-tray.py name|path|slow|broken|mute|watcher|late|themea|themeb|nofile|b
   race     IconName de um SVG quebrado e lento de ler; logo depois grava um bom no lugar e manda o NewIcon
   lagging  o menu chega 1 s depois
   rotate   como um AppIndicator que desliga e religa o ícone: doze caminhos, um de cada vez, o anterior apagado
+  icons    o menu tem ícones nas linhas: um PNG (icon-data), um nome do tema, um FIFO e um PNG grande demais
   mute     registra e para de responder (SIGSTOP)
   watcher  um watcher alheio, já no ar antes da barra
 Cada um se registra de novo quando o watcher muda de dono."""
@@ -61,6 +62,8 @@ def export(path, xml, methods, props=None):
 
     def call(_c, sender, _p, _i, method, args, invocation):
         answer = lambda: invocation.return_value(methods(sender, method, args.unpack()))
+        if method == "GetLayout":
+            say("item GetLayout")
         if mode == "broken" and method == "GetLayout":
             say("broken GetLayout")
             invocation.return_dbus_error("org.example.Broken", "no layout")
@@ -229,12 +232,33 @@ else:
 
 def node(ident, children=(), **entries):
     kinds = {"label": "s", "type": "s", "toggle_type": "s", "toggle_state": "i", "children_display": "s",
-             "enabled": "b"}
+             "enabled": "b", "icon_name": "s", "icon_data": "ay"}
     values = {k.replace("_", "-"): GLib.Variant(kinds[k], v) for k, v in entries.items()}
     return (ident, values, [GLib.Variant("(ia{sv}av)", c) for c in children])
 
 
+def png(color, side):
+    import gi
+
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+
+    picture = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, side, side)
+    picture.fill(color)
+    return picture.save_to_bufferv("png", [], [])[1]
+
+
 def layout():
+    if mode == "icons":
+        os.path.exists("/tmp/row.fifo") or os.mkfifo("/tmp/row.fifo")
+        return node(0, [
+            node(1, label="Data", icon_data=png(0xFF00FFFF, 16)),
+            node(2, label="Named", icon_name="folder"),
+            node(3, label="Pipe", icon_name="/tmp/row.fifo"),
+            node(4, label="Huge", icon_data=png(0xFF00FFFF, 2000)),
+            node(5, label="Plain"),
+            node(6, label="Sandboxed", icon_name="/app/share/icons/gone.png", icon_data=png(0xFF00FFFF, 16)),
+        ], children_display="submenu")
     return node(0, [
         node(1, label="_Open"),
         node(2, label="Mute", toggle_type="checkmark", toggle_state=int(checked[0])),

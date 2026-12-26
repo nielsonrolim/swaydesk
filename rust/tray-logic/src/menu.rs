@@ -3,6 +3,10 @@ use gio::glib::{Variant, VariantDict};
 
 const MAX_DEPTH: usize = 8;
 const MAX_NODES: usize = 500;
+/// A figura de uma linha (icon-data), e a soma das do menu: além disto, a linha fica sem ela.
+const MAX_ICON: usize = 256 * 1024;
+const MAX_ICONS: usize = 2 * 1024 * 1024;
+const MAX_NAME: usize = 4096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -27,6 +31,10 @@ pub struct Entry {
     /// Tem (ou vai ter, depois do AboutToShow) um submenu.
     pub submenu: bool,
     pub children: Vec<Entry>,
+    /// Nome de tema ou caminho; vazio se não veio.
+    pub icon_name: String,
+    /// Um PNG.
+    pub icon_data: Option<Vec<u8>>,
 }
 
 /// Um rótulo vem de outro programa e a linha do menu mostra bem menos que isto.
@@ -46,7 +54,7 @@ fn without_mnemonic(label: &str) -> String {
     out
 }
 
-fn parse_node(node: &Variant, depth: usize, budget: &mut usize) -> Option<(Entry, bool)> {
+fn parse_node(node: &Variant, depth: usize, budget: &mut usize, icons: &mut usize) -> Option<(Entry, bool)> {
     if node.type_().as_str() != "(ia{sv}av)" {
         return None;
     }
@@ -61,7 +69,7 @@ fn parse_node(node: &Variant, depth: usize, budget: &mut usize) -> Option<(Entry
                 break;
             }
             *budget -= 1;
-            match child.as_variant().and_then(|c| parse_node(&c, depth + 1, budget)) {
+            match child.as_variant().and_then(|c| parse_node(&c, depth + 1, budget, icons)) {
                 Some((entry, true)) => children.push(entry),
                 _ => {}
             }
@@ -76,7 +84,17 @@ fn parse_node(node: &Variant, depth: usize, budget: &mut usize) -> Option<(Entry
     if separator(children.first()) {
         children.remove(0);
     }
+    let icon_data = d.lookup_value("icon-data", None).filter(|v| v.type_().as_str() == "ay").and_then(|v| {
+        let data = v.fixed_array::<u8>().ok()?;
+        if data.is_empty() || data.len() > MAX_ICON || data.len() > *icons {
+            return None;
+        }
+        *icons -= data.len();
+        Some(data.to_vec())
+    });
     let entry = Entry {
+        icon_name: Some(text("icon-name")).filter(|n| n.len() <= MAX_NAME).unwrap_or_default(),
+        icon_data,
         id: node.child_value(0).get::<i32>()?,
         label: without_mnemonic(&text("label").chars().take(MAX_LABEL).collect::<String>()),
         kind: if text("type") == "separator" { Kind::Separator } else { Kind::Standard },
@@ -94,7 +112,7 @@ fn parse_node(node: &Variant, depth: usize, budget: &mut usize) -> Option<(Entry
 
 impl Entry {
     pub fn parse(node: &Variant) -> Option<Entry> {
-        parse_node(node, 0, &mut { MAX_NODES }).map(|(entry, _)| entry)
+        parse_node(node, 0, &mut { MAX_NODES }, &mut { MAX_ICONS }).map(|(entry, _)| entry)
     }
 
     pub fn find(&self, id: i32) -> Option<&Entry> {
