@@ -13,6 +13,7 @@
 # o "Show N more" que mostra as outras, e o grupo segue aberto depois de uma mudança. Sai com 1 se algo falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
+. /repo/rust/scripts/lib-hover.sh
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/xdg
 mkdir -p "$HOME/.local/bin" "$HOME/.config/swaydesk" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 . /repo/rust/scripts/lib-dark-text.sh
@@ -91,4 +92,15 @@ click 1229 437  # o grupo continua aberto depois do Changed: a "Chat 1" sobe par
 expect "rust: o grupo segue aberto depois de uma mudança" "$mail $chat7 $chat6 $chat5 $chat4 $chat3" "$(notify list)"
 close_popup
 notify clear
+# O X de uma linha é um quadrado de 32 px ou mais, e um clique junto ao canto dele já dispensa (só o Rust). O
+# ponteiro "fora" fica na própria linha, para a diferença ser só o fundo do botão
+notify notify "Download concluído" "arquivo.iso" --app Navegador >/dev/null
+open_popup rust
+read -r x y w h < <(hover_box 1050 100 1232 89)
+grim "/out/popup-close-hover.png"
+echo "o X da linha: ${w}x${h} em $x,$y"
+expect "rust: o X da linha é quadrado, de 32 px ou mais" "sim" "$([ "$w" = "$h" ] && [ "$w" -ge 32 ] && echo sim || echo "${w}x${h}")"
+click $((x + w - 3)) $((y + 2))
+expect "rust: um clique junto ao canto do X dispensa" "" "$(notify list)"
+close_popup
 exit "$failed"

@@ -13,6 +13,7 @@
 # Sai com 1 se algo falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
+. /repo/rust/scripts/lib-hover.sh
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/xdg
 mkdir -p "$HOME/.local/bin" /tmp/fakebin && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 for f in /repo/home/.local/bin/*; do [ -f "$f" ] && ln -sf "$f" "$HOME/.local/bin/"; done
@@ -62,7 +63,10 @@ click() { /bin/swaydesk-vpointer --size 1280x720 move "$1" "$2" click sleep 200;
 open_popup() {
   # O ponteiro longe: parado sobre uma linha, a dica dela cobriria o ponto do próximo clique
   /bin/swaydesk-vpointer --size 1280x720 move 300 600 sleep 100
+  grim -t ppm /tmp/before.ppm
   SWAY_CLIPBOARD_POPUP_IMPL=$1 "$HOME/.local/bin/waybar-clipboard-popup" 2>>/tmp/popup.err & popup=$!
+  # Com a máquina carregada o popup leva mais que os 3,5 s para aparecer: a contagem começa quando a tela muda
+  for _ in $(seq $ticks); do grim -t ppm /tmp/now.ppm; cmp -s /tmp/before.ppm /tmp/now.ppm || break; sleep 0.1; done
   sleep 3.5
 }
 state() { kill -0 "$popup" 2>/dev/null && echo aberto || echo fechado; }
@@ -72,6 +76,13 @@ for impl in ${IMPLS:-rust python}; do
   echo "$impl: popup $(readlink /proc/$popup/exe)"
   grim "/out/clip-$impl.png"
   no_light_text "$impl: as linhas, a selecionada e as outras"
+  if [ "$impl" = rust ]; then  # o pino e a lixeira são quadrados de 32 px ou mais (o Python está congelado)
+    for b in pino:1185 lixeira:1225; do
+      read -r x y w h < <(hover_box 1050 114 "${b#*:}" 114)
+      echo "${b%:*}: ${w}x${h} em $x,$y"
+      expect "rust: ${b%:*} é um quadrado de 32 px ou mais" "sim" "$([ "$w" = "$h" ] && [ "$w" -ge 32 ] && echo sim || echo "${w}x${h}")"
+    done
+  fi
   click 1050 113  # o primeiro item: o texto comum
   expect "$impl: o clique copia o texto" "texto comum para copiar" "$(cat /tmp/copied 2>/dev/null)"
   for _ in $(seq $ticks); do kill -0 "$popup" 2>/dev/null || break; sleep 0.1; done  # o Python sai devagar

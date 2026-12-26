@@ -23,6 +23,7 @@ pub const CSS_NOTIF: &str = r#"
 .notif-app { color: $dim; font-size: 11px; font-weight: bold; }
 .notif-time { color: $dim; font-size: 11px; }
 .card.critical { border-color: #fc4138; }
+button.off.close { min-width: 32px; min-height: 32px; padding: 0; } /* o X: um quadrado que se acerta */
 button.opt.action { padding: 4px 8px; font-size: 12px; font-weight: bold; } /* como o Adwaita do GTK 3 */
 "#;
 
@@ -116,6 +117,7 @@ pub fn make_buttons(buttons: &[(String, String)], on_click: impl Fn(&str) + 'sta
 pub fn make_close(on_click: impl Fn() + 'static, tooltip: Option<&str>) -> gtk4::Button {
     let button = gtk4::Button::with_label(ICON_CLOSE);
     button.add_css_class("off");
+    button.add_css_class("close");
     button.set_can_focus(false);
     button.set_valign(gtk4::Align::Start);
     button.set_tooltip_text(tooltip);

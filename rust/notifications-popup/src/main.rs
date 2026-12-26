@@ -40,7 +40,7 @@ const CSS: &str = r#"
 .notif-list row.clickable:hover { background: $bg-hover-card; color: $fg-hover; }
 .notif-list .notif-app, .notif-list .notif-time { color: $dim-card; }
 .notif-list row.clickable:hover .notif-app, .notif-list row.clickable:hover .notif-time { color: $dim-hover; }
-.notif-list button.off { padding: 2px 5px; color: $dim-hover; opacity: 0; }
+.notif-list button.off { color: $dim-hover; opacity: 0; }
 .notif-list row:hover button.off { opacity: 1; }
 .notif-list button.off:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
 .notif-list button.opt.action { background: $bg-action; color: $fg-hover; }

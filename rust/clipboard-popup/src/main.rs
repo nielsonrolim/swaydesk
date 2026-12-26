@@ -58,7 +58,7 @@ const CSS: &str = r#"
 .clip-list row:selected label { color: @on_accent; }
 .clip-list row:selected:hover { background: @accent_hover; }
 .clip-list row:selected .dev-sub { color: @accent_soft; }
-.clip-list button.off { padding: 2px 5px; color: $dim-hover; opacity: 0; }
+.clip-list button.off { min-width: 32px; min-height: 32px; padding: 0; color: $dim-hover; opacity: 0; }
 .clip-list row:hover button.off, .clip-list row:selected button.off,
 .clip-list button.off.on { opacity: 1; }
 .clip-list button.off:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }

@@ -14,6 +14,7 @@
 # "default" a invoca e o fecha; o clique no X fecha; o clique num botão de ação. Sai com 1 se algo falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
+. /repo/rust/scripts/lib-hover.sh
 # Os ids crescem: a, b, c, d (a ordem do sort numérico basta com menos de 10)
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/xdg
 mkdir -p "$HOME/.local/bin" "$HOME/.config/swaydesk" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
@@ -65,4 +66,17 @@ for impl in rust python; do
   kill "$daemon"; wait "$daemon" 2>/dev/null
   sleep 0.5
 done
+
+# O X é um quadrado de 32 px ou mais, e um clique junto ao canto dele já fecha (só o Rust: o Python está congelado)
+SWAY_NOTIFD_IMPL=rust "$HOME/.local/bin/sway-notifd" 2>/tmp/notifd-close.err & daemon=$!
+for _ in $(seq $ticks); do notify list >/dev/null 2>&1 && break; sleep 0.1; done
+notify notify "Bateria fraca" "Restam 10%." --app Energia --critical >/dev/null
+sleep 1
+read -r x y w h < <(hover_box 600 600 1240 26)
+grim "/out/toasts-close-hover.png"
+echo "o X do toast: ${w}x${h} em $x,$y"
+expect "o X do toast é quadrado, de 32 px ou mais" "sim" "$([ "$w" = "$h" ] && [ "$w" -ge 32 ] && echo sim || echo "${w}x${h}")"
+click $((x + w - 3)) $((y + 2))
+expect "um clique junto ao canto do X fecha" "" "$(notify list)"
+kill "$daemon"; wait "$daemon" 2>/dev/null
 exit "$failed"
