@@ -16,7 +16,8 @@ O Swaydesk é um projeto independente, construído sobre o [Sway](https://swaywm
 
 | Componente | Pacote | O que faz |
 | --- | --- | --- |
-| Itens da barra | `swaydesk-calendar`, `swaydesk-weather`, `swaydesk-audio`, `swaydesk-network`, `swaydesk-bluetooth`, `swaydesk-battery`, `swaydesk-brightness`, `swaydesk-caffeine`, `swaydesk-system`, `swaydesk-media`, `swaydesk-language` | Um pacote por módulo da Waybar, com o popup dele |
+| Barra superior | `swaydesk-topbar` | A barra da sessão: as áreas de trabalho de cada monitor, os itens da barra abaixo e a bandeja do sistema |
+| Itens da barra | `swaydesk-calendar`, `swaydesk-weather`, `swaydesk-audio`, `swaydesk-network`, `swaydesk-bluetooth`, `swaydesk-battery`, `swaydesk-brightness`, `swaydesk-caffeine`, `swaydesk-system`, `swaydesk-media`, `swaydesk-language` | Um pacote por módulo da barra, com o popup dele |
 | Indicador de volume e brilho | `swaydesk-osd` | Ícone, barra e porcentagem na tela por um segundo; o `sway-osd` muda o nível pelas teclas de volume e brilho |
 | Troca de janelas | `swaydesk-switcher` | O Alt+Tab: as janelas na ordem de uso, de todos os workspaces |
 | Principal e pilha | `swaydesk-main-stack` | Um arranjo de janelas, desligado por padrão: a janela mais nova na área principal, à esquerda, e as outras empilhadas à direita |
@@ -26,7 +27,7 @@ O Swaydesk é um projeto independente, construído sobre o [Sway](https://swaywm
 | Notificações | `swaydesk-notifd` | O serviço de notificações, com os avisos na tela, o histórico e o não perturbe |
 | Área de transferência | `swaydesk-clipboard` | O histórico (cliphist), com um popup |
 | Captura e gravação | `swaydesk-capture` | Os painéis de captura de tela (área, janela, tela) e de gravação |
-| Tema | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | O app Tema: cor de destaque, claro ou escuro e ícones, aplicados ao GTK, ao Qt, ao Sway, à Waybar e ao rofi; as ferramentas de linha de comando que ele usa e o portal que dá a cor de destaque aos apps libadwaita |
+| Tema | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | O app Tema: cor de destaque, claro ou escuro e ícones, aplicados ao GTK, ao Qt, ao Sway, à barra e ao rofi; as ferramentas de linha de comando que ele usa e o portal que dá a cor de destaque aos apps libadwaita |
 | Telas | `swaydesk-displays` | O app Telas: arruma as telas num mapa, com resolução, taxa de atualização, escala e rotação, e um perfil por conjunto de monitores, aplicado ao conectá-los ou ao fechar a tampa |
 | Áreas de trabalho por monitor | `swaydesk-workspaces` | Áreas de trabalho de 1 a 9 em cada monitor. Quando um é desconectado, as janelas dele vão para as áreas do que ficou, e voltam quando ele volta |
 | Configurações | `swaydesk-settings` | Uma janela com um painel para cada parte do desktop: aparência, telas, teclado, mouse e touchpad, energia e bloqueio, componentes do desktop, apps padrão, região e sobre. Os apps Tema e Telas continuam separados, e os painéis deles aparecem quando estão instalados |
@@ -45,7 +46,7 @@ O `swaydesk-widgets`, o `swaydesk-theme` e o `swaydesk-session`, os nomes dos pa
 ## Como as peças se encaixam
 
 - O `swaydesk-desktop` instala a sessão **Sway Desktop**, que você escolhe no gerenciador de login (ou no `swaydesk-greeter`), e depende de todos os pacotes acima.
-- No login, a sessão abre o Sway com a configuração do Swaydesk. Ela aplica o tema e inicia a Waybar, a dock, o serviço de notificações, o indicador na tela, a troca de janelas, o histórico da área de transferência e os serviços da sessão (inatividade, bloqueio, chaveiro). Os popups, a grade de apps e os painéis de captura abrem quando chamados.
+- No login, a sessão abre o Sway com a configuração do Swaydesk. Ela aplica o tema e inicia a barra (`swaydesk-topbar`), a dock, o serviço de notificações, o indicador na tela, a troca de janelas, o histórico da área de transferência e os serviços da sessão (inatividade, bloqueio, chaveiro). Os popups, a grade de apps e os painéis de captura abrem quando chamados.
 - O app Tema grava um só conjunto de cores para todos os componentes: trocar a cor de destaque muda o desktop inteiro.
 - As suas configurações ficam em `~/.config/swaydesk/`, e as atualizações dos pacotes nunca as sobrescrevem.
 
@@ -261,7 +262,7 @@ O CachyOS também é testado, com estes mesmos passos. Ele já vem com o `jack2`
 
 5. Instale o Swaydesk junto com duas partes do PipeWire:
 
-   - `pipewire-jack`: a Waybar e o gravador de tela precisam de uma biblioteca JACK, e esta leva o JACK pelo PipeWire. Se você já usa o `jack2`, fique com ele e tire este do comando.
+   - `pipewire-jack`: o gravador de tela precisa de uma biblioteca JACK, e esta leva o JACK pelo PipeWire. Se você já usa o `jack2`, fique com ele e tire este do comando.
    - `pipewire-pulse`: o popup de áudio, a gravação de tela com som e a maioria dos apps falam PulseAudio, e este leva isso pelo PipeWire. Se você usa o PulseAudio de verdade, tire este do comando.
 
    ```bash

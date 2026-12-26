@@ -348,13 +348,7 @@ impl PopupWindow {
 
     /// Encerra o swaymsg dos eventos, se ainda estiver lá: a linha que o lê recebe o fim e termina.
     fn stop_watcher(&self) {
-        // -1 é "cancelado": se a linha ainda não abriu o swaymsg, ela vê isso e nem abre
-        let pid = self.watcher_pid.swap(WATCHER_CANCELLED, Ordering::SeqCst);
-        let _ = LIVE_WATCHER.compare_exchange(pid, 0, Ordering::SeqCst, Ordering::SeqCst);
-        if pid > 0 {
-            // SAFETY: kill só recebe números; o processo é filho desta linha e só sai com o wait dela
-            unsafe { libc::kill(pid, libc::SIGTERM) };
-        }
+        stop_watching(&self.watcher_pid);
     }
 
     /// Fecha quando outra janela recebe o foco ou o workspace muda. Os eventos da janela focada ao
@@ -373,6 +367,132 @@ impl PopupWindow {
                 _ => {}
             }
         });
+    }
+}
+
+fn stop_watching(watcher: &AtomicI32) {
+    // -1 é "cancelado": se a linha ainda não abriu o swaymsg, ela vê isso e nem abre
+    let pid = watcher.swap(WATCHER_CANCELLED, Ordering::SeqCst);
+    let _ = LIVE_WATCHER.compare_exchange(pid, 0, Ordering::SeqCst, Ordering::SeqCst);
+    if pid > 0 {
+        // SAFETY: kill só recebe números; o processo é filho da linha que o lê e só sai com o wait dela
+        unsafe { libc::kill(pid, libc::SIGTERM) };
+    }
+}
+
+/// A mesma regra dos popups para uma janela própria de um programa maior (o menu da bandeja). Solto, para de
+/// esperar e não chama mais nada.
+pub struct FocusWatch(Arc<AtomicI32>);
+
+impl Drop for FocusWatch {
+    fn drop(&mut self) {
+        stop_watching(&self.0);
+    }
+}
+
+/// Chama `left` uma vez, quando outra janela aparece ou recebe o foco, ou o workspace muda.
+///
+/// Os swaymsg são abertos aqui, na linha principal: o --pdeathsig os encerra em qualquer saída do processo, e a
+/// árvore pedida agora é a do clique. Outra é lida depois de o Sway confirmar a assinatura (o tick inicial): o que
+/// mudou entre as duas fecha, e o que mudar depois vem por evento.
+pub fn watch_focus(left: impl FnOnce(&str) + 'static) -> FocusWatch {
+    let pid = Arc::new(AtomicI32::new(0));
+    let Some(mut child) = subscribe(r#"["window","workspace","tick"]"#) else {
+        return FocusWatch(pid);
+    };
+    let id = child.id() as i32;
+    pid.store(id, Ordering::SeqCst);
+    let at_click = cmd::child_env(&mut Command::new("timeout"))
+        .args(["2", "swaymsg", "-t", "get_tree"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok();
+    let shared = pid.clone();
+    glib::MainContext::default().spawn_local(async move {
+        let thread_pid = shared.clone();
+        let reason = gio::spawn_blocking(move || {
+            let mut lines = child.stdout.take().map(|out| BufReader::new(out).lines().map_while(Result::ok));
+            let clicked = at_click.and_then(|c| c.wait_with_output().ok()).and_then(|out| focus_leaf(&out.stdout));
+            let reason = lines.as_mut().and_then(|lines| {
+                lines.next()?; // o tick: a assinatura está de pé
+                let now = tree().and_then(|tree| focus_leaf(&tree));
+                let start = now.or(clicked);
+                // Sem uma das leituras não há o que comparar
+                if let (Some(clicked), Some(now)) = (clicked, now) {
+                    if now != clicked {
+                        return Some(format!("sway focus moved id={now} (início {clicked})"));
+                    }
+                }
+                lines.find_map(|line| leaving(&line, start, true))
+            });
+            let _ = thread_pid.compare_exchange(id, 0, Ordering::SeqCst, Ordering::SeqCst);
+            let _ = child.kill();
+            let _ = child.wait(); // sem zumbi
+            reason
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some(reason) = reason.filter(|_| shared.load(Ordering::SeqCst) != WATCHER_CANCELLED) {
+            left(&reason);
+        }
+    });
+    FocusWatch(pid)
+}
+
+/// A janela focada agora. Com prazo: um IPC travado não prende a linha.
+fn focused_now() -> Option<i64> {
+    focused_window(&serde_json::from_slice(&tree()?).ok()?)
+}
+
+fn tree() -> Option<Vec<u8>> {
+    let out = Command::new("timeout").args(["2", "swaymsg", "-t", "get_tree"]).output().ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
+/// A ponta das listas "focus" a partir da raiz: a janela, ou a área vazia. Não muda quando uma camada toma o teclado,
+/// como o menu (aí nenhum nó tem "focused").
+fn focus_leaf(tree: &[u8]) -> Option<i64> {
+    let tree: serde_json::Value = serde_json::from_slice(tree).ok()?;
+    let mut node = &tree;
+    while let Some(first) = node.get("focus").and_then(|f| f.as_array()).and_then(|f| f.first()).and_then(|f| f.as_i64()) {
+        let next = ["nodes", "floating_nodes"]
+            .iter()
+            .filter_map(|k| node.get(*k).and_then(|v| v.as_array()))
+            .flatten()
+            .find(|c| c.get("id").and_then(|i| i.as_i64()) == Some(first));
+        match next {
+            Some(next) => node = next,
+            None => break,
+        }
+    }
+    node.get("id").and_then(|i| i.as_i64())
+}
+
+fn subscribe(events: &str) -> Option<std::process::Child> {
+    // setpriv: o swaymsg morre junto com o processo, mesmo num SIGKILL
+    // O child_env desbloqueia os sinais: uma linha do GIO pode ter nascido com o TERM bloqueado
+    cmd::child_env(&mut Command::new("setpriv"))
+        .args(["--pdeathsig", "TERM", "swaymsg", "-t", "subscribe", "-m", events])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()
+}
+
+/// O motivo para fechar que um evento traz, se traz. `any_new`: uma janela nova vale mesmo sendo a lida como focada
+/// (ela pode ter nascido antes da leitura).
+fn leaving(line: &str, start: Option<i64>, any_new: bool) -> Option<String> {
+    let event = serde_json::from_str::<serde_json::Value>(line).ok()?;
+    let change = event.get("change").and_then(|c| c.as_str()).unwrap_or_default();
+    match event.get("container") {
+        Some(container) => {
+            let id = container.get("id").and_then(|i| i.as_i64());
+            let new = change == "new" && (any_new || id != start);
+            (new || (change == "focus" && id != start)).then(|| format!("sway window {change} id={id:?} (início {start:?})"))
+        }
+        None => (change == "focus" || change == "init").then(|| format!("sway workspace {change}")),
     }
 }
 
@@ -400,21 +520,8 @@ fn watch_sway_events(pid: &AtomicI32) -> Option<String> {
     if pid.load(Ordering::SeqCst) == WATCHER_CANCELLED {
         return None; // a janela fechou antes de a linha começar
     }
-    // Com prazo: um IPC travado não prende a linha antes da assinatura
-    let start_id = Command::new("timeout")
-        .args(["2", "swaymsg", "-t", "get_tree"])
-        .output()
-        .ok()
-        .and_then(|out| serde_json::from_slice::<serde_json::Value>(&out.stdout).ok())
-        .and_then(|tree| focused_window(&tree));
-    // setpriv: o swaymsg morre junto com o popup, mesmo num SIGKILL
-    // O child_env desbloqueia os sinais: esta linha do GIO pode ter nascido com o TERM bloqueado
-    let mut child = cmd::child_env(&mut Command::new("setpriv"))
-        .args(["--pdeathsig", "TERM", "swaymsg", "-t", "subscribe", "-m", r#"["window","workspace"]"#])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+    let start_id = focused_now();
+    let mut child = subscribe(r#"["window","workspace"]"#)?;
     let id = child.id() as i32;
     // O registro do processo vem antes de publicar no pid: um stop_watcher no meio acha os dois e não deixa
     // o LIVE_WATCHER apontar para um filho já colhido. Antes de cada wait, ele sai do registro: um PID colhido
@@ -428,21 +535,7 @@ fn watch_sway_events(pid: &AtomicI32) -> Option<String> {
         return None;
     }
     let stdout = child.stdout.take()?;
-    let mut reason = None;
-    for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) else { continue };
-        let change = event.get("change").and_then(|c| c.as_str()).unwrap_or_default().to_string();
-        if let Some(container) = event.get("container") {
-            let id = container.get("id").and_then(|i| i.as_i64());
-            if (change == "focus" || change == "new") && id != start_id {
-                reason = Some(format!("sway window {change} id={id:?} (início {start_id:?})"));
-                break;
-            }
-        } else if change == "focus" || change == "init" {
-            reason = Some(format!("sway workspace {change}"));
-            break;
-        }
-    }
+    let reason = BufReader::new(stdout).lines().map_while(Result::ok).find_map(|line| leaving(&line, start_id, false));
     // Antes do wait (depois dele o PID pode ser de outro processo), sem apagar um "cancelado"
     let _ = pid.compare_exchange(id, 0, Ordering::SeqCst, Ordering::SeqCst);
     let _ = child.kill();
@@ -830,6 +923,41 @@ pub fn follow_theme_stand_in() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sway_events_that_close_a_popup_and_a_tray_menu() {
+        let window = |change: &str, id: i64| format!(r#"{{"change":"{change}","container":{{"id":{id}}}}}"#);
+        // (o evento, fecha um popup, fecha um menu da bandeja), com a janela 7 em foco na abertura
+        for (line, popup, menu) in [
+            (window("focus", 8), true, true),
+            (window("focus", 7), false, false),
+            (window("new", 8), true, true),
+            (window("new", 7), false, true), // nascida antes da leitura
+            (window("title", 8), false, false),
+            (window("close", 7), false, false),
+            (r#"{"change":"focus","current":{},"old":{}}"#.to_string(), true, true),
+            (r#"{"change":"init","current":{}}"#.to_string(), true, true),
+            (r#"{"change":"empty","current":{}}"#.to_string(), false, false),
+            (r#"{"first":false,"payload":""}"#.to_string(), false, false), // um tick
+            ("garbage".to_string(), false, false),
+        ] {
+            assert_eq!(leaving(&line, Some(7), false).is_some(), popup, "popup: {line}");
+            assert_eq!(leaving(&line, Some(7), true).is_some(), menu, "menu: {line}");
+        }
+        // Sem saber a janela de antes, qualquer uma conta
+        assert!(leaving(&window("focus", 7), None, false).is_some());
+    }
+
+    #[test]
+    fn the_focus_leaf_does_not_need_a_focused_node() {
+        let tree = |focus: &str, inside: &str| format!(
+            r#"{{"id":1,"focus":[2],"nodes":[{{"id":2,"focus":[3],"nodes":[{{"id":3,"focus":[{focus}],"nodes":[{inside}],"floating_nodes":[{{"id":9,"focus":[]}}]}}]}}]}}"#
+        );
+        assert_eq!(focus_leaf(tree("", "").as_bytes()), Some(3)); // a área vazia
+        assert_eq!(focus_leaf(tree("5,4", r#"{"id":4,"focus":[]},{"id":5,"focus":[]}"#).as_bytes()), Some(5));
+        assert_eq!(focus_leaf(tree("9,4", r#"{"id":4,"focus":[]}"#).as_bytes()), Some(9)); // uma flutuante
+        assert_eq!(focus_leaf(b"timeout"), None);
+    }
 
     #[test]
     fn adw_gtk3_stands_in_as_adwaita_before_gtk_4_20() {

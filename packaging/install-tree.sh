@@ -48,14 +48,18 @@ MODULES=(sway_i18n.py desktop_config.py sway-i18n.sh waybar-icon-lib)
 CALENDAR_MODULES=(waybar_holidays.py)
 # O bloqueio em Python, no swaydesk-lock do Debian e do Ubuntu (o waybar_media, para a mídia na tela)
 PYTHON_LOCK=(sway-lock-gtk sway_lock.py sway_pam.py waybar_media.py)
-# O swaydesk-desktop: os scripts que o config do Sway e o da Waybar do pacote chamam, além dos auxiliares, e a sessão (o sway-session e o sway-gpu, que no --system vão para /usr/local/bin). O
+# O swaydesk-desktop: os scripts que o config do Sway do pacote e a barra (swaydesk-topbar) chamam, além dos auxiliares, e a sessão (o sway-session e o sway-gpu, que no --system vão para /usr/local/bin). O
 # tests/test_packaging.py confere que todo programa que as configs chamam está num pacote
-SESSION_SCRIPTS=(sway-after-env sway-if-enabled sway-component sway-waybar sway-env-cleanup sway-polkit-agent sway-update-notifier
+SESSION_SCRIPTS=(sway-after-env sway-if-enabled sway-component sway-topbar sway-env-cleanup sway-polkit-agent sway-update-notifier
                  sway-language-packs
                  blueman-agent bing-wallpaper sway-super sway-resize sway-master sway-ws sway-launcher
                  sway-portal-gtk sway-has-display sway-updates waybar-updates sway-autostart
                  sway-input-method sway-kwallet-init sway-autotiling)
 share=/usr/share/swaydesk-desktop
+# Só na 0.2.4, para a sessão da 0.2.3 que estava aberta quando o pacote foi atualizado: a Waybar dela relê o modelo se cair,
+# a folha que o generate grava importa o style.css a cada cor nova, e o restart é o que as notas da 0.2.3 mandam usar.
+# A sessão nova não usa nenhum. Saem na 0.2.5, com o sway-waybar abaixo e os waybar/ do SESSION_CONFIGS
+OLD_SESSION_SCRIPTS=(sway-waybar)
 
 rust_components() {  # os componentes em Rust de todos os pacotes
   awk '!/^#/ && NF { $1 = ""; print }' "$list"
@@ -89,7 +93,7 @@ AUTOSTART_TARGET=swaydesk-autostart.target
 autostart_dropins() { (cd "$root/home/.config/systemd/user" && printf '%s\n' app-*@autostart.service.d/swaydesk.conf); }
 
 if [[ ${1:-} == --sources ]]; then
-  for name in "${SCRIPTS[@]#*:}" "${MODULES[@]}" "${CALENDAR_MODULES[@]}" "${SESSION_SCRIPTS[@]}" "${PYTHON_LOCK[@]}"; do
+  for name in "${SCRIPTS[@]#*:}" "${MODULES[@]}" "${CALENDAR_MODULES[@]}" "${SESSION_SCRIPTS[@]}" "${OLD_SESSION_SCRIPTS[@]}" "${PYTHON_LOCK[@]}"; do
     echo "home/.local/bin/$name"
   done
   (cd "$root" && printf '%s\n' home/.local/share/locale/*/LC_MESSAGES/sway-desktop.mo)
@@ -281,19 +285,21 @@ case $pkg in
   swaydesk-desktop)
     # A sessão "Sway Desktop": só com os pacotes, sem os dotfiles. O sway-session --package abre o Sway com
     # o config daqui, e o setup copia o skel (o home-copy/) para a HOME no primeiro login
-    for name in "${SESSION_SCRIPTS[@]}"; do
+    for name in "${SESSION_SCRIPTS[@]}" "${OLD_SESSION_SCRIPTS[@]}"; do
       install -Dm755 "$bin/$name" "$dest$libexec/$name"
     done
     install -Dm755 "$root/system/usr/local/bin/sway-session" "$dest$libexec/sway-session"
-    mkdir -p "$dest$share/sway" "$dest$share/waybar"
+    mkdir -p "$dest$share/sway"
     package_paths "$root/home/.config/sway/config" > "$dest$share/sway/config"
     mkdir -p "$dest$share/sway/keys"
     for name in "${KEY_PROFILES[@]}"; do
       package_paths "$root/home/.config/sway/keys/$name.conf" > "$dest$share/sway/keys/$name.conf"
       chmod 644 "$dest$share/sway/keys/$name.conf"
     done
+    # O modelo e as regras da Waybar da sessão antiga (ver o OLD_SESSION_SCRIPTS). As cores e as fontes vêm do embrulho
+    # por usuário que o generate escreve
+    mkdir -p "$dest$share/waybar"
     package_paths "$root/home/.config/waybar/config.jsonc" > "$dest$share/waybar/config.jsonc"
-    # As cores e as fontes vêm do embrulho por usuário que o generate escreve; aqui, só as regras
     grep -v '^@import' "$root/home/.config/waybar/style.css" > "$dest$share/waybar/style.css"
     chmod 644 "$dest$share/sway/config" "$dest$share/waybar/config.jsonc" "$dest$share/waybar/style.css"
     (cd "$root/home-copy" && find . -type f) | while IFS= read -r file; do
@@ -311,12 +317,13 @@ case $pkg in
     sed "s|@LIBEXEC@|$libexec|" "$root/packaging/files/swaydesk.desktop" > "$dest/usr/share/wayland-sessions/swaydesk.desktop"
     chmod 644 "$dest/usr/share/wayland-sessions/swaydesk.desktop"
     # A Waybar e o gammastep dos pacotes sobem em toda sessão que alcança o graphical-session.target; na
-    # nossa, a Waybar sobe pelo config e o sway-nightlight chama o gammastep. O --deps os mascara por usuário
+    # nossa, a barra é a swaydesk-topbar e o sway-nightlight chama o gammastep. O --deps os mascara por usuário
     for unit in gammastep.service gammastep-indicator.service; do
       install -Dm644 "$root/packaging/files/not-in-swaydesk.conf" "$dest/usr/lib/systemd/user/$unit.d/swaydesk.conf"
     done
     # A Waybar, além disso, só sobe nos compositores wlroots: o pacote waybar a liga para todos, e no Plasma
-    # ela aparecia por cima do painel
+    # ela aparecia por cima do painel. O Swaydesk não depende mais dela, mas quem atualizou a tem instalada: sem este
+    # drop-in ela seria uma segunda barra
     install -Dm644 "$root/packaging/files/waybar-only-on-wlroots.conf" "$dest/usr/lib/systemd/user/waybar.service.d/swaydesk.conf"
     # O autostart do XDG: o target que o sway-autostart inicia e os drop-ins das entradas que o Swaydesk já roda
     install -Dm644 "$root/home/.config/systemd/user/$AUTOSTART_TARGET" "$dest/usr/lib/systemd/user/$AUTOSTART_TARGET"

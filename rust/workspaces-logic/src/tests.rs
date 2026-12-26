@@ -298,7 +298,7 @@ fn three_screens_leave_and_return_one_by_one() {
 }
 
 fn ws(name: &str, output: &str) -> Workspace {
-    Workspace { name: name.into(), output: output.into(), visible: false, focused: false, empty: false, tops: Vec::new() }
+    Workspace { name: name.into(), output: output.into(), visible: false, focused: false, urgent: false, empty: false, tops: Vec::new() }
 }
 fn at(name: &str, output: &str, others: &[Workspace]) -> Vec<Workspace> {
     let mut all = others.to_vec();

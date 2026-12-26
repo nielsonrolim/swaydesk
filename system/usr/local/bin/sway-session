@@ -272,8 +272,8 @@ if [ -n "${XDG_MENU_PREFIX-}" ]; then
 fi
 
 if [ "$mode" = package ]; then
-  # O primeiro login copia o skel para a HOME (só o que falta) e gera as cores, as fontes e o style.css da
-  # Waybar, que o config do pacote lê: antes do Sway, senão a Waybar abre sem o CSS. Rápido; com prazo,
+  # O primeiro login copia o skel para a HOME (só o que falta) e gera as cores e as fontes, que o
+  # config do Sway e a barra leem: antes do Sway, senão a sessão abre sem elas. Rápido; com prazo,
   # para nunca prender o login
   # Pelo caminho do pacote: o PATH do ~/.profile pode pôr na frente o dos dotfiles, mais velho e sem o setup
   timeout 20 "${here%/*/*}/bin/swaydesk-desktop-config" setup || echo "sway-session: swaydesk-desktop-config setup failed"

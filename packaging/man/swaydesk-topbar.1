@@ -1,0 +1,24 @@
+.TH SWAYDESK-TOPBAR 1 2026-12-25 "swaydesk 0.2.4" "Sway desktop components"
+.SH NAME
+swaydesk\-topbar \- the top bar of the Swaydesk desktop
+.SH SYNOPSIS
+.B swaydesk\-topbar
+.SH DESCRIPTION
+Shows a bar at the top of every screen, in Sway or another compositor with the wlr layer shell. It follows the screens as they come and go and reads the colours and the items turned off in
+.IR [enabled.bar]
+from the Swaydesk configuration. It talks to Sway with
+.BR swaymsg (1)
+and exits when Sway does.
+.PP
+SIGUSR1 hides the bar on every screen, giving its space back, and shows it again.
+.SH OPTIONS
+.TP
+.B \-\-check
+Only check that the program loads, and exit.
+.SH EXIT STATUS
+0 only for the options that print or check something, 1 without a display or layer shell, or when Sway ends or its
+events stop, 2 on a usage error. In the Swaydesk session, sway\-topbar opens the bar again after any exit while Sway
+is running.
+.SH SEE ALSO
+.BR swaydesk (7),
+.BR sway (5)

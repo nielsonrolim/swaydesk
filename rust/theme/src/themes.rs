@@ -548,7 +548,7 @@ fn sway_profile_in(proc: &Path, sock_pid: Option<&str>, uid: u32) -> Option<Stri
     scanned.sort_unstable();
     let mut seen = false;
     for pid in scanned {
-        match profile_of(&pid.to_string(), &["sway", "waybar"]) {
+        match profile_of(&pid.to_string(), &["sway", "waybar", "swaydesk-topbar"]) {
             Some(profile) if !profile.is_empty() => return Some(profile),
             Some(_) => seen = true,
             None => {}
@@ -1178,20 +1178,13 @@ fn wait_for_tray() {
 
 use swaydesk_common::paths::in_session_loop;
 
-fn shell_quote(path: &Path) -> String {
-    format!("'{}'", path.display().to_string().replace('\'', r"'\''"))
-}
-
 /// Só a Waybar sem o reload_style_on_change e o wob: a dock, a gaveta, o osd-bar e o seletor acompanham a config
 /// sozinhos (swaydesk_ui::live), e o sway-notifd fica: a lista de notificações só existe nele.
 fn restart_desktop() -> Vec<String> {
     let mut failures = Vec::new();
-    // Nos dotfiles, o mesmo texto da versão em Python (o sh do Sway expande o ~); na sessão do pacote, os
-    // caminhos dos scripts dele
+    // Nos dotfiles, o mesmo texto da versão em Python (o sh do Sway expande o ~)
     let command = match in_session_loop("sway-waybar") {
-        Some(waybar) if swaydesk_common::paths::package_session() => {
-            in_session_loop("sway-after-env").map(|after_env| format!("{} {}", shell_quote(&after_env), shell_quote(&waybar)))
-        }
+        _ if swaydesk_common::paths::package_session() => None, // a barra nossa acompanha as cores sozinha
         Some(_) => Some("~/.local/bin/sway-after-env ~/.local/bin/sway-waybar".to_string()),
         None => None,
     };

@@ -1253,7 +1253,7 @@ def closest_cursor_size(sizes, wanted):
 # Waybar, as notificações, o OSD, o switcher e os painéis de tela inteira (a grade e o menu de sessão). Ficam de
 # fora o popup-click-catcher (de tela inteira e quase transparente: borraria a tela toda), o hotspot da dock e a
 # captura (quem escolhe a região ou a janela precisa vê-la nítida). O BLUR_LAYERS do swaydesk-theme
-BLUR_LAYERS = ("waybar", "sway-dock", "waybar-audio", "waybar-battery-popup", "waybar-bluetooth", "waybar-brightness",
+BLUR_LAYERS = ("waybar", "swaydesk-bar", "sway-dock", "waybar-audio", "waybar-battery-popup", "waybar-bluetooth", "waybar-brightness",
                "waybar-caffeine", "waybar-calendar", "waybar-clipboard-popup", "waybar-media", "waybar-network",
                "waybar-notifications-popup", "waybar-system", "waybar-weather", "sway-notifd", "sway-osd-bar",
                "sway-switcher", "sway-drawer", "session-menu")

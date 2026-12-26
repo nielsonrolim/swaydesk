@@ -1,0 +1,11 @@
+[package]
+name = "swaydesk-tray-logic"
+description = "A bandeja sem GTK: o registro dos itens, as propriedades, o pixmap e a árvore do menu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+gio.workspace = true
+libc.workspace = true

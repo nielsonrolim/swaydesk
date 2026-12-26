@@ -2420,6 +2420,15 @@ msgstr "Gradia não instalado"
 msgid "The screenshot was saved, but did not open in the editor. Install: %s"
 msgstr "A captura foi salva, mas não abriu no editor. Instale: %s"
 
+#: home/.local/bin/sway-topbar
+#, sh-printf-format
+msgid "It keeps being opened again. The rest of the session works, and the reason is in %s"
+msgstr "Ela continua sendo aberta de novo. O resto da sessão funciona, e o motivo está em %s"
+
+#: home/.local/bin/sway-topbar
+msgid "The top bar keeps crashing"
+msgstr "A barra superior está caindo"
+
 #: home/.local/bin/sway-updates
 msgid "System updates"
 msgstr "Atualizações do sistema"

@@ -328,6 +328,8 @@ pub struct Workspace {
     pub output: String,
     pub visible: bool,
     pub focused: bool,
+    /// Uma janela dela pede atenção
+    pub urgent: bool,
     /// Sem janelas
     pub empty: bool,
     /// O que está direto na área: janelas e grupos
@@ -347,6 +349,7 @@ pub fn workspaces(value: &Value) -> Vec<Workspace> {
                 output: w.get("output")?.as_str()?.to_string(),
                 visible: on(w, "visible"),
                 focused: on(w, "focused"),
+                urgent: on(w, "urgent"),
                 empty: none(w, "focus"),
                 tops: w.get("focus").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_i64).collect(),
             })

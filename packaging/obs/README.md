@@ -304,7 +304,7 @@ sudo pacman -Syu swaydesk-desktop pipewire-jack pipewire-pulse
 
 O `pacman` não pergunta nada: o `swaydesk-common` já pede a fonte (`noto-fonts`) antes do que dependeria dela, e o comando nomeia duas partes do PipeWire:
 
-- `pipewire-jack`: a Waybar e o gravador de tela precisam de uma biblioteca JACK, e esta leva o JACK pelo PipeWire. O `swaydesk-desktop` só pede o virtual `jack`: se você já usa o `jack2`, fique com ele e tire este do comando.
+- `pipewire-jack`: o gravador de tela precisa de uma biblioteca JACK, e esta leva o JACK pelo PipeWire. O `swaydesk-desktop` só pede o virtual `jack`: se você já usa o `jack2`, fique com ele e tire este do comando.
 - `pipewire-pulse`: o popup de áudio, a gravação de tela com som e a maioria dos apps falam PulseAudio, e este leva isso pelo PipeWire. Se você usa o PulseAudio de verdade, tire este do comando.
 
 ## A chave

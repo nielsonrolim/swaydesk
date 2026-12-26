@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# A barra da sessão do pacote (swaydesk-topbar), num laço que a abre de novo depois de qualquer saída, também morta por um
+# sinal (o earlyoom, por exemplo), enquanto o Sway estiver no ar. Só o código 10 termina o laço: é reservado
+# para uma saída de propósito, e a barra de hoje não o usa. Para fechar a barra, encerre o laço (TERM): ele a leva junto e não deixa processo. O config do Sway o
+# abre pelo sway-after-env; nos dotfiles a barra é a Waybar (sway-waybar). Não há restart: a barra acompanha a config, as
+# cores e as áreas sozinha.
+# Na 3ª queda seguida sai uma notificação, uma por sequência; ela só acaba quando a barra fica 30 s de pé. O laço não
+# desiste, e não troca a barra por outra.
+# uso: sway-topbar
+set -u
+if [[ -r ${0%/*}/sway-i18n.sh ]]; then . "${0%/*}/sway-i18n.sh"; else t() { printf '%s' "$1"; }; fi
+steady=${SWAY_TOPBAR_STEADY:-30}  # os testes encurtam
+deliberate=10
+log=${XDG_STATE_HOME:-$HOME/.local/state}/sway/sway.log  # o do sway-session
+
+# Um laço por sessão do Sway. O 9 não passa aos filhos: um app aberto pela barra seguraria a trava
+name=${SWAYSOCK:-none}
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/swaydesk-topbar-loop-${name##*/}.lock"
+if ! flock -w "${SWAY_TOPBAR_LOCK_WAIT:-5}" 9; then
+  echo "sway-topbar: the loop is already running in this session" >&2
+  exit 0
+fi
+
+bar='' notice=''
+# O laço foi encerrado: a barra, a espera e o aviso vão junto. Uma barra presa, que ignora o TERM, leva um KILL
+stop() {
+  local i
+  trap '' TERM INT HUP
+  # shellcheck disable=SC2046 # um pid por palavra
+  kill $(jobs -p) 2>/dev/null
+  if [[ -n $bar ]]; then
+    for ((i = 0; i < 20; i++)); do
+      kill -0 "$bar" 2>/dev/null || break
+      sleep 0.1 9>&-
+    done
+    kill -KILL "$bar" 2>/dev/null
+  fi
+  exit 0
+}
+trap stop TERM INT HUP
+
+# Espera sem atrasar um sinal: o wait volta na hora, um sleep em primeiro plano não
+nap() {
+  sleep "$1" 9>&- &
+  wait $!
+}
+
+# O Sway congelado (a volta da suspensão, a memória cheia) não responde a tempo, mas continua no ar: vale o processo dele
+sway_up() {
+  swaymsg -t get_version >/dev/null 2>&1 9>&- && return
+  [[ ${SWAYSOCK:-} =~ sway-ipc\.[0-9]+\.([0-9]+)\.sock$ ]] &&
+    [[ $(cat "/proc/${BASH_REMATCH[1]}/comm" 2>/dev/null) == sway ]]
+}
+
+bus() {
+  timeout 10 gdbus call --session --dest "$1" --object-path "$2" --method "$3" "${@:4}" 2>/dev/null
+}
+
+# Um texto para o gdbus, que lê cada argumento como um GVariant
+quoted() {
+  local text=${1//\\/\\\\}
+  printf "'%s'" "${text//\'/\\\'}"
+}
+
+# No login, o servidor de notificações pode ainda estar subindo: espera até cerca de 1 min que alguém tenha o nome (sem
+# isso, a chamada ativaria outro servidor instalado, como o mako)
+notify() {
+  local body i
+  # shellcheck disable=SC2046
+  trap 'kill $(jobs -p) 2>/dev/null; exit' TERM
+  # shellcheck disable=SC2059
+  body=$(printf "$(t 'It keeps being opened again. The rest of the session works, and the reason is in %s')" "$log")
+  for ((i = 0; i < ${SWAY_TOPBAR_NOTICE_TRIES:-12}; i++)); do
+    if [[ $(bus org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner org.freedesktop.Notifications) == *true* ]] &&
+      bus org.freedesktop.Notifications /org/freedesktop/Notifications org.freedesktop.Notifications.Notify \
+        "'Swaydesk'" 0 "'dialog-warning'" "$(quoted "$(t 'The top bar keeps crashing')")" "$(quoted "$body")" \
+        '@as []' '@a{sv} {}' 0 >/dev/null; then
+      return
+    fi
+    nap "${SWAY_TOPBAR_NOTICE_WAIT:-5}"
+  done
+}
+
+# Entre uma e outra espera 1, 2, 4... até 30 s, conferindo o Sway a cada segundo: o laço não sobra depois de uma saída
+delay=1 falls=0
+while :; do
+  start=$SECONDS
+  # O env devolve o SIGINT e o SIGQUIT, que o bash ignora em quem vai para o fundo: os apps que a barra abre os herdariam
+  env --default-signal=INT,QUIT swaydesk-topbar 9>&- &
+  bar=$!
+  wait "$bar"
+  rc=$?
+  bar=''
+  ((rc == deliberate)) && break
+  sway_up || break
+  ((SECONDS - start >= steady)) && delay=1 falls=0
+  ((falls += 1))
+  echo "sway-topbar: the bar ended with $rc (fall $falls); opening it again in $delay s" >&2
+  if ((falls == 3)); then
+    # Só um aviso ainda em curso: o PID de um que acabou pode já ser de outro programa
+    [[ -z $notice || $'\n'$(jobs -pr)$'\n' != *$'\n'"$notice"$'\n'* ]] || kill "$notice" 2>/dev/null
+    notify 9>&- &
+    notice=$!
+  fi
+  for ((i = 0; i < delay; i++)); do
+    nap 1
+    sway_up || break 2
+  done
+  ((delay = delay * 2 > 30 ? 30 : delay * 2))
+done
+# shellcheck disable=SC2046
+kill $(jobs -p) 2>/dev/null
+exit 0

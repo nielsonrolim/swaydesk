@@ -1,0 +1,18 @@
+[package]
+name = "swaydesk-tray"
+description = "A bandeja (StatusNotifierItem) em GTK 4, para a barra do Swaydesk"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "swaydesk-tray"
+path = "src/main.rs"
+
+[dependencies]
+swaydesk-common.workspace = true
+swaydesk-tray-logic.workspace = true
+swaydesk-ui.workspace = true
+gtk4.workspace = true
+gtk4-layer-shell.workspace = true

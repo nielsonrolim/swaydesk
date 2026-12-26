@@ -81,12 +81,13 @@ on; an unknown NAME prints a warning and counts as on. The session's sway\-if\-e
 components that are off.
 .TP
 .B waybar [TEMPLATE]
-Write ~/.config/swaydesk\-desktop/waybar/config.jsonc: the Waybar configuration TEMPLATE (by default the
-package's in the packaged session, ~/.config/waybar/config.jsonc otherwise) without the modules turned off in
+Write ~/.config/swaydesk\-desktop/waybar/config.jsonc: the Waybar configuration TEMPLATE (by default
+~/.config/waybar/config.jsonc, or the package's copy in the packaged session) without the modules turned off in
 [enabled.bar], and print its path. Without checkupdates (pacman\-contrib) in the PATH, or with
 update_notifier = false in [enabled], the updates module is left out too: it is only for Arch, and without the
-background check its count would go stale. The session's sway\-waybar runs it before each start and falls back to the
-template when it fails. generate writes it too.
+background check its count would go stale. generate writes it too, when the template exists. The
+packaged session's bar is swaydesk\-topbar(1), which doesn't use it; 0.2.4 still writes it for a session opened with
+an older version, whose Waybar runs until the logout.
 .TP
 .B keys
 Write only ~/.config/sway/config.d/00\-keys.conf, the includes of the shortcut profile (shortcuts in the
@@ -119,9 +120,9 @@ Vivaldi and Electron apps, which ignore ~/.XCompose on Wayland; it needs the fci
 ~/.config/fcitx5/config, ~/.config/fcitx5/profile from the session keyboard and the browsers' flag files only when they
 are missing). The system file /etc/swaydesk/config.toml, which no package installs (the ISOs do), gives defaults for
 the [enabled] table only: a key in the user's file wins. The [enabled.bar] table does
-the same for the Waybar modules: weather, clock, media, recording, notifications, clipboard, language, system,
+the same for the bar modules: weather, clock, media, recording, notifications, clipboard, language, system,
 brightness, caffeine, bluetooth, network, volume, battery, power and updates (the Arch updates icon). A key that is absent is on. A change takes
-effect at the next login; for the bar, also when Waybar restarts.
+effect at the next login; for the bar of the packaged session, at once.
 .IP
 The auto_tiling key picks the automatic window arrangement: none (the default, Sway's manual tiling), spiral
 (autotiling, when that package is installed, which alternates the split direction for each new window) or

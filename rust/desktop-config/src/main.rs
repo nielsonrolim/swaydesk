@@ -37,8 +37,7 @@ fn after_apply() -> String {
     } else {
         Install::PlainSway
     };
-    let waybar = (install == Install::PackageSession).then(|| swaydesk_common::paths::find_helper("sway-waybar")).flatten();
-    after_apply_for(install, waybar.as_deref(), &Parts::installed())
+    after_apply_for(install, &Parts::installed())
 }
 
 /// Como a grade, o OSD e a Waybar sobem, que é o que o aviso do apply manda reiniciar
@@ -89,10 +88,10 @@ impl Parts {
 }
 
 /// O aviso depois do apply, só com o que está instalado (vazio sem nada). Nos dotfiles, o sway-waybar de lá, como a
-/// versão em Python; na sessão do pacote, o dele (sem ele, a Waybar muda no próximo login). Nos dois, o pkill que faz
+/// versão em Python; na sessão do pacote, a barra acompanha sozinha. Nos dois, o pkill que faz
 /// o laço do config do Sway reabrir a grade e o OSD. No Sway puro, o try-restart das units (não liga uma parada). O comando fecha
 /// cada linha: copiado, não leva a nota.
-fn after_apply_for(install: Install, waybar: Option<&Path>, parts: &Parts) -> String {
+fn after_apply_for(install: Install, parts: &Parts) -> String {
     let again = tr("when you log in again");
     let reopens = tr("(it opens again by itself)");
     let mut lines: Vec<String> = Vec::new();
@@ -102,10 +101,10 @@ fn after_apply_for(install: Install, waybar: Option<&Path>, parts: &Parts) -> St
             None => format!("  {label}: {value}"),
         });
     };
-    if parts.waybar {
-        let value = match (install, waybar) {
-            (Install::Dotfiles, _) => "~/.local/bin/sway-waybar restart".to_string(),
-            (Install::PackageSession, Some(script)) => format!("{} restart", script.display()),
+    // A barra da sessão do pacote é a nossa, que muda sozinha: uma Waybar instalada não roda nela
+    if parts.waybar && install != Install::PackageSession {
+        let value = match install {
+            Install::Dotfiles => "~/.local/bin/sway-waybar restart".to_string(),
             _ => again.clone(),
         };
         line("Waybar".to_string(), None, value);
@@ -353,7 +352,6 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     #[test]
     fn set_writes_the_auto_tiling_workspaces() {
@@ -401,7 +399,7 @@ mod tests {
 
     #[test]
     fn the_dotfiles_hints_name_the_launchers_in_local_bin() {
-        let text = after_apply_for(Install::Dotfiles, None, &ALL);
+        let text = after_apply_for(Install::Dotfiles, &ALL);
         assert!(text.contains("~/.local/bin/sway-waybar restart"), "{text}");
         // A grade dos dotfiles roda no laço do config do Sway, como o OSD: o pkill basta, e um sway-drawer start a
         // mais prende o terminal (é o residente) e disputa a trava com o do laço (a rodada no mint22)
@@ -412,11 +410,12 @@ mod tests {
     // Na sessão do pacote, a grade e o OSD rodam no laço do config do Sway, não nas units (que pulam com o
     // SWAYDESK_SESSION): o systemctl restart não fazia nada, e o pkill faz o laço abrir de novo
     #[test]
-    fn the_package_session_hints_name_its_sway_waybar_and_the_loops() {
-        let text = after_apply_for(Install::PackageSession, Some(&PathBuf::from("/usr/lib/swaydesk/sway-waybar")), &ALL);
+    fn the_package_session_hints_name_the_loops_and_no_waybar() {
+        let text = after_apply_for(Install::PackageSession, &ALL);
         assert!(!text.contains("~/.local/bin"), "{text}");
         assert!(!text.contains("systemctl"), "{text}");
-        assert!(text.contains("Waybar: /usr/lib/swaydesk/sway-waybar restart"), "{text}");
+        // A Waybar que ficou instalada depois da atualização não roda nela
+        assert!(!text.contains("aybar"), "{text}");
     }
 
     // O comando fecha a linha em todo caso: copiado dali, não leva a nota junto (um parêntese é erro de sintaxe no
@@ -424,7 +423,7 @@ mod tests {
     #[test]
     fn every_command_ends_its_line() {
         for install in [Install::Dotfiles, Install::PackageSession, Install::PlainSway] {
-            let text = after_apply_for(install, Some(&PathBuf::from("/usr/lib/swaydesk/sway-waybar")), &ALL);
+            let text = after_apply_for(install, &ALL);
             for line in text.lines().filter(|l| l.contains("pkill") || l.contains("systemctl")) {
                 assert!(!line.trim_end().ends_with(')'), "{install:?}: {line}");
             }
@@ -434,18 +433,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn without_the_sway_waybar_script_the_package_hint_says_log_in_again() {
-        let text = after_apply_for(Install::PackageSession, None, &ALL);
-        assert!(!text.contains("sway-waybar"), "{text}");
-        assert!(text.contains("Waybar: when you log in again"), "{text}");
-    }
-
     // No Sway puro com os pacotes, os snippets sobem a grade e o OSD pelas units, se a pessoa os ligou: o
     // try-restart não liga uma que está parada. A Waybar é a da pessoa
     #[test]
     fn on_a_plain_sway_the_hints_name_the_units() {
-        let text = after_apply_for(Install::PlainSway, Some(&PathBuf::from("/usr/lib/swaydesk/sway-waybar")), &ALL);
+        let text = after_apply_for(Install::PlainSway, &ALL);
         assert!(!text.contains("~/.local/bin"), "{text}");
         assert!(!text.contains("sway-waybar"), "{text}");
         assert!(text.contains("systemctl --user try-restart swaydesk-drawer.service"), "{text}");
@@ -456,14 +448,14 @@ mod tests {
     #[test]
     fn with_only_the_theme_app_there_is_nothing_to_restart() {
         for install in [Install::Dotfiles, Install::PackageSession, Install::PlainSway] {
-            assert_eq!(after_apply_for(install, None, &NONE), "", "{install:?}");
+            assert_eq!(after_apply_for(install, &NONE), "", "{install:?}");
         }
     }
 
     // Tudo instalado: os popups e as seis linhas
     #[test]
     fn with_everything_each_part_has_its_line() {
-        let text = after_apply_for(Install::PlainSway, None, &ALL);
+        let text = after_apply_for(Install::PlainSway, &ALL);
         assert!(text.starts_with("The popups already open with the new color."), "{text}");
         for label in ["Waybar:", "drawer:", "volume and brightness indicator", "dock:", "notifications:"] {
             assert!(text.lines().any(|l| l.trim_start().starts_with(label)), "{label}: {text}");
@@ -474,7 +466,7 @@ mod tests {
     #[test]
     fn with_a_mix_only_the_installed_parts_are_named() {
         let parts = Parts { popups: true, drawer: true, ..NONE };
-        let text = after_apply_for(Install::PlainSway, None, &parts);
+        let text = after_apply_for(Install::PlainSway, &parts);
         assert!(text.starts_with("The popups already open with the new color."), "{text}");
         assert!(text.contains("swaydesk-drawer.service"), "{text}");
         for absent in ["Waybar", "osd", "volume", "dock", "notifications"] {
@@ -482,7 +474,7 @@ mod tests {
         }
         // Sem popups, a frase deles some, e o resto fica
         let parts = Parts { osd: true, ..NONE };
-        let text = after_apply_for(Install::PackageSession, None, &parts);
+        let text = after_apply_for(Install::PackageSession, &parts);
         assert!(!text.contains("popups"), "{text}");
         assert!(text.lines().any(|l| l.ends_with(": pkill -u \"$USER\" -x sway-osd-bar")), "{text}");
         assert!(!text.contains("drawer"), "{text}");

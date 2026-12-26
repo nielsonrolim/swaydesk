@@ -24,7 +24,7 @@ const ZONE_CPU: [&str; 3] = ["x86_pkg_temp", "cpu-thermal", "acpitz"];
 
 /// A sessão: encerrar um destes derruba o desktop ou o deixa sem barra, som ou senhas (a lista do Python)
 pub const PROTECTED: &[&str] = &[
-    "sway", "swaybg", "swayidle", "swaylock", "Xwayland", "waybar", "dbus-daemon", "dbus-broker",
+    "sway", "swaybg", "swayidle", "swaylock", "Xwayland", "waybar", "swaydesk-topbar", "dbus-daemon", "dbus-broker",
     "systemd", "pipewire", "pipewire-pulse", "wireplumber", "gnome-keyring-d", "xdg-desktop-por",
     "xdg-document-po", "xdg-permission-", "gvfsd", "at-spi-bus-laun", "at-spi2-registr", "polkit-gnome-au",
     "lxpolkit", "greetd", "nwg-hello",

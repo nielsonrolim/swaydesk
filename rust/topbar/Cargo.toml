@@ -1,0 +1,22 @@
+[package]
+name = "swaydesk-topbar"
+description = "A barra superior do Swaydesk (GTK 4)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "swaydesk-topbar"
+path = "src/main.rs"
+
+[dependencies]
+swaydesk-common.workspace = true
+swaydesk-topbar-logic.workspace = true
+swaydesk-tray.workspace = true
+swaydesk-ui.workspace = true
+swaydesk-workspaces-logic.workspace = true
+gtk4.workspace = true
+gtk4-layer-shell.workspace = true
+serde_json.workspace = true
+libc.workspace = true

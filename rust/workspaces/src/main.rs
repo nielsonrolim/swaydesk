@@ -999,6 +999,10 @@ impl Service {
     /// Reabre a barra só se ela foi aberta sem as áreas de alguma tela: o config dela diz. Uma tela que sai sem mudar as outras
     /// não precisa: a barra dela some sozinha.
     fn refresh_bar(&self, groups: &[(String, usize)]) {
+        // A barra da sessão do pacote vigia o arquivo dos grupos; os testes trocam o script
+        if swaydesk_common::paths::package_session() && std::env::var_os("SWAYDESK_WORKSPACES_BAR").is_none() {
+            return;
+        }
         let config = std::fs::read_to_string(dirs::waybar_dir().join("config.jsonc")).unwrap_or_default();
         // Um gerador que não conhece os grupos nunca os escreve: reabrir de novo só faria a barra piscar a cada mudança
         if logic::bar_knows(&config, groups) || (self.bar_tried.load(Ordering::Relaxed) && !groups.is_empty() && !logic::bar_has_outputs(&config)) {

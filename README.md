@@ -16,7 +16,8 @@ Swaydesk is an independent project built on top of [Sway](https://swaywm.org). I
 
 | Component | Package | What it does |
 | --- | --- | --- |
-| Bar items | `swaydesk-calendar`, `swaydesk-weather`, `swaydesk-audio`, `swaydesk-network`, `swaydesk-bluetooth`, `swaydesk-battery`, `swaydesk-brightness`, `swaydesk-caffeine`, `swaydesk-system`, `swaydesk-media`, `swaydesk-language` | One package per Waybar module and its popup |
+| Top bar | `swaydesk-topbar` | The bar of the session: the workspaces of each monitor, the bar items below and the system tray |
+| Bar items | `swaydesk-calendar`, `swaydesk-weather`, `swaydesk-audio`, `swaydesk-network`, `swaydesk-bluetooth`, `swaydesk-battery`, `swaydesk-brightness`, `swaydesk-caffeine`, `swaydesk-system`, `swaydesk-media`, `swaydesk-language` | One package per bar module and its popup |
 | Volume and brightness indicator | `swaydesk-osd` | Icon, bar and percentage on screen for a second; `sway-osd` changes the level from the volume and brightness keys |
 | Window switcher | `swaydesk-switcher` | Alt+Tab: windows in the order you used them, from every workspace |
 | Main and stack | `swaydesk-main-stack` | A window arrangement, off by default: the newest window in a main area on the left, the others stacked on the right |
@@ -26,7 +27,7 @@ Swaydesk is an independent project built on top of [Sway](https://swaywm.org). I
 | Notifications | `swaydesk-notifd` | Notification daemon with toasts, history and do-not-disturb |
 | Clipboard | `swaydesk-clipboard` | History (cliphist) with a popup |
 | Screenshot and recording | `swaydesk-capture` | Panels for screenshots (area, window, screen) and screen recording |
-| Theme | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | The Theme app: accent color, light/dark and icons, applied to GTK, Qt, Sway, Waybar and rofi; the command-line tools it uses, and the portal that gives the accent color to libadwaita apps |
+| Theme | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | The Theme app: accent color, light/dark and icons, applied to GTK, Qt, Sway, the bar and rofi; the command-line tools it uses, and the portal that gives the accent color to libadwaita apps |
 | Displays | `swaydesk-displays` | The Displays app: arrange the screens on a map, with resolution, refresh rate, scale and rotation, and a profile per set of monitors, applied when they're plugged in or the lid closes |
 | Workspaces per monitor | `swaydesk-workspaces` | Workspaces 1 to 9 on each monitor. When one is unplugged, its windows join the workspaces of the one that stays, and go back when it returns |
 | Settings | `swaydesk-settings` | One window with a panel for each part of the desktop: appearance, displays, keyboard, mouse and touchpad, power and lock, desktop components, default apps, region and about. The Theme and Displays apps stay separate apps, and their panels appear when they're installed |
@@ -45,7 +46,7 @@ Each component installs on its own. A few packages install groups:
 ## How it fits together
 
 - `swaydesk-desktop` installs the **Sway Desktop** session, which you pick in your display manager (or in `swaydesk-greeter`), and depends on all of the above.
-- At login, the session starts Sway with Swaydesk's config. That config applies the theme and starts Waybar, the dock, the notification daemon, the on-screen display, the Alt+Tab switcher, the clipboard history and the session services (idle, lock, keyring). Popups, the app grid and the capture panels open on demand.
+- At login, the session starts Sway with Swaydesk's config. That config applies the theme and starts the bar (`swaydesk-topbar`), the dock, the notification daemon, the on-screen display, the Alt+Tab switcher, the clipboard history and the session services (idle, lock, keyring). Popups, the app grid and the capture panels open on demand.
 - The theme tool writes one set of colors for every component, so changing the accent recolors the whole desktop.
 - Your own settings live in `~/.config/swaydesk/` and are never overwritten by package updates.
 
@@ -261,7 +262,7 @@ CachyOS is tested too, with these same steps. It comes with `jack2`: leave `pipe
 
 5. Install Swaydesk, together with two parts of PipeWire:
 
-   - `pipewire-jack`: Waybar and the screen recorder need a JACK library, and this one routes JACK through PipeWire. If you already use `jack2`, keep it and leave this out.
+   - `pipewire-jack`: the screen recorder needs a JACK library, and this one routes JACK through PipeWire. If you already use `jack2`, keep it and leave this out.
    - `pipewire-pulse`: the audio popup, screen recording with sound and most apps speak PulseAudio, and this routes it through PipeWire. If you use PulseAudio itself, leave this out.
 
    ```bash

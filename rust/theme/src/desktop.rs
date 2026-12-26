@@ -440,13 +440,14 @@ pub fn sway_cursor(theme: Option<&str>, size: u32) -> String {
     }
 }
 
-/// As camadas do layer-shell com o blur do SwayFX (layer_effects), pelo namespace de cada uma: a Waybar, a dock,
+/// As camadas do layer-shell com o blur do SwayFX (layer_effects), pelo namespace de cada uma: a barra (a Waybar ou a nossa), a dock,
 /// os popups da Waybar, as notificações, o OSD, o switcher e os painéis de tela inteira (a grade e o menu de
 /// sessão), que borram a tela atrás do fundo escurecido. Ficam de fora o popup-click-catcher (a camada de tela
 /// inteira, quase transparente, que fecha os popups: borraria a tela toda), o hotspot da dock e a captura (quem
 /// escolhe a região ou a janela precisa vê-la nítida). A mesma lista do desktop_config.py.
 pub const BLUR_LAYERS: &[&str] = &[
     "waybar",
+    "swaydesk-bar",
     "sway-dock",
     "waybar-audio",
     "waybar-battery-popup",

@@ -23,6 +23,8 @@ swaydesk-help: help
 swaydesk-click-catcher: click-catcher
 # O "principal e pilha" (auto_tiling = "main-stack")
 swaydesk-main-stack: main-stack
+# A barra superior, a da sessão desde a 0.2.4 (no lugar da Waybar)
+swaydesk-topbar: topbar
 swaydesk-capture: capture
 swaydesk-theme-tool: theme desktop-config
 swaydesk-portal: portal
@@ -41,7 +43,7 @@ swaydesk-theme:
 swaydesk-session:
 swaydesk-bar:
 swaydesk-apps:
-# A sessão completa (configs do Sway e da Waybar, scripts da sessão, o skel), sem binário em Rust
+# A sessão completa (config do Sway, scripts da sessão, o skel), sem binário em Rust
 swaydesk-desktop:
 # A tela de login sobre o greetd. Só nos pacotes: o install.sh --system usa o nwg-hello (não está no
 # RUST_COMPONENTS, veja o PACKAGE_ONLY do tests/test_packaging.py)

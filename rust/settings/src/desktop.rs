@@ -51,7 +51,15 @@ fn installed(program: Program) -> bool {
     }
 }
 
-/// O sway-waybar do laço da sessão, que regenera o config pelo [enabled.bar] e reabre a Waybar.
+/// A barra da sessão do pacote (swaydesk-topbar) relê o [enabled.bar] sozinha. Numa sessão aberta antes da atualização
+/// que a trouxe, a barra no ar ainda é a Waybar: vale o restart dela, abaixo.
+fn bar_follows() -> bool {
+    paths::package_session()
+        && run_ok(std::path::Path::new("pgrep"), &["-u", &resident::own_uid(), "-x", "swaydesk-topbar"])
+}
+
+/// O sway-waybar do laço dos dotfiles, ou o da sessão do pacote aberta antes da 0.2.4 (ele sai do pacote na 0.2.5):
+/// regenera o config pelo [enabled.bar] e reabre a Waybar.
 fn waybar_restart() -> Option<PathBuf> {
     paths::in_session_loop("sway-waybar")
 }
@@ -119,6 +127,7 @@ pub(crate) fn run_ok(program: &std::path::Path, args: &[&str]) -> bool {
 /// Faz a mudança valer, quando dá para ser na hora; o texto de uma falha.
 fn apply(how: Apply) -> Result<(), String> {
     match how {
+        Apply::Waybar if bar_follows() => Ok(()),
         Apply::Waybar => match waybar_restart() {
             Some(program) => run_ok(&program, &["restart"]).then_some(()).ok_or_else(|| tr("The bar did not restart")),
             None => Ok(()),
@@ -146,7 +155,7 @@ fn apply(how: Apply) -> Result<(), String> {
 /// O aviso de quando as mudanças de uma seção valem.
 fn when_text(how: Apply) -> String {
     match how {
-        Apply::Waybar if waybar_restart().is_some() => tr("Changes apply at once"),
+        Apply::Waybar if bar_follows() || waybar_restart().is_some() => tr("Changes apply at once"),
         Apply::Waybar => tr("Changes apply when the bar restarts"),
         Apply::Keys if desktop_config().is_some() => tr("Changes apply at once"),
         Apply::Now => tr("Changes apply at once"),

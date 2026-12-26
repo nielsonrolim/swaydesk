@@ -3,6 +3,10 @@ swaydesk (0.2.4-1) UNRELEASED; urgency=medium
   * Development after 0.2.3.
   * sway-super: a quick tap on Super opens the app grid after a Super
     shortcut too.
+  * swaydesk-topbar: a bar of our own, with a system tray, takes the place of
+    Waybar in the Swaydesk session from the next login on. Changes made to the
+    session's Waybar configuration no longer have an effect there. apt
+    autoremove may offer to remove a Waybar that came with the session.
 
  -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Fri, 25 Dec 2026 18:00:00 -0300
 
