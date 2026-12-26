@@ -277,6 +277,13 @@ impl Switcher {
             }
         });
         let _ = me.output.set(watch);
+        // Antes do aviso de foco abaixo: bloqueada, fecha sem trocar de janela
+        let weak = Rc::downgrade(&me);
+        swaydesk_ui::locked::watch(&me.window, move || {
+            if let Some(me) = weak.upgrade() {
+                me.close_card();
+            }
+        });
         // O Alt já foi solto antes de o cartão receber o teclado: o toque rápido. No Wayland, o enter do
         // teclado chega antes dos modificadores: no is-active, o estado ainda pode ser o antigo (com o Alt
         // de um ciclo anterior). Por isso também a mudança dos modificadores: o que chegar por último decide
@@ -371,7 +378,7 @@ impl Switcher {
             return;
         }
         let windows = sway_tree().map(|tree| self.order.borrow().windows(&tree)).unwrap_or_default();
-        if windows.len() < 2 {
+        if windows.len() < 2 || swaydesk_ui::locked::locked() {
             return;
         }
         self.refresh_theme();

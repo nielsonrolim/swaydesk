@@ -461,6 +461,15 @@ impl Drawer {
 
         let d = self.clone();
         swaydesk_ui::output::watch(&w.window, move || d.hide());
+        // Bloqueada, a grade some, com a busca vazia
+        let d = self.clone();
+        swaydesk_ui::locked::watch(&w.window, move || {
+            d.hide();
+            // Nem o desfazer (Ctrl+Z) traz de volta o que estava nela
+            d.w.entry.set_enable_undo(false);
+            d.w.entry.set_text("");
+            d.w.entry.set_enable_undo(true);
+        });
 
         let d = self.clone();
         w.window.connect_close_request(move |_| {
@@ -1935,6 +1944,9 @@ impl Drawer {
     }
 
     pub fn show(self: &Rc<Self>) {
+        if swaydesk_ui::locked::locked() {
+            return;
+        }
         if self.s.borrow().apps_dirty {
             self.load_apps();
         }

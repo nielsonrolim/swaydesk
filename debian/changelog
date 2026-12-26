@@ -9,6 +9,16 @@ swaydesk (0.2.4-1) UNRELEASED; urgency=medium
     Waybar in the Swaydesk session from the next login on. Changes made to the
     session's Waybar configuration no longer have an effect there. apt
     autoremove may offer to remove a Waybar that came with the session.
+  * A window left open when the screen locked (the session menu, the app grid,
+    the dock's menu, the capture panel, a bar popup) could receive what was
+    typed on the locked screen, the password included, and act on it. These
+    windows now close when the screen locks and don't open while it is locked.
+    A restart or shutdown confirmation comes back after unlocking and counts
+    again from the start, and only while it is really on the screen. The
+    launcher (rofi) and an open region selection of a screenshot or recording
+    close too.
+  * The launcher opened over the dock's menu gets the keyboard and closes with
+    Escape. On Debian 13, over a popup, a tray menu or the app grid too.
 
  -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Fri, 25 Dec 2026 18:00:00 -0300
 

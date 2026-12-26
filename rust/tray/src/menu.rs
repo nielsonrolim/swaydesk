@@ -11,6 +11,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+use swaydesk_common::lockers;
 use swaydesk_tray_logic::menu::{Entry, Kind, Toggle};
 use swaydesk_tray_logic::registry::Item;
 
@@ -148,7 +149,7 @@ pub(crate) fn open(
             };
             if since.elapsed() > LATE {
                 log(format_args!("menu too late: {}", item.id()));
-            } else if locked() {
+            } else if lockers::locked() {
                 log(format_args!("menu dropped, the screen is locked: {}", item.id()));
             } else if !root.children.is_empty() {
                 show(&host, item, path, root, &anchor);
@@ -160,40 +161,9 @@ pub(crate) fn open(
     });
 }
 
-/// Os bloqueios de tela que o sway-lock sobe, e os outros usuais (o nome do processo, até 15 letras).
-const LOCKERS: [&str; 6] = ["swaydesk-lock", "sway-lock-gtk", "swaylock", "gtklock", "hyprlock", "waylock"];
-
-/// De um /proc/PID/status: um bloqueio de tela deste usuário. Um zumbi não bloqueia nada (o ajudante de um locker, no
-/// fim). O dono é o do campo Uid: a pasta de um processo que não se deixa inspecionar é do root.
-fn is_locker(status: &str, me: &str) -> bool {
-    let field = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)).map(str::trim).unwrap_or_default();
-    LOCKERS.contains(&field("Name:"))
-        && !field("State:").starts_with(['Z', 'X'])
-        && field("Uid:").split_ascii_whitespace().next() == Some(me)
-}
-
-/// O desfoque do papel de parede e a conferência são o mesmo programa do bloqueio, e não bloqueiam.
-fn only_the_wallpaper(cmdline: &[u8]) -> bool {
-    let mut args = cmdline.split(|b| *b == 0);
-    // Como sway-lock-blur (o nome em argv[0]) o programa roda sem o --blur
-    args.next().is_some_and(|name| name.ends_with(b"sway-lock-blur")) || args.any(|arg| arg == b"--blur" || arg == b"--check")
-}
-
-/// Um bloqueio de tela deste usuário está de pé. Sem conseguir ler o /proc, conta como bloqueada.
-fn locked() -> bool {
-    let Ok(own) = std::fs::read_to_string("/proc/self/status") else { return true };
-    let me = own.lines().find_map(|l| l.strip_prefix("Uid:")).and_then(|l| l.split_ascii_whitespace().next()).unwrap_or_default();
-    let Ok(processes) = std::fs::read_dir("/proc") else { return true };
-    processes.flatten().any(|process| {
-        process.file_name().as_encoded_bytes().iter().all(u8::is_ascii_digit)
-            && std::fs::read_to_string(process.path().join("status")).is_ok_and(|status| is_locker(&status, me))
-            && !std::fs::read(process.path().join("cmdline")).is_ok_and(|line| only_the_wallpaper(&line))
-    })
-}
-
 /// A tela bloqueou: o menu sai na hora, sem a carência.
 fn close_if_locked(host: &Rc<Host>, asked: u64) {
-    if host.menu_asked.get() == asked && locked() {
+    if host.menu_asked.get() == asked && lockers::locked() {
         host.close_menu("screen locked");
     }
 }
@@ -606,24 +576,5 @@ fn append(host: &Rc<Host>, state: &Rc<State>, entries: &[Entry], depth: i32, ico
         if open {
             append(host, state, &entry.children, depth + 1, icons);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_live_locker_of_this_user_counts() {
-        let status = |name: &str, state: &str, uid: u32| format!("Name:\t{name}\nState:\t{state}\nUid:\t{uid}\t{uid}\n");
-        for name in LOCKERS {
-            assert!(is_locker(&status(name, "S (sleeping)", 1000), "1000"), "{name}");
-        }
-        assert!(!is_locker(&status("swaylock", "Z (zombie)", 1000), "1000"));
-        assert!(!is_locker(&status("swaylock", "S (sleeping)", 1001), "1000"));
-        assert!(!is_locker(&status("sway-lock-watch", "S (sleeping)", 1000), "1000"));
-        assert!(only_the_wallpaper(b"swaydesk-lock\0--blur\0a\0b\0"));
-        assert!(!only_the_wallpaper(b"swaydesk-lock\0--image\0a\0"));
-        assert!(only_the_wallpaper(b"/usr/local/bin/sway-lock-blur\0"));
     }
 }

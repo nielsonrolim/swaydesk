@@ -6,7 +6,7 @@
 //! com o programa, num `EventControllerKey` próprio na [`ModalPanel::window`]. Rode com o
 //! [`crate::run_single`]. Nos testes, abra só num Sway isolado e com prazo: o teclado exclusivo
 //! prenderia a sessão de quem está testando.
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk4::prelude::*;
@@ -20,6 +20,8 @@ pub struct ModalPanel {
     pub card: gtk4::Box,
     main_loop: glib::MainLoop,
     closing: Cell<bool>,
+    /// O que fazer quando a tela bloqueia; sem nada, fecha
+    on_lock: RefCell<Option<Rc<dyn Fn()>>>,
     output: std::cell::OnceCell<Rc<crate::output::OutputWatch>>,
 }
 
@@ -72,6 +74,7 @@ impl ModalPanel {
             card,
             main_loop: main_loop.clone(),
             closing: Cell::new(false),
+            on_lock: RefCell::default(),
             output: Default::default(),
         });
         let weak = Rc::downgrade(&panel);
@@ -80,6 +83,13 @@ impl ModalPanel {
             p.close("saída removida");
         });
         let _ = panel.output.set(watch);
+
+        let weak = Rc::downgrade(&panel);
+        crate::locked::watch(&panel.window, move || {
+            if let Some(p) = weak.upgrade() {
+                p.lock();
+            }
+        });
 
         let click = gtk4::GestureClick::new();
         click.set_button(0);
@@ -119,9 +129,27 @@ impl ModalPanel {
         panel
     }
 
+    /// Mostra o painel. Com a tela bloqueada, ele não aparece: vale o mesmo de quando ela bloqueia com ele aberto
     pub fn show(&self) {
+        if crate::locked::locked() {
+            return self.lock();
+        }
         self.window.set_visible(true);
         self.window.present();
+    }
+
+    /// O que fazer no lugar de fechar quando a tela bloqueia (e num [`Self::show`] com ela bloqueada). A janela não pode
+    /// seguir mapeada
+    pub fn set_on_lock(&self, on_lock: impl Fn() + 'static) {
+        self.on_lock.replace(Some(Rc::new(on_lock)));
+    }
+
+    fn lock(&self) {
+        let on_lock = self.on_lock.borrow().clone();
+        match on_lock {
+            Some(on_lock) => on_lock(),
+            None => self.close(crate::LOCKED),
+        }
     }
 
     /// A janela está à vista: mapeada, com algum monitor e sem ter perdido a saída (ver [`crate::output`]). Não
@@ -154,6 +182,6 @@ impl ModalPanel {
             return;
         }
         crate::log(self.program, reason);
-        self.main_loop.quit();
+        crate::quit(&self.main_loop);
     }
 }

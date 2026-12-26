@@ -107,6 +107,7 @@ try_locker() {
     read -r -t 0.3 -n 1 code <&3
   fi
   exec 3<&-
+  [[ $code != L ]] || supervisor=$watch
   [[ $code == [LF] ]] && return 0
   (( rc > 128 )) && return 2
   return 1
@@ -145,10 +146,57 @@ chain() {
   return 1
 }
 
-chain && exit 0
+# O rofi (o lançador) não é nosso e não sabe do bloqueio: aberto, poderia receber o que se digita na tela bloqueada, e a
+# aba da web mandaria isso para a busca. A seleção de uma região (o slurp, do sway-shot e do sway-rec) também fica com o
+# teclado; fechá-la é como o Esc, e uma gravação em andamento segue. Só os deste usuário e desta sessão. uso: close_launchers SINAL..., um por rodada. Da
+# segunda em diante, só enquanto o supervisor do bloqueio ($supervisor) vive: o rofi aberto depois de desbloquear fica
+close_launchers() {
+  [[ -n ${WAYLAND_DISPLAY:-} && -n ${XDG_RUNTIME_DIR:-} ]] || return 0
+  local sig pid first=1
+  for sig in "$@"; do
+    [[ -n $first || -z ${supervisor:-} ]] || kill -0 "$supervisor" 2>/dev/null || return 0
+    first=
+    for pid in $(pgrep -u "$UID" -x 'rofi|slurp'); do
+      grep -qzxF "WAYLAND_DISPLAY=$WAYLAND_DISPLAY" "/proc/$pid/environ" &&
+        grep -qzxF "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" "/proc/$pid/environ" && kill "-$sig" "$pid"
+    done
+    sleep 0.5
+  done
+}
+# Em segundo plano, sem atrasar o bloqueio, e num bash à parte: as janelas nossas tomam um "bash .../sway-lock" no ar por um
+# bloqueio em andamento (swaydesk_common::lockers)
+launchers() {
+  supervisor=${supervisor:-} bash -c "$(declare -f close_launchers); close_launchers \"\$@\"" launchers "$@" </dev/null >/dev/null 2>&1 &
+}
+# Bloqueada: agora ninguém mais abre outro, e saem o que ignorou o primeiro sinal, o aberto enquanto o locker subia e o que
+# ainda estava abrindo: o sway-launcher pode esperar mais de 1 s pelos popups antes do rofi
+# (com o supervisor, que diz até quando; sem ele, o swaylock ou o bloqueio de outro, só três rodadas)
+locked() {
+  if [[ -n $supervisor ]]; then launchers KILL KILL KILL KILL KILL KILL KILL KILL; else launchers KILL KILL KILL; fi
+  exit 0
+}
+
+# Uma janela (ou um workspace) está em uso: o Sway não marca nenhum nó como focado enquanto uma camada (um menu, a grade)
+# tem o teclado. Sem a resposta a tempo, não se sabe, e vale como não
+window_has_keyboard() { [[ $(timeout 0.1 swaymsg -r -t get_tree 2>/dev/null) =~ \"focused\":\ *true ]]; }
+# Um menu nosso aberto (o da dock, os da grade) prende o teclado, e com ele preso o bloqueio não receberia a senha, nem
+# depois de o menu fechar. Fecham antes: a grade pelo sinal dela, e o resto por um tick do Sway, como no sway-launcher.
+# Espera no máximo uns 0,3 s, e nada aqui impede o bloqueio; o menu da sessão, que não ouve o tick, sai sozinho com ele
+free_keyboard() {
+  [[ -n ${SWAYSOCK:-} && -z ${SWAY_LOCK_TAKEOVER:-} ]] && ! window_has_keyboard || return 0
+  local until_us=$(( $(now_us) + 200000 ))
+  if [[ -e $run/sway-drawer.shown ]]; then pkill -USR2 -u "$UID" -F "$run/sway-drawer.pid" 'swaydesk-drawer|sway-drawer' 2>/dev/null; fi
+  timeout 2 swaymsg -q -t send_tick swaydesk-close-popups </dev/null >/dev/null 2>&1 &
+  while (( $(now_us) < until_us )) && ! window_has_keyboard; do sleep 0.02; done
+}
+
+supervisor=
+launchers TERM
+free_keyboard
+chain && locked
 # Depois do prazo do logind a máquina pode já ter suspendido, mas bloquear tarde ainda vale mais que nada
 echo "sway-lock: no locker could lock the screen, trying once more" >>"$run/sway-lock.log"
-chain && exit 0
+chain && locked
 echo "sway-lock: no locker could lock the screen" >&2
 logger -t sway-lock -p user.crit "no locker could lock the screen" 2>/dev/null
 # Fora de um takeover (o sway-lock-watch): a sessão está à vista, desbloqueada, e quem pediu precisa saber

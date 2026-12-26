@@ -20,8 +20,8 @@ snapshot() {
 }
 
 # Os dois atalhos são --locked: sem isso, soltar na tela de bloqueio deixaria um estado velho,
-# e a grade abriria sozinha depois de desbloquear. Os quatro bloqueios do sway-lock
-locked() { pgrep -u "$UID" -x 'swaylock|sway-lock-gtk|swaydesk-lock|gtklock' >/dev/null; }
+# e a grade abriria sozinha depois de desbloquear. Os bloqueios do sway-lock e os outros usuais
+locked() { pgrep -u "$UID" -x 'swaydesk-lock|sway-lock-gtk|swaylock|gtklock|hyprlock|waylock' >/dev/null; }
 
 # Um press ainda rodando: num toque rápido, ou com a máquina ocupada, o release começa antes de ele gravar
 pressing() { pgrep -u "$UID" -f 'sway-super press$' >/dev/null; }

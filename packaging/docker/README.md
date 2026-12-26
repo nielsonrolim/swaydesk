@@ -11,6 +11,7 @@ the base distribution image (`debian:13`, `ubuntu:26.04`, `archlinux`).
 | `swaydesk-smoke:debian13` | `smoke-debian13.Dockerfile` | the headless Sway tests, `rust/scripts/headless-*.sh` |
 | `swaydesk-smoke:debian13-qalc` | `smoke-debian13-qalc.Dockerfile` | `rust/scripts/headless-drawer-qalc.sh` (the smoke image plus qalc and wl-clipboard) |
 | `swaydesk-smoke:debian13-gsettings` | `smoke-debian13-gsettings.Dockerfile` | `rust/scripts/headless-dark-windows.sh` (the smoke image plus the GSettings schemas and `gsettings`, for a session theme change with the window open) |
+| `swaydesk-smoke:debian13-rofi` | `smoke-debian13-rofi.Dockerfile` | `rust/scripts/headless-launcher.sh` (the smoke image plus rofi 1.7, Xwayland and jq) |
 
 ## Making them
 
@@ -22,6 +23,7 @@ docker build -t swaydesk-build:arch -f packaging/docker/build-arch.Dockerfile pa
 docker build -t swaydesk-smoke:debian13 -f packaging/docker/smoke-debian13.Dockerfile packaging/docker
 docker build -t swaydesk-smoke:debian13-qalc -f packaging/docker/smoke-debian13-qalc.Dockerfile packaging/docker
 docker build -t swaydesk-smoke:debian13-gsettings -f packaging/docker/smoke-debian13-gsettings.Dockerfile packaging/docker
+docker build -t swaydesk-smoke:debian13-rofi -f packaging/docker/smoke-debian13-rofi.Dockerfile packaging/docker
 ```
 
 A test that calls a command for real needs it in the image: the test suite lists, per image, the

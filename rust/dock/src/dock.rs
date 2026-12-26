@@ -504,6 +504,16 @@ impl Bar {
         }
         bar.watch_hover(&bar.dock_motion, false);
         bar.watch_escape();
+        // Bloqueada, o menu fecha, e a dock larga o teclado na hora
+        let weak = Rc::downgrade(&bar);
+        swaydesk_ui::locked::watch(&bar.window, move || {
+            let Some(bar) = weak.upgrade() else { return };
+            let menu = bar.menu.borrow().clone();
+            if let Some(menu) = menu {
+                menu.popdown();
+                bar.finish_menu();
+            }
+        });
         if let Some((hotspot, _)) = &bar.hotspot {
             let motion = gtk4::EventControllerMotion::new();
             hotspot.add_controller(motion.clone());
@@ -1100,7 +1110,8 @@ impl Bar {
                         if let Some(menu) = button.ancestor(gtk4::Popover::static_type()).and_downcast::<gtk4::Popover>() {
                             menu.popdown();
                         }
-                        if let Some(action) = action.borrow_mut().take() {
+                        // Bloqueada, a tecla era da senha
+                        if let Some(action) = action.borrow_mut().take().filter(|_| !swaydesk_ui::locked::locked()) {
                             action(&bar);
                         }
                     });
@@ -1183,6 +1194,10 @@ impl Bar {
     /// por exemplo), o GtkPopover fica visível e fora da tela, sem emitir o "closed": a dock ficaria com o
     /// teclado exclusivo até a checagem do estado preso. Fecha na hora, pelo caminho normal.
     fn show_menu(self: &Rc<Self>, menu: &gtk4::Popover) {
+        // Aberto agora, o menu prenderia o teclado, e a senha não chegaria ao bloqueio
+        if swaydesk_ui::locked::locked() {
+            return self.finish_menu();
+        }
         menu.popup();
         if menu.is_mapped() {
             return;
@@ -1200,7 +1215,7 @@ impl Bar {
             menu.unparent();
         }
         // O Sway devolve o teclado à janela que o tinha
-        self.window.set_keyboard_mode(KeyboardMode::None);
+        swaydesk_ui::locked::let_go(&self.window);
         // Com o menu aberto, a saída do ponteiro pode não ter chegado: o que se sabia dele ficou velho
         let over = self.dock_motion.contains_pointer();
         self.hover_dock.set(over);
@@ -1620,7 +1635,7 @@ impl App {
     fn watch_sway(self: &Rc<Self>) {
         // setpriv: o swaymsg morre junto com a dock, mesmo num SIGKILL
         let spawned = Command::new("setpriv")
-            .args(["--pdeathsig", "TERM", "swaymsg", "-t", "subscribe", "-m", r#"["window","workspace","output"]"#])
+            .args(["--pdeathsig", "TERM", "swaymsg", "-t", "subscribe", "-m", r#"["window","workspace","output","tick"]"#])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn();
@@ -1644,15 +1659,17 @@ impl App {
                 let result = gio::spawn_blocking(move || {
                     let mut line = Vec::new();
                     let read = current.read_until(b'\n', &mut line);
-                    (current, read)
+                    let close = swaydesk_ui::is_close_tick(&line); // o lançador vai abrir, ou a tela vai bloquear
+                    (current, read, close)
                 })
                 .await;
-                let Ok((current, Ok(read))) = result else { break };
+                let Ok((current, Ok(read), close)) = result else { break };
                 if read == 0 {
                     break;
                 }
                 reader = Some(current);
                 match weak.upgrade() {
+                    Some(app) if close => app.close_menus(),
                     Some(app) => app.schedule_refresh(),
                     None => return,
                 }
@@ -1667,6 +1684,15 @@ impl App {
                 app.quit(1);
             }
         });
+    }
+
+    fn close_menus(&self) {
+        for bar in self.bars.borrow().iter() {
+            let menu = bar.menu.borrow().clone();
+            if let Some(menu) = menu {
+                menu.popdown();
+            }
+        }
     }
 
     /// Uma rajada de eventos (título mudando, por exemplo) vira uma leitura só.

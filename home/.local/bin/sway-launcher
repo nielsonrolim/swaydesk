@@ -268,6 +268,44 @@ mode_name() {
   printf '%s' "$name"
 }
 
+# O Sway não marca nenhum nó como focado enquanto uma camada (um popup, um menu, a grade) tem o teclado. Sem a
+# árvore não há como saber, e vale como nenhuma
+layer_has_keyboard() {
+  [[ $(swaymsg -t get_tree 2>/dev/null | jq 'any(.. | objects; .focused? == true)' 2>/dev/null) == false ]]
+}
+
+# O rofi 1.7 é uma janela do X: aberto por cima de uma camada nossa com o teclado, ele o perde quando ela fecha (o
+# Sway 1.10 o devolve à janela em uso), e fica na tela sem ouvir o Esc. Elas fecham antes: a grade, pelo sinal
+# dela; os popups, o menu da bandeja e o da dock, por um tick do Sway, repetido porque um popup que acabou de abrir
+# ainda pode não ouvir. Com uma que não fecha (o menu da sessão, um pareamento), sai com 1, e o lançador não abre: ele
+# ficaria preso. Sem nenhuma aberta, o que se gasta é uma leitura da árvore
+free_keyboard() {
+  [[ -n ${SWAYSOCK:-} ]] && layer_has_keyboard || return 0
+  local version i run=${XDG_RUNTIME_DIR:-/tmp} lock
+  version=$(rofi -version 2>/dev/null)
+  # O rofi do Wayland toma o teclado sozinho, menos a um menu nosso, que o prende: basta o tick, sem esperar. Só o menu de um
+  # app da grade não o ouve
+  if ! [[ $version =~ Version:\ *1\. && $version != *+wayland* ]]; then
+    timeout 0.2 swaymsg -q -t send_tick swaydesk-close-popups >/dev/null 2>&1
+    return 0
+  fi
+  # O atalho de novo enquanto se espera não abre um segundo
+  exec {lock}>"$run/sway-launcher.lock" && flock -n "$lock" || return 1
+  for ((i = 0; i < 20; i++)); do
+    if ((i % 5 == 0)); then
+      # Só esconder (SIGUSR2), como faz a dock, e só se o PID ainda for a grade
+      if [[ -e $run/sway-drawer.shown ]]; then pkill -USR2 -u "$UID" -F "$run/sway-drawer.pid" 'swaydesk-drawer|sway-drawer' 2>/dev/null; fi
+      swaymsg -q -t send_tick swaydesk-close-popups >/dev/null 2>&1
+    fi
+    if ! layer_has_keyboard; then
+      exec {lock}>&-
+      return 0
+    fi
+    sleep 0.05
+  done
+  return 1
+}
+
 # rofi_open placeholder modo-inicial modos...: cada modo é "nome" (drun) ou "nome:comando"
 rofi_open() {
   # Fecha o que estiver aberto
@@ -302,6 +340,7 @@ rofi_open() {
       "$(t 'This rofi runs through Xwayland. Install the xwayland package.')" 2>/dev/null
     exit 1
   fi
+  free_keyboard || return 0
   # O fundo escurecido atrás do rofi é o do catcher (--dim), como atrás da grade de apps.
   # O clique fora fecha, como o Esc: o rofi 1.7 (Xwayland) e o 2.0 não veem um clique fora do menu, e o
   # swaydesk-click-catcher (o pacote de mesmo nome) os fecha por ele, até o rofi terminar. O 2.1 trata o clique fora

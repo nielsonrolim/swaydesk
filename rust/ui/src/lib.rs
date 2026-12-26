@@ -25,6 +25,7 @@ use swaydesk_common::{config, i18n, resident};
 pub mod cmd;
 pub mod list;
 pub mod live;
+pub mod locked;
 pub mod modal;
 pub mod output;
 pub mod settings;
@@ -131,6 +132,10 @@ pub fn theme_css() -> String {
 
 /// O motivo do fechamento quando a saída da janela some (a guarda o reconhece)
 pub const OUTPUT_GONE: &str = "saída removida";
+/// O motivo do fechamento com a tela bloqueada
+pub const LOCKED: &str = "tela bloqueada";
+/// O do pedido do sway-lock e do sway-launcher
+pub const ASKED: &str = "sway tick";
 
 /// A janela sob a barra que fecha com Esc, clique fora, foco em outra janela ou troca de workspace.
 pub struct PopupWindow {
@@ -224,6 +229,12 @@ impl PopupWindow {
             });
             *popup.monitors_handler.borrow_mut() = Some((monitors, id));
         }
+        let weak = Rc::downgrade(&popup);
+        locked::watch(&popup.window, move || {
+            if let Some(p) = weak.upgrade() {
+                p.lock();
+            }
+        });
         popup.connect();
         // Uma guarda que adia o fechamento (o pareamento) não pode deixar a janela com o teclado
         let weak = Rc::downgrade(&popup);
@@ -287,9 +298,20 @@ impl PopupWindow {
 
     /// Mostra a janela (e marca o momento: o focus-out do Sway logo depois não fecha).
     pub fn show(&self) {
+        if locked::locked() {
+            return self.lock();
+        }
         self.rendered_at.set(Instant::now());
         self.window.set_visible(true);
         self.window.present();
+    }
+
+    /// A tela bloqueou, ou já estava bloqueada: fecha; se a guarda adia, fica sem o teclado
+    fn lock(&self) {
+        self.close(LOCKED);
+        if !self.closing.get() {
+            locked::let_go(&self.window);
+        }
     }
 
     /// Escondida por ter perdido a saída com o fechamento adiado: volta quando houver uma
@@ -322,7 +344,7 @@ impl PopupWindow {
         self.closing.set(true);
         log(self.program, reason);
         self.stop_watcher();
-        self.main_loop.quit();
+        quit(&self.main_loop);
     }
 
     /// A guarda consultada antes de cada fechamento (`false` adia).
@@ -481,10 +503,28 @@ fn subscribe(events: &str) -> Option<std::process::Child> {
         .ok()
 }
 
+/// O tick do Sway com que o sway-launcher, antes de abrir o rofi, e o sway-lock, antes de bloquear, pedem que os popups e os
+/// menus da bandeja e da dock fechem.
+const CLOSE_TICK: &str = "swaydesk-close-popups";
+
+/// Se a linha de um "swaymsg -t subscribe" é esse tick, e não um título de janela com o mesmo texto.
+pub fn is_close_tick(line: &[u8]) -> bool {
+    // A procura antes evita ler o JSON de cada evento
+    line.windows(CLOSE_TICK.len()).any(|w| w == CLOSE_TICK.as_bytes())
+        && serde_json::from_slice::<serde_json::Value>(line).is_ok_and(|event| close_tick(&event))
+}
+
+fn close_tick(event: &serde_json::Value) -> bool {
+    event.get("payload").and_then(|p| p.as_str()) == Some(CLOSE_TICK)
+}
+
 /// O motivo para fechar que um evento traz, se traz. `any_new`: uma janela nova vale mesmo sendo a lida como focada
 /// (ela pode ter nascido antes da leitura).
 fn leaving(line: &str, start: Option<i64>, any_new: bool) -> Option<String> {
     let event = serde_json::from_str::<serde_json::Value>(line).ok()?;
+    if close_tick(&event) {
+        return Some(ASKED.into());
+    }
     let change = event.get("change").and_then(|c| c.as_str()).unwrap_or_default();
     match event.get("container") {
         Some(container) => {
@@ -521,7 +561,7 @@ fn watch_sway_events(pid: &AtomicI32) -> Option<String> {
         return None; // a janela fechou antes de a linha começar
     }
     let start_id = focused_now();
-    let mut child = subscribe(r#"["window","workspace"]"#)?;
+    let mut child = subscribe(r#"["window","workspace","tick"]"#)?;
     let id = child.id() as i32;
     // O registro do processo vem antes de publicar no pid: um stop_watcher no meio acha os dois e não deixa
     // o LIVE_WATCHER apontar para um filho já colhido. Antes de cada wait, ele sai do registro: um PID colhido
@@ -655,6 +695,15 @@ pub fn catcher_windows(namespace: &str, cover_bars: bool, on_click: Rc<dyn Fn()>
         eprintln!("catchers: {} for {} monitors", windows.len(), monitors.n_items());
     }
     windows
+}
+
+/// Sai do laço, ou assim que ele começar: o quit de antes do run não vale
+fn quit(main_loop: &glib::MainLoop) {
+    if main_loop.is_running() {
+        return main_loop.quit();
+    }
+    let main_loop = main_loop.clone();
+    glib::idle_add_local_once(move || main_loop.quit());
 }
 
 /// Bloqueia ou desbloqueia o SIGTERM e o SIGINT nesta linha (a principal, antes de criar outras).
@@ -939,11 +988,14 @@ mod tests {
             (r#"{"change":"init","current":{}}"#.to_string(), true, true),
             (r#"{"change":"empty","current":{}}"#.to_string(), false, false),
             (r#"{"first":false,"payload":""}"#.to_string(), false, false), // um tick
+            (r#"{"first":false,"payload":"swaydesk-close-popups"}"#.to_string(), true, true), // o lançador
             ("garbage".to_string(), false, false),
         ] {
             assert_eq!(leaving(&line, Some(7), false).is_some(), popup, "popup: {line}");
             assert_eq!(leaving(&line, Some(7), true).is_some(), menu, "menu: {line}");
         }
+        assert!(is_close_tick(br#"{"first":false,"payload":"swaydesk-close-popups"}"#));
+        assert!(!is_close_tick(br#"{"change":"title","container":{"id":8,"name":"swaydesk-close-popups"}}"#));
         // Sem saber a janela de antes, qualquer uma conta
         assert!(leaving(&window("focus", 7), None, false).is_some());
     }

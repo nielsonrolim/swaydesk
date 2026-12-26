@@ -266,7 +266,12 @@ impl Popup {
                 false
             }
             // A saída que some também tira o foco, e esse aviso chega antes
-            Some(p) if p.error_pending.get() && (reason == swaydesk_ui::OUTPUT_GONE || reason == "focus-out") => {
+            // O pedido do sway-lock chega antes do bloqueio, com ele já no ar; o do lançador fecha
+            Some(p)
+                if p.error_pending.get()
+                    && ([swaydesk_ui::OUTPUT_GONE, swaydesk_ui::LOCKED, "focus-out"].contains(&reason)
+                        || reason == swaydesk_ui::ASKED && swaydesk_ui::locked::locked()) =>
+            {
                 p.close_pending.replace(Some(reason.to_string()));
                 false
             }
@@ -703,11 +708,16 @@ impl Popup {
         self.error_pending.set(true);
         let error = self.errors.get() + 1;
         self.errors.set(error);
-        let (me, mut seen) = (Rc::downgrade(self), Duration::ZERO);
+        let (me, mut seen, mut rest) = (Rc::downgrade(self), Duration::ZERO, 0);
         let step = Duration::from_millis(500);
         glib::timeout_add_local(step, move || {
             let Some(p) = me.upgrade().filter(|p| p.errors.get() == error) else { return glib::ControlFlow::Break };
-            if p.popup.on_screen() {
+            // Bloqueada, ninguém o vê, e a pergunta seguinte só vem 5 s depois
+            if rest > 0 {
+                rest -= 1;
+            } else if swaydesk_ui::locked::locked() {
+                rest = 9;
+            } else if p.popup.on_screen() {
                 seen += step;
             }
             if seen < Duration::from_secs(ERROR_SECONDS) {

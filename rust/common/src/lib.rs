@@ -16,6 +16,7 @@ pub mod power;
 pub mod reference;
 pub mod i18n;
 pub mod keyboard;
+pub mod lockers;
 pub mod offline_updates;
 pub mod renderer;
 pub mod resident;

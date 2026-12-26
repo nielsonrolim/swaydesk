@@ -170,8 +170,23 @@ if [ -n "$gpu" ] && [ -x "$gpu" ]; then
   }
 fi
 
+# Se a tela desta sessão está bloqueada, ou bloqueando: a seleção, que uma captura com atraso abre depois, tomaria o teclado do
+# bloqueio
+locked() {
+  local pid var
+  [ -n "${WAYLAND_DISPLAY-}" ] || return 1
+  for pid in $(pgrep -u "$UID" -f '^([^ ]*/)?(bash [^ ]*/sway-lock(-watch)?|swaydesk-lock --notify-fd)( |$)' 2>/dev/null
+               pgrep -u "$UID" -x 'sway-lock-gtk|swaylock|gtklock|hyprlock|waylock' 2>/dev/null); do
+    while IFS= read -r -d '' var; do
+      [ "$var" != "WAYLAND_DISPLAY=$WAYLAND_DISPLAY" ] || return 0
+    done 2>/dev/null <"/proc/$pid/environ"
+  done
+  return 1
+}
+
 case $1 in
   region)
+    ! locked || exit 0
     # O Esc do slurp sai com erro e sem mensagem; uma falha real explica o motivo
     err=$(mktemp)
     if ! raw=$(slurp 2>"$err"); then

@@ -29,6 +29,7 @@ use swaydesk_common::offline_updates::{self, Note, Plan, Request};
 use swaydesk_common::resident;
 use swaydesk_ui::cmd::{bin, spawn_detached};
 use swaydesk_ui::label;
+use swaydesk_ui::locked::{locked, locked_anywhere};
 use swaydesk_ui::modal::ModalPanel;
 
 const PROGRAM: &str = "session-menu";
@@ -186,19 +187,6 @@ fn ask_sway(kind: &str, then: impl FnOnce(Option<String>) + 'static) {
     ask(&["timeout", "-k", "1", "0.5", "swaymsg", "-r", "-t", kind], move |out| then(out.filter(|(code, _)| *code == 0).map(|(_, out)| out)));
 }
 
-/// Os bloqueios do sway-lock e o swaylock posto à mão, pelo nome do processo: os mesmos do sway-super. O supervisor
-/// (sway-lock-watch) é um script do env bash, e aparece como bash
-const LOCKERS: &str = "swaylock|sway-lock-gtk|swaydesk-lock|gtklock";
-
-/// Sem teclado nenhum, o foco não diz se a tela está bloqueada: pergunta pelos bloqueios. Na dúvida (o pgrep não respondeu), bloqueada
-fn ask_unlocked(then: impl FnOnce(bool) + 'static) {
-    let user = unsafe { libc::getuid() }.to_string();
-    // O pgrep sai com 1 quando não acha ninguém
-    ask(&["pgrep", "-u", &user, "-x", LOCKERS], move |out| {
-        then(out.is_some_and(|(code, _)| code == 1))
-    });
-}
-
 /// Se a tela da janela está acesa: o `output * power off` (a ociosidade, o atalho) não muda nada que o GDK veja. Fora do
 /// Sway, não há a quem perguntar
 fn ask_lit(panel: &Rc<ModalPanel>, then: impl FnOnce(Option<bool>) + 'static) {
@@ -227,6 +215,79 @@ const LIT_AGAIN: Duration = Duration::from_secs(3);
 /// Depois de a janela aparecer, o tempo para o GDK dizer em que monitor ela está
 const FIRST_NOTE: Duration = Duration::from_millis(250);
 
+/// Quanto se espera pelo quadro que prova que a janela está à vista, e por quanto tempo um vale na contagem
+const FRAME_WAIT: Duration = Duration::from_secs(2);
+
+/// Se o compositor mostrou a janela: ele só devolve os quadros do que está à vista (o Sway, só do que algo não cobre). É a
+/// prova de que a sessão está desbloqueada: um bloqueio que morreu deixa o Sway bloqueado, e nenhum processo o diz. Uma
+/// tecla não prova nada: o Sway bloqueado pode dar o teclado a uma camada
+struct Frames {
+    window: glib::WeakRef<gtk4::Window>,
+    /// O que muda a cada pedido, sem que se veja: um redesenho igual ao anterior o GTK não manda
+    mark: glib::WeakRef<gtk4::Widget>,
+    /// O contador do relógio na hora do pedido: só vale um quadro começado depois
+    asked: Cell<i64>,
+    seen: Cell<Option<Instant>>,
+}
+
+impl Frames {
+    fn new(panel: &ModalPanel) -> Frames {
+        let mark = panel.card.last_child().unwrap_or_else(|| panel.card.clone().upcast());
+        let frames = Frames { window: panel.window.downgrade(), mark: mark.downgrade(), asked: Cell::new(0), seen: Cell::new(None) };
+        frames.request();
+        frames
+    }
+
+    /// Esquece o que viu e pede um quadro novo
+    fn request(&self) {
+        self.seen.set(None);
+        if let (Some(window), Some(mark)) = (self.window.upgrade(), self.mark.upgrade()) {
+            self.asked.set(window.frame_clock().map_or(0, |clock| clock.frame_counter()));
+            // Mais de dois valores: um segundo pedido antes do quadro do primeiro não volta ao que já está na tela
+            let step = ((1.0 - mark.opacity()) * 255.0).round() as u32;
+            mark.set_opacity(1.0 - f64::from((step + 1) % 6) / 255.0);
+        }
+    }
+
+    /// Um quadro pedido por último já foi mostrado
+    fn arrived(&self) -> bool {
+        let clock = self.window.upgrade().filter(|w| w.is_mapped()).and_then(|w| w.frame_clock());
+        clock.is_some_and(|clock| {
+            (clock.history_start().max(self.asked.get() + 1)..=clock.frame_counter()).any(|n| clock.timings(n).is_some_and(|t| t.is_complete()))
+        })
+    }
+
+    /// Para a contagem, a cada olhada dela: se a janela foi vista há pouco
+    fn recent(&self) -> bool {
+        if !on_sway() {
+            return true;
+        }
+        if self.arrived() {
+            self.request();
+            self.seen.set(Some(Instant::now()));
+        }
+        self.seen.get().is_some_and(|at| at.elapsed() < FRAME_WAIT)
+    }
+
+    /// Para uma ação: `then(true)` quando um quadro pedido agora aparece; sem nenhum em [`FRAME_WAIT`], `then(false)`
+    fn prove(panel: &ModalPanel, then: impl FnOnce(bool) + 'static) {
+        if !on_sway() {
+            return then(true);
+        }
+        let (frames, since, then) = (Frames::new(panel), Instant::now(), Cell::new(Some(then)));
+        glib::timeout_add_local(Duration::from_millis(10), move || {
+            let arrived = frames.arrived();
+            if !arrived && since.elapsed() < FRAME_WAIT {
+                return glib::ControlFlow::Continue;
+            }
+            if let Some(then) = then.take() {
+                then(arrived);
+            }
+            glib::ControlFlow::Break
+        });
+    }
+}
+
 /// A tela do menu ou da confirmação. Só a anotação periódica (ao abrir e a cada segundo) diz se ela está acesa, nunca
 /// uma tecla. Uma tecla, um clique ou o fim da contagem só agem se, na hora deles, a anotação a vê acesa (e, se esteve
 /// apagada, há três segundos) e a resposta pedida ali confirma: a tecla que a acorda (o swayidle a religa com a mesma
@@ -240,6 +301,9 @@ struct Screen {
     keyboardless: Cell<bool>,
     /// Quantas vezes apagou: uma entre a pergunta de uma ação e a resposta a anula
     offs: Cell<u64>,
+    /// Um bloqueio a escondeu: daí em diante, só vale com a prova dos quadros ([`Frames`]). Sem bloqueio nenhum, a prova
+    /// não entra: num compositor que não mandasse os quadros, ninguém desligaria a máquina pelo menu
+    after_lock: Cell<bool>,
     watching: Cell<bool>,
     warned: Cell<bool>,
     /// Os dois relógios da última olhada: o do calendário anda enquanto a máquina dorme; o monotônico para no S3, mas pode
@@ -264,6 +328,7 @@ impl Screen {
             dark: Cell::new(false),
             keyboardless: Cell::new(false),
             offs: Cell::new(0),
+            after_lock: Cell::new(false),
             watching: Cell::new(false),
             warned: Cell::new(false),
             clocks: Cell::new((Instant::now(), SystemTime::now())),
@@ -317,7 +382,9 @@ impl Screen {
                 if !out.is_some_and(|out| no_keyboard(&out)) {
                     return screen.keyboardless.set(false);
                 }
-                ask_unlocked(move |unlocked| screen.keyboardless.set(unlocked));
+                // Sem teclado nenhum, o foco não diz se a tela está bloqueada. Nem se a sessão à vista é outra: num tty que não
+                // está à vista o Sway fica sem teclado, e um bloqueio na outra também segura a contagem
+                screen.keyboardless.set(!locked_anywhere());
             });
         }
         if self.watching.replace(true) {
@@ -356,9 +423,14 @@ impl Screen {
                 return then(false);
             }
             ask_lit(&again, move |answer| {
-                // A resposta de antes de a máquina dormir pode ser lida só ao acordar, à frente da olhada periódica
-                screen.check_sleep();
-                then(answer == Some(true) && screen.offs.get() == offs);
+                let Some(panel) = screen.panel.upgrade().filter(|_| answer == Some(true)) else { return then(false) };
+                let after_lock = screen.after_lock.get();
+                let done = move |seen: bool| {
+                    // A resposta de antes de a máquina dormir pode ser lida só ao acordar, à frente da olhada periódica
+                    screen.check_sleep();
+                    then(seen && screen.offs.get() == offs);
+                };
+                if after_lock { Frames::prove(&panel, done) } else { done(true) }
             });
         });
     }
@@ -546,6 +618,10 @@ impl Menu {
     /// Fecha antes (o bloqueio não deve abrir com o menu por cima) e roda a ação à parte.
     fn act(&self, i: usize) {
         let (action, text, ..) = ACTIONS[i];
+        // Por baixo do bloqueio, nada age, venha de onde vier
+        if action != "lock" && locked() {
+            return self.panel.close(swaydesk_ui::LOCKED);
+        }
         if action != "lock" && replaced() {
             return refuse(&self.panel, action);
         }
@@ -606,6 +682,8 @@ struct Confirm {
     /// Uma pergunta sobre a tela já feita: a contagem não faz outra por cima
     asking: Cell<bool>,
     done: Cell<bool>,
+    /// Escondida até a tela desbloquear
+    locked_out: Cell<bool>,
     cancel: gtk4::Button,
     accept: gtk4::Button,
 }
@@ -659,7 +737,7 @@ impl Confirm {
         hint.set_max_width_chars(48);
         card.append(&hint);
 
-        let confirm = Rc::new(Confirm { screen: Screen::watch(&panel), panel, request, plan, bus, countdown, started: Cell::new(Instant::now()), asking: Cell::new(false), done: Cell::new(false), cancel, accept });
+        let confirm = Rc::new(Confirm { screen: Screen::watch(&panel), panel, request, plan, bus, countdown, started: Cell::new(Instant::now()), asking: Cell::new(false), done: Cell::new(false), locked_out: Cell::new(false), cancel, accept });
         let weak = Rc::downgrade(&confirm);
         confirm.cancel.connect_clicked(move |_| {
             if let Some(c) = weak.upgrade() {
@@ -699,15 +777,16 @@ impl Confirm {
         confirm.panel.window.add_controller(keys);
 
         if confirm.countdown.is_some() {
-            let weak = Rc::downgrade(&confirm);
+            let (weak, frames) = (Rc::downgrade(&confirm), Frames::new(&confirm.panel));
             glib::timeout_add_local(Duration::from_millis(250), move || {
                 let Some(c) = weak.upgrade() else { return glib::ControlFlow::Break };
                 if c.panel.is_closing() || c.done.get() {
                     return glib::ControlFlow::Break;
                 }
-                // Só conta à vista: fora da tela, com ela apagada ou sem o teclado (a tela bloqueada por cima), volta
-                // aos 60 s
-                if !c.panel.on_screen() || !c.screen.lit() || !c.has_keyboard() {
+                // Só conta à vista: fora da tela, com ela apagada, sem o teclado (a tela bloqueada por cima) ou coberta (um
+                // bloqueio que morreu), volta aos 60 s
+                let seen = !c.screen.after_lock.get() || frames.recent();
+                if !c.panel.on_screen() || !c.screen.lit() || !c.has_keyboard() || !seen {
                     c.started.set(Instant::now());
                 }
                 let left = seconds_left(c.started.get().elapsed());
@@ -722,12 +801,46 @@ impl Confirm {
             });
         }
 
+        let weak = Rc::downgrade(&confirm);
+        confirm.panel.set_on_lock(move || {
+            if let Some(c) = weak.upgrade() {
+                c.wait_unlock();
+            }
+        });
         // Se a saída dela sumir, o painel pode fechá-la, como o Cancelar: sempre no Sway 1.10, onde, levada a outra, ficava
         // sem teclado; do 1.11 em diante, o compositor pode levá-la a outra saída a tempo, e ela segue
         confirm.panel.show();
         // O foco no Cancelar: um Enter digitado para outra janela não reinicia a máquina
         confirm.cancel.grab_focus();
         confirm
+    }
+
+    /// Bloqueada, a confirmação espera escondida, sem o teclado, e volta com a contagem do começo: o pedido (o reinício de
+    /// uma atualização) não se perde. Só pergunta enquanto espera, e só volta com a tela livre em duas olhadas seguidas (um
+    /// bloqueio que caiu dá lugar a outro)
+    fn wait_unlock(self: &Rc<Self>) {
+        self.panel.window.set_visible(false);
+        self.screen.after_lock.set(true);
+        self.started.set(Instant::now());
+        if self.locked_out.replace(true) {
+            return;
+        }
+        let (weak, free) = (Rc::downgrade(self), Cell::new(false));
+        glib::timeout_add_local(Duration::from_secs(1), move || {
+            let Some(c) = weak.upgrade() else { return glib::ControlFlow::Break };
+            if c.panel.is_closing() || c.done.get() {
+                return glib::ControlFlow::Break;
+            }
+            let unlocked = !locked();
+            if !(free.replace(unlocked) && unlocked) {
+                return glib::ControlFlow::Continue;
+            }
+            c.locked_out.set(false);
+            c.started.set(Instant::now());
+            c.panel.show();
+            c.cancel.grab_focus();
+            glib::ControlFlow::Break
+        });
     }
 
     /// Esconde o diálogo, trata a atualização offline (o SetAction) e roda a ação à parte, como o menu.
@@ -737,10 +850,6 @@ impl Confirm {
         }
         let confirm = self.clone();
         self.screen.ask(move |lit| {
-            // Sem teclado, o bloqueio é perguntado de novo na hora de a contagem agir
-            if lit && reason == "contagem" && !confirm.panel.has_keyboard() && confirm.screen.keyboardless.get() {
-                return ask_unlocked(move |unlocked| confirm.answered(reason, unlocked));
-            }
             confirm.answered(reason, lit);
         });
     }
@@ -753,8 +862,8 @@ impl Confirm {
         // Com a tela apagada, ninguém viu: nada feito, e a contagem volta ao começo. O mesmo se a tela foi bloqueada ou
         // sumiu enquanto a resposta vinha
         let unseen = reason == "contagem" && !(self.panel.on_screen() && self.has_keyboard());
-        // O lit de agora: a máquina pode ter dormido entre a resposta sobre a tela e a do bloqueio
-        if !lit || unseen || !self.screen.lit() {
+        // O lit de agora: a máquina pode ter dormido enquanto a resposta vinha. Bloqueada, nem a contagem nem uma tecla agem
+        if !lit || unseen || !self.screen.lit() || locked() {
             self.started.set(Instant::now());
             return;
         }
@@ -927,13 +1036,6 @@ mod tests {
         assert!(!no_keyboard(r#"[{"capabilities":1},{"capabilities":2}]"#));
         assert!(!no_keyboard("[]"));
         assert!(!no_keyboard(""));
-    }
-
-    #[test]
-    fn the_lockers_are_the_ones_sway_super_looks_for() {
-        let sway_super = include_str!("../../../home/.local/bin/sway-super");
-        assert!(sway_super.contains(&format!("-x '{LOCKERS}'")));
-        assert!(LOCKERS.split('|').all(|name| name.len() <= 15)); // o que o kernel guarda do nome
     }
 
     #[test]
