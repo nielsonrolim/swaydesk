@@ -3,6 +3,8 @@ swaydesk (0.2.4-1) UNRELEASED; urgency=medium
   * Development after 0.2.3.
   * sway-super: a quick tap on Super opens the app grid after a Super
     shortcut too.
+  * Session menu: a restart or shutdown confirmation left counting no longer
+    acts right after waking from a suspend to idle.
   * swaydesk-topbar: a bar of our own, with a system tray, takes the place of
     Waybar in the Swaydesk session from the next login on. Changes made to the
     session's Waybar configuration no longer have an effect there. apt

@@ -242,13 +242,18 @@ struct Screen {
     offs: Cell<u64>,
     watching: Cell<bool>,
     warned: Cell<bool>,
-    /// Os dois relógios da última olhada: o monotônico para enquanto a máquina dorme, o do calendário não
+    /// Os dois relógios da última olhada: o do calendário anda enquanto a máquina dorme; o monotônico para no S3, mas pode
+    /// andar no s2idle
     clocks: Cell<(Instant, SystemTime)>,
 }
 
+/// Entre duas olhadas passa no máximo 1 s; mais que isto, em qualquer dos relógios, é a máquina dormindo num s2idle. Um laço
+/// atrasado alguns segundos (a máquina ocupada) não chega aqui: a contagem nunca acabaria
+const LONG_GAP: Duration = Duration::from_secs(4);
+
 /// A máquina dormiu entre duas olhadas (ou acertaram o relógio para a frente: aí só se recomeça, o que é seguro)
 fn slept(monotonic: Duration, wall: Duration) -> bool {
-    wall > monotonic + Duration::from_secs(2)
+    wall > monotonic + Duration::from_secs(2) || monotonic > LONG_GAP || wall > LONG_GAP
 }
 
 impl Screen {
@@ -350,7 +355,11 @@ impl Screen {
             if answer != Some(true) {
                 return then(false);
             }
-            ask_lit(&again, move |answer| then(answer == Some(true) && screen.offs.get() == offs));
+            ask_lit(&again, move |answer| {
+                // A resposta de antes de a máquina dormir pode ser lida só ao acordar, à frente da olhada periódica
+                screen.check_sleep();
+                then(answer == Some(true) && screen.offs.get() == offs);
+            });
         });
     }
 }
@@ -744,7 +753,8 @@ impl Confirm {
         // Com a tela apagada, ninguém viu: nada feito, e a contagem volta ao começo. O mesmo se a tela foi bloqueada ou
         // sumiu enquanto a resposta vinha
         let unseen = reason == "contagem" && !(self.panel.on_screen() && self.has_keyboard());
-        if !lit || unseen {
+        // O lit de agora: a máquina pode ter dormido entre a resposta sobre a tela e a do bloqueio
+        if !lit || unseen || !self.screen.lit() {
             self.started.set(Instant::now());
             return;
         }
@@ -899,11 +909,13 @@ mod tests {
     }
 
     #[test]
-    fn a_jump_of_the_wall_clock_alone_is_a_sleep() {
+    fn a_jump_of_the_wall_clock_or_a_long_gap_is_a_sleep() {
         let s = Duration::from_secs;
-        assert!(slept(s(1), s(3600)));
+        assert!(slept(s(1), s(3600))); // S3: só o do calendário
+        assert!(slept(s(56), s(56))); // s2idle: os dois
+        assert!(slept(s(5), Duration::ZERO)); // s2idle, com o relógio acertado para trás ao acordar
         assert!(!slept(s(1), s(1)));
-        assert!(!slept(s(5), s(6))); // um laço atrasado anda os dois
+        assert!(!slept(s(3), s(3))); // a máquina ocupada
         assert!(!slept(s(1), Duration::ZERO)); // o relógio voltou
     }
 

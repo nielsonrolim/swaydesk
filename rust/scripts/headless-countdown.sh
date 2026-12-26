@@ -102,5 +102,23 @@ ticks=300 wait_for has_actions
 check "desbloqueada: a contagem age" grep -qx reboot /tmp/actions
 kill $pid 2>/dev/null; wait $pid 2>/dev/null
 
+# O s2idle: o programa parado, e os dois relógios andando (o monotônico não para sempre). Vencida enquanto dormia, a contagem
+# não age ao acordar, e recomeça
+: > /tmp/actions
+open_on_1 "$menu" --confirm reboot; sleep 50; kill -STOP $pid; sleep 15; kill -CONT $pid; sleep 5
+check "vencida num s2idle: a contagem não age ao acordar" no_actions
+check "vencida num s2idle: a confirmação segue" kill -0 $pid
+sleep 35
+check "vencida num s2idle: a contagem recomeçou" no_actions
+ticks=350 wait_for has_actions
+check "vencida num s2idle: a contagem age" grep -qx reboot /tmp/actions
+kill $pid 2>/dev/null; wait $pid 2>/dev/null
+# A máquina ocupada, com paradas de 2 s: a contagem não recomeça a cada uma
+: > /tmp/actions
+open_on_1 "$menu" --confirm reboot; start=$SECONDS
+while ! has_actions && [ $((SECONDS - start)) -lt 75 ]; do kill -STOP $pid 2>/dev/null; sleep 2; kill -CONT $pid 2>/dev/null; sleep 0.7; done
+check "paradas de 2 s: a contagem chega ao fim" grep -qx reboot /tmp/actions
+kill $pid 2>/dev/null; wait $pid 2>/dev/null
+
 grep -q "CRITICAL\|panicked" /tmp/app.log && { fail "avisos no log"; grep "CRITICAL\|panicked" /tmp/app.log; }
 exit $failed
