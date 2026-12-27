@@ -305,7 +305,46 @@ Sem um gerenciador de login, como numa instalação mínima ou de servidor, o si
 
 ### A tela de login do Swaydesk
 
-O `swaydesk-greeter` é uma tela de login para o [greetd](https://sr.ht/~kennylevinsen/greetd/), no visual da tela de bloqueio do Swaydesk. Ela é opcional se você já tem o GDM, o SDDM ou o LightDM, e necessária para entrar no modo gráfico num sistema sem gerenciador de login. Instale com `sudo apt install swaydesk-greeter` (Debian, Ubuntu, Mint) ou `sudo pacman -S swaydesk-greeter` (Arch). No Debian e no Ubuntu, ele só se ativa sozinho quando não há outro gerenciador de login configurado; no Arch, ative-o com `sudo systemctl enable greetd`. Para trocar do GDM, do SDDM ou do LightDM, desative o atual e rode `sudo systemctl enable greetd`; para voltar, `sudo systemctl disable greetd` e ative o antigo de novo (por exemplo, `sudo systemctl enable gdm`).
+O `swaydesk-greeter` é uma tela de login para o [greetd](https://sr.ht/~kennylevinsen/greetd/), no visual da tela de bloqueio do Swaydesk. Ela é opcional se você já tem o GDM, o SDDM ou o LightDM, e necessária para entrar no modo gráfico num sistema sem gerenciador de login. Instale com `sudo apt install swaydesk-greeter` (Debian, Ubuntu, Mint) ou `sudo pacman -S swaydesk-greeter` (Arch). No Debian e no Ubuntu, ele só se ativa sozinho quando não há outro gerenciador de login configurado; no Arch, ative-o com `sudo systemctl enable greetd`. Para trocar de outra tela de login, use os comandos abaixo. Não testamos a troca do SDDM ou do LightDM, nem a volta, no Debian, no Ubuntu e no Mint, e voltar só com o `systemctl` pode deixar você apenas com o login em texto: se você usa um deles, é melhor ficar com ele.
+
+Antes de trocar, tenha o pacote `swaydesk-desktop` instalado: ele traz a sessão do Swaydesk, e sem ele esta tela já vem com outra sessão escolhida.
+
+**No Arch**, rode estes e reinicie, com `sddm` ou `lightdm` no lugar de `gdm` se for o seu. Para voltar, rode `sudo systemctl disable greetd`, ative a antiga de novo e reinicie. Ali, não testamos a troca nem a volta.
+
+```sh
+sudo pacman -S swaydesk-greeter &&
+sudo systemctl disable gdm &&
+sudo systemctl enable greetd
+```
+
+**Com o GDM no Debian e no Ubuntu, use estes comandos.** Só com o `systemctl`, uma atualização do pacote `gdm3` traz o GDM de volta na próxima reinicialização. Eles foram testados no Debian 13 e no Ubuntu 26.04. Para trocar para esta tela de login, rode estes, que param se um passo falhar, e reinicie:
+
+```sh
+sudo apt install swaydesk-greeter &&
+sudo systemctl disable gdm3 &&
+sudo systemctl enable greetd &&
+echo /usr/sbin/greetd | sudo tee /etc/X11/default-display-manager
+```
+
+Para voltar ao GDM no Debian, com o pacote `gdm3` ainda instalado, rode estes e reinicie. Não use o `systemctl enable gdm3` ali: ele não faz nada, e o computador iniciaria sem uma tela de login gráfica.
+
+```sh
+sudo systemctl disable greetd
+echo /usr/sbin/gdm3 | sudo tee /etc/X11/default-display-manager
+sudo dpkg-reconfigure gdm3
+```
+
+O último comando pode dizer que o `gdm.service` não está ativo e que a recarga falhou; é inofensivo. Se ele mostrar qualquer outro erro, rode-o de novo antes de reiniciar. Se você já voltou só com o `systemctl` e ficou apenas com o login em texto, entre por ele, rode os dois últimos destes comandos e reinicie.
+
+Para voltar ao GDM no Ubuntu, também com o `gdm3` ainda instalado, rode estes e reinicie:
+
+```sh
+sudo systemctl disable greetd
+echo /usr/sbin/gdm3 | sudo tee /etc/X11/default-display-manager
+sudo systemctl enable gdm3
+```
+
+Se uma atualização já trouxe o GDM de volta, ainda dá para entrar escolhendo "Sway Desktop" na lista de sessões dele; depois faça a troca de novo. Antes de remover o `swaydesk-greeter`, volte ao GDM, ou o computador pode ficar sem uma tela de login gráfica.
 
 ## Usar um componente só no Sway puro
 

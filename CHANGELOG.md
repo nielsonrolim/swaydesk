@@ -35,7 +35,7 @@ A bar of our own at the top of the screen, in place of Waybar.
 - **The tray doesn't draw XPM, TIFF, TGA or PNM icons.**
 - **With the main-and-stack arrangement, a window sent to another monitor right after it opens can come back to the monitor it left.** It's rare, no window is closed, and sending it again works. This isn't new: 0.2.3 does it too.
 - **If a notification appears with the pointer already resting where its close button is, the first click doesn't close it and goes to the window underneath.** Moving the pointer a little before clicking avoids it. This isn't new: 0.2.3 does it too.
-- **On Ubuntu 26.04, GDM can come back as the login screen.** If you replaced GDM with Swaydesk's login screen, an update of the `gdm3` package, such as the one Ubuntu is offering now, puts GDM back at the next restart. You can still log in: choose "Sway Desktop" in GDM's session list. It isn't new in 0.2.4: 0.2.3 is affected too. To get Swaydesk's login screen back, run these three commands and restart; the last one keeps it there when `gdm3` is reinstalled or reconfigured:
+- **On Ubuntu 26.04 and Debian 13, GDM can come back as the login screen.** If you replaced GDM with Swaydesk's login screen, an update of the `gdm3` package, such as the one Ubuntu is offering now, puts GDM back at the next restart. You can still log in: choose "Sway Desktop" in GDM's session list. It isn't new in 0.2.4: 0.2.3 is affected too. To get Swaydesk's login screen back, run these three commands and restart; the last one keeps it there when `gdm3` is reinstalled or reconfigured:
 
   ```
   sudo systemctl disable gdm3
@@ -43,7 +43,7 @@ A bar of our own at the top of the screen, in place of Waybar.
   echo /usr/sbin/greetd | sudo tee /etc/X11/default-display-manager
   ```
 
-  To go back to GDM later, run these and restart:
+  To go back to GDM later on Ubuntu, run these and restart. On Debian 13 they don't work, because `systemctl enable gdm3` does nothing there: use the commands for Debian in the README, under "The Swaydesk login screen".
 
   ```
   sudo systemctl disable greetd
