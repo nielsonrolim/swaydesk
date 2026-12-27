@@ -12,6 +12,9 @@
 #
 # Para cada versão (rust e python): três toasts e a captura; o clique no corpo de um toast com a ação
 # "default" a invoca e o fecha; o clique no X fecha; o clique num botão de ação. Sai com 1 se algo falhar.
+# Os casos da tela bloqueada pedem outro UID (-u 64000:64000, com um passwd que o tenha; sem ele saem como SKIP).
+# Os casos do X e do ponteiro parado dependem da versão do Sway: rode também numa imagem com o 1.12 e com o SwayFX,
+# com IMPLS=rust se ela não tiver o que o Python pede.
 set -u
 . /repo/rust/scripts/lib-wait.sh
 . /repo/rust/scripts/lib-hover.sh
@@ -40,7 +43,8 @@ expect() {
 
 click() { /bin/swaydesk-vpointer --size 1280x720 move "$1" "$2" click sleep 200; sleep 0.6; }
 
-for impl in rust python; do
+# IMPLS=rust onde a imagem não tem o que o Python pede
+for impl in ${IMPLS:-rust python}; do
   SWAY_NOTIFD_IMPL=$impl "$HOME/.local/bin/sway-notifd" 2>/tmp/notifd-$impl.err & daemon=$!
   for _ in $(seq $ticks); do notify list >/dev/null 2>&1 && break; sleep 0.1; done
   a=$(notify notify "Bateria fraca" "Restam <b>10%</b>. Conecte o carregador." --app Energia --critical)
@@ -78,5 +82,218 @@ echo "o X do toast: ${w}x${h} em $x,$y"
 expect "o X do toast é quadrado, de 32 px ou mais" "sim" "$([ "$w" = "$h" ] && [ "$w" -ge 32 ] && echo sim || echo "${w}x${h}")"
 click $((x + w - 3)) $((y + 2))
 expect "um clique junto ao canto do X fecha" "" "$(notify list)"
+# O monitor desligado e religado: o aviso crítico, que continua na lista, volta para a tela
+notify notify "Bateria fraca" "Restam 10%." --app Energia --critical >/dev/null
+sleep 1
+# Um ponto do cartão; a troca do fundo obriga o Sway headless a redesenhar a saída religada (e volta ao mesmo fundo,
+# que aparece um pouco através do cartão)
+bg() { swaymsg "output * bg #00$1000 solid_color" >/dev/null; sleep 1; }
+card() { bg 2; bg 1; timeout 8 grim -t ppm -g '1000,20 1x1' - | tail -c 3 | od -An -tx1 | tr -d ' \n'; }
+before=$(card)
+swaymsg output HEADLESS-1 disable >/dev/null; sleep 1; swaymsg output HEADLESS-1 enable >/dev/null; sleep 2
+expect "o aviso crítico volta à tela com o monitor" "$before" "$(card)"
 kill "$daemon"; wait "$daemon" 2>/dev/null
+
+# O ponteiro já parado onde o X aparece: um clique fecha, e nada chega à janela de baixo (só o Rust)
+cat > /tmp/under.py <<'EOF'
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gtk
+window = Gtk.Window(title="under")
+window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+# O GTK pode entregar o mesmo aperto duas vezes: a hora dele é o que o distingue
+window.connect("button-press-event", lambda _, event: print("press", event.time, flush=True))
+window.show_all()
+Gtk.main()
+EOF
+GDK_BACKEND=wayland python3 /tmp/under.py >> /tmp/under.log 2>&1 & under=$!
+trap 'kill $keeper $under 2>/dev/null' EXIT
+under_up() { swaymsg -t get_tree | grep -q '"name": "under"'; }
+wait_for under_up
+presses() { grep -a -o 'press [0-9]*' /tmp/under.log | sort -u | wc -l; }
+swaymsg '[title=under] border none' >/dev/null
+
+layout=1280x720
+vp() { /bin/swaydesk-vpointer --size "$layout" "$@" sleep 200; sleep 0.6; }
+start() {
+  WAYLAND_DEBUG=client SWAY_NOTIFD_IMPL=rust "$HOME/.local/bin/sway-notifd" 2>/tmp/notifd-rest.err & daemon=$!
+  for _ in $(seq $ticks); do notify list >/dev/null 2>&1 && break; sleep 0.1; done
+}
+stop() { kill "$daemon"; wait "$daemon" 2>/dev/null; sleep 0.3; }
+
+# A superfície auxiliar (o contorno para o Sway 1.10 a 1.12): quantas apareceram e quantas já saíram
+helper_ids() { grep -a 'get_layer_surface(.*"sway-notifd-nudge")' /tmp/notifd-rest.err | grep -o 'zwlr_layer_surface_v1[#@][0-9]*'; }
+# Na ordem do registro: os ids dos objetos são reaproveitados
+helpers() {
+  awk '/get_layer_surface\(.*"sway-notifd-nudge"\)/ { match($0, /zwlr_layer_surface_v1[#@][0-9]+/); live[substr($0, RSTART, RLENGTH)] = 1; made++ }
+    /-> zwlr_layer_surface_v1[#@][0-9]+\.destroy\(\)/ { match($0, /zwlr_layer_surface_v1[#@][0-9]+/); id = substr($0, RSTART, RLENGTH)
+      if (id in live) { delete live[id]; gone++ } }
+    END { print made + 0, gone + 0 }' /tmp/notifd-rest.err
+}
+# O que ela pede de teclado ou de espaço reservado
+helper_asks() {
+  local id
+  for id in $(helper_ids); do
+    grep -a -E -- "-> $id\.(set_keyboard_interactivity\([1-9]|set_exclusive_zone\(-?[1-9])" /tmp/notifd-rest.err
+  done | wc -l
+}
+focused() { swaymsg -t get_tree | python3 -c 'import json,sys
+def walk(n):
+    if n.get("focused"): print(n.get("name"))
+    for c in n["nodes"] + n["floating_nodes"]: walk(c)
+walk(json.load(sys.stdin))'; }
+
+# resting CASO X CORPO: o X fica em (X, 25)
+resting() {
+  start
+  vp move "$2" 25
+  : > /tmp/under.log
+  vp click
+  expect "$1: sem aviso, a janela de baixo recebe o clique" 1 "$(presses)"
+  : > /tmp/under.log
+  notify notify "Aviso" "$3" >/dev/null; sleep 1
+  vp click
+  expect "$1: um clique fecha" "" "$(notify list)"
+  expect "$1: o clique não passa para a janela de baixo" 0 "$(presses)"
+  expect "$1: a superfície auxiliar saiu" "1 1" "$(helpers)"
+  stop
+}
+resting "parado" 1240 "corpo"
+resting "texto longo" 1240 "Um corpo comprido o bastante para quebrar em mais de uma linha e ser cortado no fim com reticências, porque passa de três linhas de texto no cartão do toast."
+swaymsg output HEADLESS-1 scale 1.5 >/dev/null; layout=853x480; sleep 1
+resting "escala 1,5" 813 "corpo"
+swaymsg output HEADLESS-1 scale 2 >/dev/null; layout=640x360; sleep 1
+resting "escala 2" 600 "corpo"
+swaymsg output HEADLESS-1 scale 1 >/dev/null
+swaymsg create_output >/dev/null; swaymsg 'output HEADLESS-1 position 0 0' >/dev/null
+swaymsg 'output HEADLESS-2 resolution 1280x720 position 1280 0' >/dev/null
+layout=2560x720; sleep 1
+swaymsg '[title=under] move container to output HEADLESS-2' >/dev/null
+resting "outro monitor" 2520 "corpo"
+swaymsg '[title=under] move container to output HEADLESS-1' >/dev/null
+swaymsg output HEADLESS-2 unplug >/dev/null; layout=1280x720; sleep 1
+
+# Um segundo aviso em cima do primeiro, com o ponteiro parado onde o X dele aparece
+start
+vp move 640 400
+first=$(notify notify "Primeiro" "corpo"); sleep 1
+vp move 1240 25
+notify notify "Segundo" "corpo" >/dev/null; sleep 1
+vp click
+expect "empilhado: um clique fecha só o de cima" "$first" "$(notify list)"
+expect "empilhado: a auxiliar só quando a janela aparece" "1 1" "$(helpers)"
+stop
+
+start
+vp move 640 400
+before=$(focused)
+notify notify "Aviso" "corpo" >/dev/null; sleep 1
+expect "auxiliar: o foco não muda" "$before" "$(focused)"
+expect "auxiliar: sem teclado nem espaço reservado" "1 1 0" "$(helpers) $(helper_asks)"
+stop
+
+# O aviso que fecha na hora, e o monitor que sai com ele
+start
+vp move 640 400
+notify notify "Aviso" "corpo" --timeout 1 >/dev/null; sleep 1
+read -r made gone <<< "$(helpers)"
+expect "aviso que fecha na hora: nenhuma auxiliar fica" "$made" "$gone"
+sleep 1
+notify notify "Aviso" "corpo" >/dev/null; sleep 1
+read -r made2 gone <<< "$(helpers)"
+expect "aviso que fecha na hora: o seguinte ainda tem a sua" "$((made + 1)) $((made + 1))" "$made2 $gone"
+stop
+swaymsg create_output >/dev/null; sleep 1
+start
+swaymsg 'focus output HEADLESS-3' >/dev/null
+notify notify "Aviso" "corpo" >/dev/null; swaymsg output HEADLESS-3 unplug >/dev/null; sleep 3
+read -r made gone <<< "$(helpers)"
+expect "o monitor sai: nenhuma auxiliar fica" "$made" "$gone"
+expect "o monitor sai: o daemon segue" "sim" "$(kill -0 $daemon 2>/dev/null && echo sim)"
+: > /tmp/under.log; vp move 1240 25
+notify clear; sleep 1; notify notify "Depois" "corpo" >/dev/null; sleep 1; vp click
+expect "o monitor sai: o aviso seguinte fecha com um clique" "" "$(notify list)"
+stop
+
+# Muitos avisos no mesmo daemon: cada um tem a sua conferência, e nada cresce aqui nem no Sway
+start
+vp move 640 400
+sway_pid=$(pgrep -u "$(id -u)" -x sway | head -1)
+held() { echo "$(grep -c memfd /proc/$daemon/maps) $(ls /proc/$sway_pid/fd | wc -l)"; }
+round() { notify notify "Aviso" "corpo" >/dev/null; sleep 0.4; notify clear; sleep 0.3; }
+for n in $(seq 5); do round; done
+read -r maps fds <<< "$(held)"
+for n in $(seq 30); do round; done
+read -r maps2 fds2 <<< "$(held)"
+expect "muitos avisos: uma conferência para cada" "35 35" "$(helpers)"
+echo "mapeamentos $maps -> $maps2, descritores no Sway $fds -> $fds2"
+expect "muitos avisos: os mapeamentos não crescem" "sim" "$([ $((maps2 - maps)) -le 5 ] && echo sim)"
+expect "muitos avisos: os descritores no Sway não crescem" "sim" "$([ $((fds2 - fds)) -le 5 ] && echo sim)"
+stop
+
+# A mesma janela auxiliar de um monitor para o outro, e o monitor dela some enquanto está escondida
+swaymsg create_output >/dev/null; sleep 1
+second=$(swaymsg -t get_outputs -r | python3 -c 'import json,sys; print([o["name"] for o in json.load(sys.stdin) if o["name"] != "HEADLESS-1"][-1])')
+swaymsg "output $second resolution 1280x720 position 1280 0" >/dev/null; layout=2560x720; sleep 1
+start
+vp move 640 400; notify notify "Um" "corpo" >/dev/null; sleep 1
+notify clear; sleep 0.5
+vp move 2520 25; notify notify "Dois" "corpo" >/dev/null; sleep 1
+vp click
+expect "dois monitores: um clique fecha no segundo" "" "$(notify list)"
+swaymsg "output $second unplug" >/dev/null; layout=1280x720; sleep 1
+vp move 1240 25; notify notify "Três" "corpo" >/dev/null; sleep 1; vp click
+expect "o monitor da auxiliar some: o aviso seguinte fecha com um clique" "" "$(notify list)"
+stop
+
+# Dois monitores saem juntos com o aviso na tela (tirar da base)
+swaymsg create_output >/dev/null; swaymsg create_output >/dev/null; sleep 1
+others=$(swaymsg -t get_outputs -r | python3 -c 'import json,sys; print(*[o["name"] for o in json.load(sys.stdin) if o["name"] != "HEADLESS-1"])')
+start
+swaymsg "focus output ${others##* }" >/dev/null
+notify notify "Base" "corpo" >/dev/null; sleep 1
+swaymsg "$(for o in $others; do printf 'output %s unplug; ' "$o"; done)" >/dev/null; sleep 3
+read -r made gone <<< "$(helpers)"
+expect "dois monitores saem juntos: nenhuma auxiliar fica" "$made" "$gone"
+notify clear; sleep 1; vp move 1240 25; notify notify "Depois" "corpo" >/dev/null; sleep 1; vp click
+expect "dois monitores saem juntos: o aviso seguinte fecha com um clique" "" "$(notify list)"
+stop
+
+# O monitor desligado e religado com o ponteiro parado no X: o aviso volta, e um clique o fecha
+start
+vp move 640 400
+notify notify "Volta" "corpo" >/dev/null; sleep 1
+vp move 1240 25
+swaymsg output HEADLESS-1 disable >/dev/null; sleep 1; swaymsg output HEADLESS-1 enable >/dev/null; sleep 2
+: > /tmp/under.log
+vp click
+expect "o monitor religa: um clique fecha" "" "$(notify list)"
+expect "o monitor religa: o clique não passa para a janela de baixo" 0 "$(presses)"
+stop
+
+# Os casos com um bloqueio de mentira, um processo chamado swaylock. O host vê os processos do contêiner: com o UID da
+# sua sessão, o Super e a grade dela o tomariam por um bloqueio. Só rodam com outro (o run-all-tests usa o 64000)
+if [ "$(id -u)" != 64000 ]; then
+  echo "SKIP    tela bloqueada: rode com -u 64000:64000"
+  exit "$failed"
+fi
+cp "$(command -v sleep)" /tmp/swaylock
+locker=
+trap 'kill $keeper $under $locker 2>/dev/null' EXIT
+# Com a tela bloqueada, a auxiliar não aparece
+/tmp/swaylock 600 & locker=$!
+start
+notify notify "Aviso" "corpo" >/dev/null; sleep 1
+expect "tela bloqueada: sem auxiliar" "0 0" "$(helpers)"
+stop
+kill $locker
+# O bloqueio que começa com a auxiliar no ar: ela sai do mesmo jeito
+start
+notify notify "Aviso" "corpo" >/dev/null
+for _ in $(seq $ticks); do [ "$(helpers)" != "0 0" ] && break; sleep 0.01; done
+/tmp/swaylock 600 & locker=$!; sleep 3
+expect "o bloqueio começa junto: a auxiliar sai" "1 1" "$(helpers)"
+stop
+kill $locker
 exit "$failed"
