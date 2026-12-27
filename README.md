@@ -305,14 +305,14 @@ Without a display manager, as on a minimal or server install, the system starts 
 
 ### The Swaydesk login screen
 
-`swaydesk-greeter` is a login screen for [greetd](https://sr.ht/~kennylevinsen/greetd/), in the look of the Swaydesk lock screen. It's optional if you already have GDM, SDDM or LightDM, and needed for a graphical login on a system without a display manager. Install it with `sudo apt install swaydesk-greeter` (Debian, Ubuntu, Mint) or `sudo pacman -S swaydesk-greeter` (Arch). On Debian and Ubuntu it turns itself on only when no other display manager is set; on Arch, turn it on with `sudo systemctl enable greetd`. To switch from another login screen, use the commands below. We haven't tested switching from SDDM or LightDM and back on Debian, Ubuntu or Mint, and going back with `systemctl` alone may leave you with only a text login: if you use one of them, it's better to keep it.
+`swaydesk-greeter` is a login screen for [greetd](https://sr.ht/~kennylevinsen/greetd/), in the look of the Swaydesk lock screen. It's optional if you already have GDM, SDDM or LightDM, and needed for a graphical login on a system without a display manager. Install it with `sudo apt install swaydesk-greeter` (Debian, Ubuntu, Mint) or `sudo pacman -Syu swaydesk-greeter` (Arch). On Debian and Ubuntu it turns itself on only when no other display manager is set; on Arch, turn it on with `sudo systemctl enable greetd`. To switch from another login screen, use the commands below. We haven't tested switching from SDDM or LightDM and back on Debian, Ubuntu or Mint, and going back with `systemctl` alone may leave you with only a text login: if you use one of them, it's better to keep it.
 
 Before switching, have the `swaydesk-desktop` package installed: it brings the Swaydesk session, and without it this screen preselects another session.
 
 **On Arch**, run these and restart, with `sddm` or `lightdm` in place of `gdm` if that's yours. To go back, run `sudo systemctl disable greetd`, enable the old one again and restart. We haven't tested the switch or the way back there.
 
 ```sh
-sudo pacman -S swaydesk-greeter &&
+sudo pacman -Syu swaydesk-greeter &&
 sudo systemctl disable gdm &&
 sudo systemctl enable greetd
 ```

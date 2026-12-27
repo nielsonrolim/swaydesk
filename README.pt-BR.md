@@ -305,14 +305,14 @@ Sem um gerenciador de login, como numa instalação mínima ou de servidor, o si
 
 ### A tela de login do Swaydesk
 
-O `swaydesk-greeter` é uma tela de login para o [greetd](https://sr.ht/~kennylevinsen/greetd/), no visual da tela de bloqueio do Swaydesk. Ela é opcional se você já tem o GDM, o SDDM ou o LightDM, e necessária para entrar no modo gráfico num sistema sem gerenciador de login. Instale com `sudo apt install swaydesk-greeter` (Debian, Ubuntu, Mint) ou `sudo pacman -S swaydesk-greeter` (Arch). No Debian e no Ubuntu, ele só se ativa sozinho quando não há outro gerenciador de login configurado; no Arch, ative-o com `sudo systemctl enable greetd`. Para trocar de outra tela de login, use os comandos abaixo. Não testamos a troca do SDDM ou do LightDM, nem a volta, no Debian, no Ubuntu e no Mint, e voltar só com o `systemctl` pode deixar você apenas com o login em texto: se você usa um deles, é melhor ficar com ele.
+O `swaydesk-greeter` é uma tela de login para o [greetd](https://sr.ht/~kennylevinsen/greetd/), no visual da tela de bloqueio do Swaydesk. Ela é opcional se você já tem o GDM, o SDDM ou o LightDM, e necessária para entrar no modo gráfico num sistema sem gerenciador de login. Instale com `sudo apt install swaydesk-greeter` (Debian, Ubuntu, Mint) ou `sudo pacman -Syu swaydesk-greeter` (Arch). No Debian e no Ubuntu, ele só se ativa sozinho quando não há outro gerenciador de login configurado; no Arch, ative-o com `sudo systemctl enable greetd`. Para trocar de outra tela de login, use os comandos abaixo. Não testamos a troca do SDDM ou do LightDM, nem a volta, no Debian, no Ubuntu e no Mint, e voltar só com o `systemctl` pode deixar você apenas com o login em texto: se você usa um deles, é melhor ficar com ele.
 
 Antes de trocar, tenha o pacote `swaydesk-desktop` instalado: ele traz a sessão do Swaydesk, e sem ele esta tela já vem com outra sessão escolhida.
 
 **No Arch**, rode estes e reinicie, com `sddm` ou `lightdm` no lugar de `gdm` se for o seu. Para voltar, rode `sudo systemctl disable greetd`, ative a antiga de novo e reinicie. Ali, não testamos a troca nem a volta.
 
 ```sh
-sudo pacman -S swaydesk-greeter &&
+sudo pacman -Syu swaydesk-greeter &&
 sudo systemctl disable gdm &&
 sudo systemctl enable greetd
 ```
