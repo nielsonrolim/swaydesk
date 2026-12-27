@@ -23,6 +23,7 @@ printf 'include %s/.config/sway/config.d/*\n' "$HOME" >> /tmp/sway.conf
 sway -c /tmp/sway.conf > /out/sway.log 2>&1 &
 wait_sway
 export WAYLAND_DISPLAY=wayland-1 SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock)
+hold_keyboard
 eval "$(dbus-daemon --session --fork --print-address=1 | sed 's/^/export DBUS_SESSION_BUS_ADDRESS=/')"
 
 failed=0
@@ -103,7 +104,7 @@ expect "sem laço: nada aplicado depois" "$applied" "$(grep -c "applied the prof
 # --- O app ---
 windows() { swaymsg -t get_tree | grep -c '"app_id": "org.swaydesktop.Displays"'; }
 app() { env GTK_A11Y=none G_DEBUG=fatal-criticals /bin/swaydesk-displays >> /out/app.log 2>&1 & }
-# O teclado virtual novo de cada wtype perde a primeira tecla: um Shift vai antes
+# Um Shift vai antes, também com o teclado do hold_keyboard: não custa nada
 keys() { wtype -k Shift_L "$@"; }
 # O foco começa na lista das telas; sem modos (as saídas headless), a Resolução e a Taxa ficam desligadas:
 # Tab vai à Ligada e depois à Escala. Page_Up soma 0,25 à escala, e Ctrl+Enter aplica

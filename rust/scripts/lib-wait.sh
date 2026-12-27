@@ -19,3 +19,13 @@ wait_sway() {  # o socket do Sway headless; sem ele, nenhum caso roda: falha com
   printf 'FALHOU  o Sway não subiu em %s s\n' "$deadline"
   exit 1
 }
+
+# Para um script que digita com o wtype num app: um teclado virtual que fica no ar, até o script sair. Cada wtype cria o seu teclado e o
+# desfaz ao sair; se for o único do seat, o Sway tira e devolve o teclado a cada chamada, e as teclas que chegam antes de o GTK ligar o
+# novo se perdem, em silêncio, quando o app está ocupado naquele instante. Chamar depois do WAYLAND_DISPLAY. Não serve a um script que
+# testa o teclado que aparece ou some (headless-language), nem a um que já tem um trap de EXIT: esse guarda o seu, com o kill no trap dele.
+hold_keyboard() {
+  wtype -s 3600000 -k F24 & keyboard=$!
+  trap 'kill "$keyboard" 2>/dev/null' EXIT
+  sleep 0.3
+}

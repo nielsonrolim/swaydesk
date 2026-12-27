@@ -38,6 +38,7 @@ printf 'output HEADLESS-1 resolution 1280x800 position 0 0 bg #1b1b1f solid_colo
 sway -c /tmp/sway.conf > /out/sway.log 2>&1 &
 wait_sway
 export WAYLAND_DISPLAY=wayland-1 SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock)
+hold_keyboard
 export GREETD_SOCK=/tmp/greetd.sock SWAYDESK_GREETER_STATE=/tmp/state.json SWAYDESK_GREETER_CONFIG=/tmp/greeter.toml
 python3 /repo/rust/scripts/fake-greetd.py "$GREETD_SOCK" /out/greetd.log & 
 for _ in $(seq $ticks); do [ -S "$GREETD_SOCK" ] && break; sleep 0.1; done
@@ -49,7 +50,7 @@ start() {
   /bin/swaydesk-greeter 2>>/out/greeter.log & greeter=$!
   sleep "${1:-2}"
 }
-# Digita e dá Enter. O teclado virtual novo de cada wtype perde a primeira tecla: um Shift vai antes
+# Digita e dá Enter. Um Shift vai antes, também com o teclado do hold_keyboard: não custa nada
 type_line() { wtype -k Shift_L "$1" -k Return; }
 gone() { for _ in $(seq $ticks); do kill -0 "$greeter" 2>/dev/null || return 0; sleep 0.1; done; return 1; }
 requests() { python3 -c 'import json,sys; print(" ".join(json.loads(l)["type"] for l in open("/out/greetd.log")))'; }
