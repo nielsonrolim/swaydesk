@@ -2,6 +2,38 @@
 
 O que muda em cada versão do Swaydesk, em português a partir da 0.1.4. As versões anteriores estão no [CHANGELOG.md](CHANGELOG.md), em inglês. Cada versão sai primeiro em pacotes e, logo depois, em imagens de instalação. As atualizações chegam pelo `apt upgrade` ou pelo `pacman -Syu`.
 
+## 0.2.4 — 2026-12-26
+
+Uma barra própria no topo da tela, no lugar da Waybar.
+
+### Como atualizar
+
+- **De qualquer versão 0.2:** `sudo apt upgrade` ou `pacman -Syu`. Da 0.2.2 ou de uma mais antiga, leia também as notas das versões do meio.
+- **Saia da sessão e entre de novo depois de atualizar.** A barra nova começa nesse login; até lá, fica a antiga.
+- **Se você personalizou a Waybar, essas mudanças se perdem na sessão do Swaydesk.** A barra nova não lê o `config.jsonc` nem o `style.css` da Waybar, e não há opção para voltar a ela. Os itens desligados nas Configurações, em Desktop, ou na tabela `[enabled.bar]` do `config.toml` continuam desligados.
+- **A Waybar continua instalada, mas sem uso.** O Swaydesk não precisa mais dela, e ela não abre como uma segunda barra. Se você a usa em outro lugar, no Debian ou no Ubuntu, rode `sudo apt-mark manual waybar`: sem isso, o `apt autoremove` pode removê-la, já que nada do Swaydesk a pede mais. Se não usa, pode removê-la você mesmo: `sudo apt remove waybar` ou `sudo pacman -Rs waybar`.
+
+### Mudou
+
+- **A barra agora faz parte do Swaydesk.** Ela tem o mesmo visual, os mesmos itens e os mesmos popups de antes, e vem no pacote novo `swaydesk-topbar`, instalado com o `swaydesk-desktop`. Ligar ou desligar um item e trocar a cor de destaque ou o tema não a reiniciam mais. Se ela cair, abre de novo sozinha, e uma notificação avisa se isso continuar acontecendo.
+- **Ícones nos menus da bandeja.** As linhas do menu de um app na bandeja mostram os ícones que o app define.
+- **Botões de fechar, fixar e apagar maiores.** O botão de fechar de uma notificação e os de fixar e apagar da lista da área de transferência ficaram mais fáceis de acertar.
+- **As imagens de instalação não trazem mais a Waybar.**
+
+### Corrigido
+
+- **Os menus e popups do Swaydesk não recebem mais o que você digita na tela de bloqueio.** Se o menu da sessão, a grade de apps, o menu da dock, a lista da área de transferência, o painel de captura, a troca de janelas ou um popup da barra estivesse aberto quando a tela bloqueava, ele podia receber o que era digitado ali, inclusive a sua senha, e agir. Agora eles se fecham quando a tela bloqueia e não abrem enquanto ela está bloqueada. O lançador e uma seleção de região aberta, de captura ou gravação, também se fecham. Uma confirmação de reiniciar ou desligar volta depois do desbloqueio e conta de novo desde o início.
+- **Uma confirmação de reiniciar ou desligar deixada contando não age mais logo depois de acordar.** Podia acontecer em computadores que dormem em "suspend to idle". A contagem recomeça quando a tela está acesa.
+- **O lançador funciona sobre o menu da dock.** Agora ele recebe o teclado, e o Esc o fecha. No Debian 13, o mesmo vale para um popup da barra, um menu da bandeja e a grade de apps.
+- **A barra volta depois que um monitor desliga e liga.** Com a Waybar, às vezes ela só voltava no login seguinte.
+- **Um toque rápido no Super abre a grade de apps também depois de um atalho.** Logo depois de um atalho como Super+2, o primeiro toque rápido no Super muitas vezes não fazia nada.
+
+### Limitações conhecidas
+
+- **Depois que um monitor desliga e liga com um menu, um popup ou a troca de janelas aberta, às vezes nenhuma janela fica com o teclado.** Clique numa janela para continuar digitando; se não bastar, vá para outra área de trabalho e volte. Não é novo: a 0.2.3 também faz isso.
+- **A correção da tela de bloqueio vale para as janelas do Swaydesk, o lançador dele e a seleção de região.** Menus de outros programas, outros lançadores e um comando de bloqueio seu não estão cobertos.
+- **A bandeja não desenha ícones XPM, TIFF, TGA ou PNM.**
+
 ## 0.2.3 — 2026-12-25
 
 Áreas de trabalho próprias em cada monitor, monitores numa segunda placa de vídeo, uma janela principal com uma pilha ao lado, e componentes com o fundo do seu tema escuro.
