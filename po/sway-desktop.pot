@@ -3999,6 +3999,14 @@ msgstr ""
 msgid "With square corners, the default %s counts as 0"
 msgstr ""
 
+#: rust/theme-app/src/page.rs
+msgid "Mixed"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Light windows; dark bar, dock and popups"
+msgstr ""
+
 #: rust/theme/src/local_conf.rs
 msgid ""
 "Settings for this machine only: shortcuts, displays, keyboard, mouse and apps. Sway reads this file\n"

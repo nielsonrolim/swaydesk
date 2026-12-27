@@ -183,9 +183,14 @@ pub fn style_of(theme: &Theme) -> Style {
     if theme.dark { Style::Dark } else { Style::Light }
 }
 
-/// Os ícones de painel do Papirus são claros, como a Waybar: o Papirus-Light é para painel claro.
-pub fn icons_for_style(style: Style) -> &'static str {
-    if style == Style::Dark { "Papirus-Dark" } else { "Papirus" }
+/// Os ícones de painel do Papirus são claros, como a Waybar: o Papirus-Light, de ícones escuros, é para os
+/// componentes claros (lit: o fundo que eles ficam, gtk_theme::lit, e não só a chave do modo Claro).
+pub fn icons_for_style(style: Style, lit: bool) -> &'static str {
+    match style {
+        Style::Dark => "Papirus-Dark",
+        Style::Light if lit => "Papirus-Light",
+        Style::Light => "Papirus",
+    }
 }
 
 /// O que está em uso: a família (ou o nome do tema de fora), o estilo e a cor, que vem de quem chama.
@@ -212,6 +217,14 @@ pub fn selection(families: &[Family], others: &[Theme], theme_name: &str, color:
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_light_base_gets_the_papirus_with_dark_panel_icons() {
+        // O "Papirus" tem os ícones de painel claros: nos componentes claros eles somem (a notificação de atualizações)
+        assert_eq!(super::icons_for_style(super::Style::Light, true), "Papirus-Light");
+        assert_eq!(super::icons_for_style(super::Style::Light, false), "Papirus");
+        assert_eq!(super::icons_for_style(super::Style::Dark, true), "Papirus-Dark");
+    }
+
     use super::*;
 
     #[test]

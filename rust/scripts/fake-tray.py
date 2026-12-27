@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """Itens de bandeja falsos para o headless-tray.sh (só no D-Bus privado do teste).
 
-uso: fake-tray.py name|path|slow|broken|mute|watcher|late|themea|themeb|nofile|big|long|systheme|symbolic|svg|dotdot|slowact|fifo|zero|newicon|unowned|flood|anim|many|race|lagging|rotate|icons
+uso: fake-tray.py name|path|slow|broken|mute|watcher|late|themea|themeb|nofile|big|long|systheme|symbolic|svg|dotdot|slowact|fifo|zero|newicon|unowned|flood|anim|many|race|lagging|rotate|icons|white
   name     como o Qt/Electron: nome próprio, /StatusNotifierItem, IconName, Activate e um menu
   path     como o AppIndicator: registra só o caminho, IconPixmap, sem Activate; SIGUSR1 troca o ícone
   slow     por caminho; o Activate falha e o menu chega só depois de 3 s
@@ -10,6 +10,7 @@ uso: fake-tray.py name|path|slow|broken|mute|watcher|late|themea|themeb|nofile|b
   themea, themeb  por caminho; o mesmo IconName, cada um com o seu IconThemePath
   nofile   IconName com um caminho que não existe, e um IconPixmap
   big      IconPixmap de 22 e de 44 pixels
+  white    como o path, com um ícone quase branco (um anel), como os feitos para barra escura
   long     o menu tem um texto muito comprido
   systheme IconThemePath de uma pasta vazia, com um IconName do tema do sistema
   symbolic IconThemePath com um ícone -symbolic vermelho
@@ -131,7 +132,17 @@ checked = [False]
 color = [0]
 
 
+def ring(side):
+    """Um anel branco sobre o nada, em ARGB."""
+    half = (side - 1) / 2
+    far = lambda x, y: ((x - half) ** 2 + (y - half) ** 2) ** 0.5
+    return b"".join(b"\xff\xff\xff\xff" if 0.5 * half < far(x, y) <= half else bytes(4)
+                    for y in range(side) for x in range(side))
+
+
 def pixmap():
+    if mode == "white":
+        return GLib.Variant("a(iiay)", [(22, 22, ring(22))])
     rgb = [(255, 0, 0), (0, 255, 0)][color[0]]
     sides = (22, 44) if mode == "big" else (22,)
     return GLib.Variant("a(iiay)", [(n, n, bytes((255, *rgb)) * (n * n)) for n in sides])

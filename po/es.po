@@ -4022,6 +4022,14 @@ msgstr "Las animaciones necesitan SwayFX 0.6 o más reciente"
 msgid "With square corners, the default %s counts as 0"
 msgstr "Con las esquinas rectas, el valor predeterminado %s cuenta como 0"
 
+#: rust/theme-app/src/page.rs
+msgid "Mixed"
+msgstr "Mixto"
+
+#: rust/theme-app/src/page.rs
+msgid "Light windows; dark bar, dock and popups"
+msgstr "Ventanas claras; barra, dock y ventanas emergentes oscuras"
+
 #: rust/theme/src/local_conf.rs
 msgid ""
 "Settings for this machine only: shortcuts, displays, keyboard, mouse and apps. Sway reads this file\n"

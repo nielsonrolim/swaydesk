@@ -195,7 +195,8 @@ pub(crate) struct Page {
     info: gtk4::InfoBar,
     info_label: gtk4::Label,
     preview: Rc<preview::Preview>,
-    style_buttons: Vec<(Style, gtk4::ToggleButton)>,
+    /// Os botões Claro, Misto e Escuro: o estilo do tema e, no claro, se os componentes também
+    style_buttons: Vec<(Style, bool, gtk4::ToggleButton)>,
     style_note: gtk4::Label,
     /// O aviso do adw-gtk3 com o snapd-desktop-integration, enquanto ele está escolhido (antes de Aplicar)
     snap_note: gtk4::Label,
@@ -353,7 +354,11 @@ impl Page {
         toggles.add_css_class("linked");
         toggles.add_css_class("theme-style");
         let mut style_buttons = Vec::new();
-        for (style, text, icon) in [(Style::Light, tr("Light"), "weather-clear-symbolic"), (Style::Dark, tr("Dark"), "weather-clear-night-symbolic")] {
+        for (style, light, text, icon) in [
+            (Style::Light, true, tr("Light"), "weather-clear-symbolic"),
+            (Style::Light, false, tr("Mixed"), "weather-few-clouds-symbolic"),
+            (Style::Dark, false, tr("Dark"), "weather-clear-night-symbolic"),
+        ] {
             let button = gtk4::ToggleButton::new();
             let inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
             inner.append(&gtk4::Image::from_icon_name(icon));
@@ -363,7 +368,7 @@ impl Page {
             // anunciaria um botão sem nome
             button.update_property(&[gtk4::accessible::Property::Label(&text)]);
             toggles.append(&button);
-            style_buttons.push((style, button));
+            style_buttons.push((style, light, button));
         }
         style_row.append(&toggles);
         let style_note = gtk4::Label::new(None);
@@ -672,9 +677,9 @@ impl Page {
             None => self.root.add_controller(keys),
         }
 
-        for (style, button) in &self.style_buttons {
-            let style = *style;
-            let toggled = self.with(move |w, active: bool| w.on_style_toggled(style, active));
+        for (style, light, button) in &self.style_buttons {
+            let (style, light) = (*style, *light);
+            let toggled = self.with(move |w, active: bool| w.on_style_toggled(style, light, active));
             button.connect_toggled(move |b| toggled(b.is_active()));
         }
         let color = self.with(|w, ()| w.on_color_selected());
@@ -811,6 +816,7 @@ impl Page {
         choice.custom = self.current_custom.borrow().clone();
         choice.load(&current, &color, self.current_auto.get());
         choice.load_icons(&self.current_icons.borrow());
+        choice.load_light(self.config.borrow().light_components);
     }
 
     /// Os temas de ícones da lista, de novo (um instalado com a janela aberta). A escolha fica, se ainda existe.
@@ -849,7 +855,7 @@ impl Page {
     fn papirus_for_window(&self) -> String {
         let fg = self.root.color();
         let light_text = 0.299 * fg.red() + 0.587 * fg.green() + 0.114 * fg.blue() > 0.5;
-        let wanted = sf::icons_for_style(if light_text { Style::Dark } else { Style::Light });
+        let wanted = sf::icons_for_style(if light_text { Style::Dark } else { Style::Light }, true);
         if dc::icons_installed(wanted) { wanted.to_string() } else { sp::THEMES.iter().find(|n| dc::icons_installed(n)).unwrap_or(&wanted).to_string() }
     }
 
@@ -951,6 +957,7 @@ impl Page {
         let auto = self.current_auto.get();
         let color = if auto { String::new() } else { self.current_color.borrow().clone() };
         (Some(self.wanted.borrow().clone()), color, auto, self.current_icons.borrow().clone()) == self.choice.borrow().key()
+            && self.choice.borrow().wanted_light().is_none()
     }
 
     /// Uma mudança de fora (terminal, config editado). Se a escolha era a aplicada, ela acompanha: senão
@@ -983,6 +990,7 @@ impl Page {
             choice.custom = self.current_custom.borrow().clone().or(picked);
             choice.follow(&current, &color, self.current_auto.get());
             choice.follow_icons(&icons);
+            choice.follow_light(self.config.borrow().light_components);
         }
         self.refresh(false);
     }
@@ -1056,14 +1064,23 @@ impl Page {
             }
         }
         let name = family_name.clone().or_else(|| other.clone()).unwrap_or_default();
-        for (s, button) in &self.style_buttons {
-            let available = self.choice.borrow().has_style(*s);
-            button.set_active(*s == style);
+        let light = self.choice.borrow().light;
+        let mixed = style == Style::Light && !light;
+        for (s, l, button) in &self.style_buttons {
+            let available = self.choice.borrow().offers(*s);
+            button.set_active(*s == style && (*s == Style::Dark || *l == light));
             button.set_sensitive(available && !self.applying.get());
             let tip = (!available).then(|| fill(&tr("%(theme)s has no %(style)s version"), &[("theme", &name), ("style", &s.label())]));
             button.set_tooltip_text(tip.as_deref());
         }
-        self.style_note.set_text(&if has_family { String::new() } else { tr("This theme has a fixed style") });
+        let mut notes = Vec::new();
+        if !has_family {
+            notes.push(tr("This theme has a fixed style"));
+        }
+        if mixed {
+            notes.push(tr("Light windows; dark bar, dock and popups"));
+        }
+        self.style_note.set_text(&notes.join(" · "));
         // Com o interruptor ligado, as amostras ficam esmaecidas, com a cor do papel marcada (se ela está entre
         // elas); continuam clicáveis: escolher uma desliga o modo
         self.auto_switch.set_active(auto);
@@ -1117,7 +1134,8 @@ impl Page {
         self.snap_note.set_visible(snap.is_some());
         let chosen = theme.as_ref().and_then(|t| self.themes.borrow().get(t).cloned());
         let icons = chosen.as_ref().map_or_else(|| "?".to_string(), |t| self.icons_for(t));
-        self.preview.set_choice(theme.clone(), style, &accent, &color, &icons);
+        let light_bar = style == Style::Light && swaydesk_common::gtk_theme::lit(theme.as_deref().unwrap_or_default(), light);
+        self.preview.set_choice(theme.clone(), style, light_bar, &accent, &color, &icons);
         // A cor das pastas só com o Papirus: com outros ícones, a nota diz que a cor muda só o destaque
         let papirus_icons = sp::is_papirus(&icons);
         let icons_label = self.icons_display(&icons);
@@ -1142,14 +1160,17 @@ impl Page {
     /// Os ícones que o apply vai gravar: os escolhidos na lista ou, sem mudança nela, os que a troca de tema dá.
     /// Guardados por tema: o refresh roda a cada tecla da busca.
     fn icons_for(&self, chosen: &Theme) -> String {
+        // O fundo que os componentes ficam com o tema, e não só o modo escolhido
+        let light = swaydesk_common::gtk_theme::lit(&chosen.name, self.choice.borrow().light);
         if let Some(wanted) = self.choice.borrow().wanted_icons() {
-            return st::resolve_icons(&wanted, chosen).unwrap_or(wanted);
+            return st::resolve_icons(&wanted, chosen, light).unwrap_or(wanted);
         }
-        if let Some(icons) = self.icons_cache.borrow().get(&chosen.name) {
+        let key = format!("{}\n{light}", chosen.name);
+        if let Some(icons) = self.icons_cache.borrow().get(&key) {
             return icons.clone();
         }
-        let icons = st::chosen_icons(chosen, &self.config.borrow());
-        self.icons_cache.borrow_mut().insert(chosen.name.clone(), icons.clone());
+        let icons = st::chosen_icons(chosen, &self.config.borrow(), light);
+        self.icons_cache.borrow_mut().insert(key, icons.clone());
         icons
     }
 
@@ -1220,12 +1241,16 @@ impl Page {
         self.refresh(false);
     }
 
-    fn on_style_toggled(&self, style: Style, active: bool) {
+    fn on_style_toggled(&self, style: Style, light: bool, active: bool) {
         if self.updating.get() {
             return;
         }
         if !self.applying.get() && active {
-            self.choice.borrow_mut().style = style;
+            let mut choice = self.choice.borrow_mut();
+            choice.style = style;
+            if style == Style::Light {
+                choice.light = light;
+            }
         }
         self.refresh(false);
     }
@@ -1321,7 +1346,7 @@ impl Page {
         self.applying.set(true);
         self.spinner.start();
         self.update_buttons();
-        for (_, button) in &self.style_buttons {
+        for (_, _, button) in &self.style_buttons {
             button.set_sensitive(false);
         }
         #[allow(deprecated)]

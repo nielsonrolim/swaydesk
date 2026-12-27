@@ -265,7 +265,7 @@ def parse_config(data):
     # O turned_on e o accent_auto_set saem do parse: não são chaves do arquivo
     known = {f.name for f in fields(Config)} - {"turned_on", "accent_auto_set"}
     for key, value in data.items():
-        if key in ("auto_tiling_workspaces", "primary_monitor"):  # só a versão Rust as usa (o Python está congelado)
+        if key in ("auto_tiling_workspaces", "primary_monitor", "light_components"):  # só a versão Rust as usa (o Python está congelado)
             continue
         if key not in known:
             warnings.append(f"config: unknown option: {key}")

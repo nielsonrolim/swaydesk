@@ -12,7 +12,7 @@ pub const TEXT_FONT: &str = "Noto Sans";
 pub const ICON_FONT: &str = "Symbols Nerd Font";
 // As mesmas chaves do Config do desktop_config.py
 const KNOWN: &[&str] = &[
-    "locale", "weather_location", "holidays", "accent", "accent_auto", "gtk_theme", "icon_theme", "folder_color", "file_manager", "terminal",
+    "locale", "weather_location", "holidays", "accent", "accent_auto", "light_components", "gtk_theme", "icon_theme", "folder_color", "file_manager", "terminal",
     "components", "enabled", "effects", "shortcuts", "power_profiles_in_system", "cursor_size", "cursor_theme", "corners",
     "component_opacity",
     "lock_after", "screen_off_after", "suspend_after", "auto_tiling",
@@ -106,6 +106,8 @@ pub struct Config {
     /// A cidade do tempo, como "São Paulo"; vazio: o wttr.in usa a do IP
     pub weather_location: String,
     pub gtk_theme: String,
+    /// Com um tema claro, se os componentes também ficam claros (o modo Claro); sem a chave, escuros (o Misto)
+    pub light_components: bool,
     pub icon_theme: String,
     /// A cor das pastas do Papirus, como "teal"; vazio: a mais perto do destaque
     pub folder_color: String,
@@ -342,6 +344,7 @@ impl Default for Config {
             holidays: String::new(),
             weather_location: String::new(),
             gtk_theme: "Mint-Y-Dark-Teal".to_string(),
+            light_components: false,
             icon_theme: "Papirus-Dark".to_string(),
             folder_color: String::new(),
             file_manager: String::new(),
@@ -539,6 +542,13 @@ pub fn parse_config(text: &str) -> (Config, Vec<String>) {
                     *config.idle_slot(key).expect("an idle key") = *n as u32;
                 }
                 _ => warnings.push(format!("config: invalid {key} (use 0 to 1440 minutes; 0 is never)")),
+            }
+            continue;
+        }
+        if key == "light_components" {
+            match value.as_bool() {
+                Some(light) => config.light_components = light,
+                None => warnings.push("config: invalid value in light_components (use true or false)".to_string()),
             }
             continue;
         }
@@ -1644,6 +1654,18 @@ mod tests {
         assert_eq!(config.corners, "round");
         assert_eq!(warnings, ["config: invalid corners: oval (use round or square)"]);
         assert_eq!(parse_config("corners = 0").1, ["config: invalid value in corners"]);
+    }
+
+    #[test]
+    fn light_components_is_off_without_the_key() {
+        assert!(!parse_config("").0.light_components);
+        for (value, expected) in [("true", true), ("false", false)] {
+            let (config, warnings) = parse_config(&format!("light_components = {value}"));
+            assert_eq!((config.light_components, warnings.len()), (expected, 0));
+        }
+        let (config, warnings) = parse_config("light_components = \"yes\"");
+        assert!(!config.light_components);
+        assert_eq!(warnings, ["config: invalid value in light_components (use true or false)"]);
     }
 
     #[test]

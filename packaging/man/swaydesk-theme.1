@@ -27,10 +27,13 @@ cursor [SIZE]
 effects [KEY VALUE]
 .br
 .B swaydesk\-theme
+components [light|dark]
+.br
+.B swaydesk\-theme
 set THEME [\-\-accent #RRGGBB] [\-\-folders COLOR] [\-\-icons ICONS] [\-\-auto | \-\-no\-auto]
 .br
 .B swaydesk\-theme
-pick FAMILY light|dark COLOR [\-\-icons ICONS] [\-\-auto | \-\-no\-auto]
+pick FAMILY light|mixed|dark COLOR [\-\-icons ICONS] [\-\-auto | \-\-no\-auto]
 .br
 .B swaydesk\-theme
 accent\-auto [\-\-print]
@@ -90,8 +93,14 @@ unknown key or a value outside the key's range exits 2 and changes nothing.
 .B set THEME
 Use the GTK theme THEME; \-\-accent sets the accent color and \-\-folders the Papirus folder color. Changing the theme or the color keeps an icon theme that is not Papirus; Papirus follows the style of the theme, and the icons that came with the previous theme follow the new one.
 .TP
-.B pick FAMILY light|dark COLOR
-Use the theme of FAMILY in the light or dark style with COLOR.
+.B pick FAMILY light|mixed|dark COLOR
+Use the theme of FAMILY with COLOR. light: the light theme, with the bar, the dock and the popups light too. mixed: the light theme, with them dark. dark: the dark theme. light and mixed set light_components in config.toml; dark leaves it as it is.
+.TP
+.B components
+Print light or dark: what light_components says about the bar, the dock and the popups. With a dark theme they are dark either way; the lock and login screens are always dark.
+.TP
+.B components light|dark
+Set light_components and apply it, without changing the theme; icon_theme follows it (Papirus\-Light with light components). set never changes the key.
 .TP
 .B \-\-icons ICONS
 With set or pick: use the icon theme ICONS, as the icons command does, instead of the ones the theme change would keep.

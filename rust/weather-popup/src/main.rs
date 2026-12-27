@@ -27,6 +27,7 @@ const CSS: &str = r#"
 .hour   { font-size: 12px; }
 .h, .d  { color: $dim-card; }
 .small-icon { font-size: 18px; }
+.icon, .small-icon { filter: $emoji-filter; }
 .rain   { color: @accent_text_card; font-size: 11px; }
 .day    { font-size: 13px; }
 .today  { color: $fg-strong; font-weight: bold; }

@@ -965,6 +965,10 @@ fn blur_mode(argv0: &str, args: &[String]) -> Option<Result<(), ()>> {
 fn lock_css(palette: &config::Palette) -> String {
     let mut palette = palette.clone();
     palette.look.opacity = None;
+    // O cartão do bloqueio fica sobre o papel de parede, escuro também no modo Claro; um tema escuro continua com o dele
+    if palette.look.light() {
+        palette.look.base = swaydesk_common::tokens::BASE;
+    }
     swaydesk_common::tokens::expand_for(&format!("{}{CSS}", config::accent_css(&palette)), palette.look)
 }
 
@@ -1243,6 +1247,25 @@ mod tests {
 #[cfg(test)]
 mod css_tests {
     use super::*;
+
+    #[test]
+    fn the_lock_stays_dark_in_the_light_mode() {
+        let dark = config::palette(&config::Config::default());
+        let mut light = dark.clone();
+        light.look.base = [246, 245, 244];
+        let mut usual = dark.clone();
+        usual.look.base = swaydesk_common::tokens::BASE;
+        assert_eq!(lock_css(&light), lock_css(&usual));
+    }
+
+    #[test]
+    fn the_lock_keeps_the_background_of_a_dark_theme() {
+        let mut palette = config::palette(&config::Config::default());
+        palette.look.base = swaydesk_common::tokens::BASE;
+        let usual = lock_css(&palette);
+        palette.look.base = [56, 60, 74];
+        assert_ne!(lock_css(&palette), usual);
+    }
 
     #[test]
     fn the_password_field_ignores_the_component_opacity() {

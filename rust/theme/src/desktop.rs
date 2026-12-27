@@ -113,12 +113,20 @@ pub fn icons_wrapper_base() -> Option<String> {
     ini_value(&text, ICONS_BASE_KEY)
 }
 
+const LIGHT_PANEL_PAPIRUS: &str = "Papirus-Light";
+
 pub fn icons_installed(name: &str) -> bool {
     icon_dirs().iter().any(|base| base.join(name).join("index.theme").is_file())
 }
 
-/// O tema de ícones da config ou, se ele não estiver instalado, o primeiro de FALLBACK_ICON_THEMES que estiver.
+/// O tema de ícones da config ou, se ele não estiver instalado, o primeiro de FALLBACK_ICON_THEMES que estiver. Com os
+/// componentes claros, um Papirus é o Papirus-Light (ícones de painel escuros), também com o light_components escrito
+/// à mão, sem o sway-theme ter trocado o icon_theme.
 pub fn installed_icon_theme(config: &Config) -> String {
+    let lit = || config.look().light() && icons_installed(LIGHT_PANEL_PAPIRUS);
+    if crate::papirus::is_papirus(&config.icon_theme) && lit() {
+        return LIGHT_PANEL_PAPIRUS.to_string();
+    }
     if icons_installed(&config.icon_theme) {
         return config.icon_theme.clone();
     }
@@ -186,8 +194,9 @@ pub fn render_template(name: &str, colors: &Palette, config: &Config) -> std::io
 
 fn fill_named(name: &str, text: String, colors: &Palette, config: &Config) -> String {
     let mut colors = colors.clone();
-    // O fundo do terminal não é de um componente
-    if name == "kitty-theme.conf" {
+    // O fundo do terminal não é de um componente, e os bloqueios ficam escuros também no modo Claro. O tema do
+    // rofi segue o modo
+    if name == "kitty-theme.conf" || (name != "rofi.rasi" && colors.look.light()) {
         colors.look.base = tokens::BASE;
     }
     fill_template(text, &colors, config)
@@ -200,6 +209,10 @@ fn fill_template(mut text: String, colors: &Palette, config: &Config) -> String 
         text = text.replace(&format!("{{{{{key}}}}}"), value.trim_start_matches('#'));
     }
     let look = tokens::Look { square: config.corners == "square", base: colors.look.base, ..Default::default() };
+    // O texto e a borda do rofi são claros: num fundo claro, escuros. Antes dos fundos, que podem ser um #e8e8e8
+    if look.light() {
+        text = text.replace("#e8e8e8", "#202020").replace("#ffffff10", "#0000003d");
+    }
     // Os fundos escritos no modelo do rofi e no do gtklock, que o Python também lê: trocados num fundo de outro tema
     if look.base != tokens::BASE {
         let greys = [("#2e2e33", "$bg-menu"), ("#38383d", "$bg-card"), ("#3a3a40", "$bg-card"), ("#8a8a8f", "$dim-card")];
@@ -730,6 +743,13 @@ fn waybar_accent_css(colors: &Palette, config: &Config) -> String {
         let hover = tokens::expand_for("$bg-hover", tokens::Look { opacity: None, ..look });
         css.push_str(&format!("{BAR} #workspaces button:hover:not(.focused):not(.urgent) {{ background: {hover}; }}\n"));
     }
+    // Num fundo claro, o texto claro do style.css sumiria (o #dadada dele nos demais, como o urgente, fica)
+    if look.light() {
+        let fg = tokens::expand_for("$fg", look);
+        css.push_str(&format!("{BAR} {{ color: {fg}; }}\n"));
+        css.push_str(&format!("{BAR} #workspaces button:not(.focused):not(.urgent) {{ color: {fg}; }}\n"));
+        css.push_str(&format!("{BAR} #mode {{ color: @on_accent; }}\n"));
+    }
     if config.component_opacity.is_some() || themed {
         // Sem o component_opacity, os 90% do style.css
         css.push_str(&format!("{BAR} {{ background: {}; }}\n", look.panel(config.component_opacity.unwrap_or(90))));
@@ -1159,6 +1179,39 @@ mod tests {
     }
 
     #[test]
+    fn in_the_light_mode_rofi_turns_light_and_the_lock_templates_stay_dark() {
+        let config = Config::default();
+        let mut colors = swaydesk_common::config::palette(&config);
+        colors.look.base = [246, 245, 244];
+        let dark = "bg: #2e2e33f7; field: #3a3a40; border: #ffffff10; fg: #e8e8e8; dim: #8a8a8f;";
+        let rofi = fill_named("rofi.rasi", dark.into(), &colors, &config);
+        for old in ["#2e2e33", "#3a3a40", "#ffffff10", "#e8e8e8", "#8a8a8f"] {
+            assert!(!rofi.contains(old), "{old}: {rofi}");
+        }
+        assert!(rofi.contains("field: #ffffff;") && rofi.contains("border: #0000003d;") && rofi.contains("fg: #202020;"), "{rofi}");
+        // O gtklock e o swaylock ficam sobre o papel de parede, com o texto claro
+        for name in ["gtklock.css", "swaylock.conf"] {
+            let mut usual = colors.clone();
+            usual.look.base = tokens::BASE;
+            let text = "a { background: #38383d; color: #ffffff; }";
+            assert_eq!(fill_named(name, text.into(), &colors, &config), fill_named(name, text.into(), &usual, &config));
+        }
+    }
+
+    #[test]
+    fn the_lock_templates_keep_the_background_of_a_dark_theme() {
+        let config = Config::default();
+        let mut colors = swaydesk_common::config::palette(&config);
+        let text = "a { background: $bg-card; }";
+        for name in ["gtklock.css", "swaylock.conf"] {
+            colors.look.base = tokens::BASE;
+            let usual = fill_named(name, text.into(), &colors, &config);
+            colors.look.base = [56, 60, 74];
+            assert_ne!(fill_named(name, text.into(), &colors, &config), usual, "{name}");
+        }
+    }
+
+    #[test]
     fn the_rofi_theme_follows_the_corners() {
         let template = include_str!("../../../home/.local/share/sway-desktop/templates/rofi.rasi");
         let radii = |text: &str| -> Vec<String> {
@@ -1213,6 +1266,23 @@ mod tests {
         let look = swaydesk_common::tokens::Look { base: colors.look.base, ..Default::default() };
         assert_eq!(dim, format!("dim: {};", swaydesk_common::tokens::expand_for("$dim-card", look)));
         assert_ne!(dim, "dim: #8a8a8f;");
+    }
+
+    #[test]
+    fn on_a_light_base_waybar_gets_dark_text_too() {
+        let config = Config::default();
+        let mut colors = palette(&config);
+        colors.look.base = [246, 245, 244];
+        let css = waybar_accent_css(&colors, &config);
+        let fg = swaydesk_common::tokens::expand_for("$fg", swaydesk_common::tokens::Look { base: colors.look.base, ..Default::default() });
+        assert_eq!(fg, "#303030");
+        for rule in [format!("\nwindow#waybar:not(.no-opacity) {{ color: {fg}; }}\n"),
+                     format!("\nwindow#waybar:not(.no-opacity) #workspaces button:not(.focused):not(.urgent) {{ color: {fg}; }}\n"),
+                     "\nwindow#waybar:not(.no-opacity) #mode { color: @on_accent; }\n".to_string()] {
+            assert!(css.contains(&rule), "{rule}: {css}");
+        }
+        colors.look.base = [34, 34, 38];
+        assert!(!waybar_accent_css(&colors, &config).contains(&format!("color: {fg}")));
     }
 
     #[test]

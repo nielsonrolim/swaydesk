@@ -317,6 +317,25 @@ reopen() {  # fecha o app e o abre de novo
   pid=$(pgrep -n -f "swaydesk-theme-app|sway-theme-app")
 }
 if [ "$impl" = rust ]; then
+# Claro e Misto pelos botões do Estilo, com o Aplicar
+printf 'gtk_theme = "Mint-Y-Dark-Teal"\n' > "$HOME/.config/swaydesk/config.toml"
+reopen
+pointer move $((wx + 355)) $((wy + 311)) sleep 100 click sleep 500  # o Claro
+apply_and_wait 'light_components = true'
+shot 19-claro
+if config | grep -qx 'light_components = true' && config | grep -qx 'gtk_theme = "Mint-Y-Teal"'; then
+  ok "o Claro e o Aplicar gravam o tema claro com os componentes claros"
+else
+  fail "o Claro não foi gravado: $(config)"
+fi
+pointer move $((wx + 430)) $((wy + 311)) sleep 100 click sleep 500  # o Misto
+apply_and_wait 'light_components = false'
+shot 20-misto
+if config | grep -qx 'light_components = false' && config | grep -qx 'gtk_theme = "Mint-Y-Teal"'; then
+  ok "o Misto e o Aplicar deixam o tema claro e os componentes escuros"
+else
+  fail "o Misto não foi gravado: $(config)"
+fi
 printf 'gtk_theme = "Arc-Dark"\n\n# os efeitos\n[effects]\ncorner_radius = 10  # os cantos\n' > "$HOME/.config/swaydesk/config.toml"
 swayfx=1 swayfx_version=0.6
 reopen

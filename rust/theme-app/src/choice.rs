@@ -23,8 +23,8 @@ pub fn matches(names: &[String], text: &str) -> bool {
 /// ícones escolhidos na lista (o --icons), só quando mudaram; sem eles, a troca de tema mantém os de antes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
-    Pick { family: String, style: Style, color: String, auto: Option<bool>, icons: Option<String> },
-    Set { theme: String, accent: String, color: String, auto: Option<bool>, icons: Option<String> },
+    Pick { family: String, style: Style, color: String, auto: Option<bool>, icons: Option<String>, light: Option<bool> },
+    Set { theme: String, accent: String, color: String, auto: Option<bool>, icons: Option<String>, light: Option<bool> },
 }
 
 pub struct Choice {
@@ -33,6 +33,9 @@ pub struct Choice {
     pub family: Option<Family>,
     pub other: Option<String>,
     pub style: Style,
+    /// Com um tema claro, o modo Claro (componentes claros) em vez do Misto; e o do config (light_components)
+    pub light: bool,
+    pub loaded_light: bool,
     /// A cor do Papirus escolhida à mão (com o auto, a que volta ao desligar o interruptor)
     pub color: String,
     /// A cor do papel de parede (o interruptor ligado)
@@ -127,6 +130,8 @@ impl Choice {
             family: None,
             other: None,
             style: Style::Dark,
+            light: false,
+            loaded_light: false,
             color,
             auto: false,
             auto_inferred: false,
@@ -223,6 +228,30 @@ impl Choice {
         self.loaded = fresh;
         self.loaded_theme = theme_name.to_string();
         self.loaded_name = self.color_name();
+    }
+
+    /// O light_components em uso: a escolha começa nele.
+    pub fn load_light(&mut self, light: bool) {
+        self.light = light;
+        self.loaded_light = light;
+    }
+
+    /// O light_components mudou por fora: a escolha acompanha, a não ser que a pessoa já tenha mexido no modo.
+    pub fn follow_light(&mut self, light: bool) {
+        if self.light == self.loaded_light {
+            self.light = light;
+        }
+        self.loaded_light = light;
+    }
+
+    /// O light_components a gravar no apply: só com um tema claro, quando o modo mudou.
+    pub fn wanted_light(&self) -> Option<bool> {
+        (self.style == Style::Light && self.light != self.loaded_light).then_some(self.light)
+    }
+
+    /// Se o botão do estilo pode ser escolhido: os da família e, num tema de fora claro, o claro (Claro ou Misto).
+    pub fn offers(&self, style: Style) -> bool {
+        self.has_style(style) || (self.family.is_none() && self.other.is_some() && style == Style::Light && self.style == Style::Light)
     }
 
     /// Os ícones em uso (a entrada da lista): a escolha começa neles.
@@ -373,10 +402,11 @@ impl Choice {
     pub fn action(&self) -> Option<Action> {
         let (name, icons) = (self.color_name(), self.wanted_icons());
         let auto = (!(self.auto_inferred && !self.auto && !self.loaded.auto)).then_some(self.auto);
+        let light = self.wanted_light();
         match (&self.family, &self.other) {
-            (Some(family), _) if !name.is_empty() && !self.is_custom() && self.theme() == self.resolved() => Some(Action::Pick { family: family.name.clone(), style: self.style, color: name, auto, icons }),
-            (Some(_), _) => self.theme().map(|theme| Action::Set { theme, accent: self.accent(), color: name, auto, icons }),
-            (None, Some(theme)) => Some(Action::Set { theme: theme.clone(), accent: self.accent(), color: name, auto, icons }),
+            (Some(family), _) if !name.is_empty() && !self.is_custom() && self.theme() == self.resolved() => Some(Action::Pick { family: family.name.clone(), style: self.style, color: name, auto, icons, light }),
+            (Some(_), _) => self.theme().map(|theme| Action::Set { theme, accent: self.accent(), color: name, auto, icons, light }),
+            (None, Some(theme)) => Some(Action::Set { theme: theme.clone(), accent: self.accent(), color: name, auto, icons, light }),
             _ => None,
         }
     }
@@ -406,7 +436,7 @@ pub fn outcome(theme: &str, result: Result<Applied, Error>) -> (i32, String) {
 /// tema aplicado, o código e a mensagem.
 pub fn apply(action: &Action) -> (String, i32, String) {
     match action {
-        Action::Pick { family, style, color, auto, icons } => match st::locked(|| st::pick(family, *style, color, *auto, icons.as_deref())).and_then(|r| r) {
+        Action::Pick { family, style, color, auto, icons, light } => match st::locked(|| st::pick(family, *style, color, *auto, icons.as_deref(), *light)).and_then(|r| r) {
             Ok((theme, applied)) => {
                 let (code, message) = outcome(&theme, Ok(applied));
                 (theme, code, message)
@@ -416,8 +446,8 @@ pub fn apply(action: &Action) -> (String, i32, String) {
                 (family.clone(), code, message)
             }
         },
-        Action::Set { theme, accent, color, auto, icons } => {
-            let result = st::locked(|| st::apply(theme, Some(accent), Some(color), None, *auto, icons.as_deref())).and_then(|r| r);
+        Action::Set { theme, accent, color, auto, icons, light } => {
+            let result = st::locked(|| st::apply(theme, Some(accent), Some(color), None, *auto, icons.as_deref(), *light)).and_then(|r| r);
             let (code, message) = outcome(theme, result);
             (theme.clone(), code, message)
         }
@@ -455,6 +485,48 @@ mod tests {
     }
 
     #[test]
+    fn the_components_key_is_asked_only_when_the_mode_of_a_light_theme_changes() {
+        let mut c = choice();
+        c.load("Mint-Y-Teal", "teal", false);
+        c.load_light(false);
+        // Misto, sem a chave: nada a gravar
+        assert_eq!(c.wanted_light(), None);
+        c.light = true;
+        assert_eq!(c.wanted_light(), Some(true));
+        assert!(matches!(c.action(), Some(Action::Pick { light: Some(true), .. } | Action::Set { light: Some(true), .. })));
+        // Escuro não toca na chave
+        c.style = Style::Dark;
+        assert_eq!(c.wanted_light(), None);
+        // Do escuro para o Misto com a chave ligada: grava o false
+        c.load("Mint-Y-Dark-Teal", "teal", false);
+        c.load_light(true);
+        (c.style, c.light) = (Style::Light, false);
+        assert_eq!(c.wanted_light(), Some(false));
+    }
+
+    #[test]
+    fn a_change_of_mode_from_outside_is_followed_unless_the_person_chose_one() {
+        let mut c = choice();
+        c.load("Mint-Y-Teal", "teal", false);
+        c.load_light(false);
+        c.follow_light(true);
+        assert_eq!((c.light, c.wanted_light()), (true, None));
+        c.light = false;
+        c.follow_light(true);
+        assert_eq!((c.light, c.wanted_light()), (false, Some(false)));
+    }
+
+    #[test]
+    fn a_fixed_light_theme_offers_light_and_mixed() {
+        let mut c = Choice::new(vec![mint()], vec![theme("Arc", false, None), theme("Arc-Dark", true, None)], &["teal".into()]);
+        let others = c.others.clone();
+        c.pick_other(&others[0]);
+        assert!(c.offers(Style::Light) && !c.offers(Style::Dark));
+        c.pick_other(&others[1]);
+        assert!(!c.offers(Style::Light) && !c.offers(Style::Dark));
+    }
+
+    #[test]
     fn an_untouched_choice_keeps_the_applied_variant() {
         // sway-theme set Mint-Y-Dark-Teal com o modo automático ligado e um papel azul: a variante não é a mais
         // perto do papel. A janela abre sem mudança (a variante fica), e mexer só nos ícones também a mantém
@@ -465,7 +537,7 @@ mod tests {
         assert_eq!(c.key(), (Some("Mint-Y-Dark-Teal".into()), String::new(), true, String::new()));
         assert_eq!(
             c.action(),
-            Some(Action::Set { theme: "Mint-Y-Dark-Teal".into(), accent: papirus_color("blue").unwrap().into(), color: "blue".into(), auto: Some(true), icons: None })
+            Some(Action::Set { theme: "Mint-Y-Dark-Teal".into(), accent: papirus_color("blue").unwrap().into(), color: "blue".into(), auto: Some(true), icons: None, light: None })
         );
         // Outro estilo e de volta: nada mexido
         c.style = Style::Light;
@@ -510,12 +582,12 @@ mod tests {
         // Aplicar de novo (outro estilo, outra família) mantém o hex e as pastas: um set, não um pick
         assert_eq!(
             c.action(),
-            Some(Action::Set { theme: "Mint-Y-Dark-Blue".into(), accent: "#1060d0".into(), color: "blue".into(), auto: Some(false), icons: None })
+            Some(Action::Set { theme: "Mint-Y-Dark-Blue".into(), accent: "#1060d0".into(), color: "blue".into(), auto: Some(false), icons: None, light: None })
         );
         c.pick_other(&theme("Arc-Dark", true, None));
         assert_eq!(
             c.action(),
-            Some(Action::Set { theme: "Arc-Dark".into(), accent: "#1060d0".into(), color: "blue".into(), auto: Some(false), icons: None })
+            Some(Action::Set { theme: "Arc-Dark".into(), accent: "#1060d0".into(), color: "blue".into(), auto: Some(false), icons: None, light: None })
         );
         // A chave distingue a cor própria da amostra das pastas
         let custom_key = c.key();
@@ -572,7 +644,7 @@ mod tests {
         assert_eq!((c.family.is_none(), c.other.as_deref(), c.style), (true, Some("Arc-Dark"), Style::Dark));
         assert_eq!(
             c.action(),
-            Some(Action::Set { theme: "Arc-Dark".into(), accent: papirus_color("blue").unwrap().into(), color: "blue".into(), auto: Some(false), icons: None })
+            Some(Action::Set { theme: "Arc-Dark".into(), accent: papirus_color("blue").unwrap().into(), color: "blue".into(), auto: Some(false), icons: None, light: None })
         );
     }
 
@@ -593,7 +665,7 @@ mod tests {
         assert!(c.theme().is_some());
         assert!(!c.exact());
         assert_eq!(c.key(), (c.theme(), "red".to_string(), false, String::new()));
-        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "red".into(), auto: Some(false), icons: None }));
+        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "red".into(), auto: Some(false), icons: None, light: None }));
     }
 
     #[test]
@@ -603,7 +675,7 @@ mod tests {
         c.wallpaper = Some(Some("blue"));
         assert_eq!((c.color_name().as_str(), c.accent()), ("blue", papirus_color("blue").unwrap().to_string()));
         assert_eq!(c.theme().as_deref(), Some("Mint-Y-Dark-Blue"));
-        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "blue".into(), auto: Some(true), icons: None }));
+        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "blue".into(), auto: Some(true), icons: None, light: None }));
         // A cor escolhida à mão fica guardada, e a chave não a compara
         assert_eq!(c.color, "teal");
         assert_eq!(c.key(), (Some("Mint-Y-Dark-Blue".into()), String::new(), true, String::new()));
@@ -614,18 +686,18 @@ mod tests {
             assert!(!c.exact());
             assert_eq!(
                 c.action(),
-                Some(Action::Set { theme: "Mint-Y-Dark-Teal".into(), accent: DEFAULT_ACCENT.into(), color: String::new(), auto: Some(true), icons: None })
+                Some(Action::Set { theme: "Mint-Y-Dark-Teal".into(), accent: DEFAULT_ACCENT.into(), color: String::new(), auto: Some(true), icons: None, light: None })
             );
         }
         // Desligado: volta a cor à mão, e o Aplicar desliga o modo
         c.auto = false;
-        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "teal".into(), auto: Some(false), icons: None }));
+        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "teal".into(), auto: Some(false), icons: None, light: None }));
         // Um tema de fora das famílias, com a cor do papel
         c.load("Arc-Dark", "teal", true);
         c.wallpaper = Some(Some("red"));
         assert_eq!(
             c.action(),
-            Some(Action::Set { theme: "Arc-Dark".into(), accent: papirus_color("red").unwrap().into(), color: "red".into(), auto: Some(true), icons: None })
+            Some(Action::Set { theme: "Arc-Dark".into(), accent: papirus_color("red").unwrap().into(), color: "red".into(), auto: Some(true), icons: None, light: None })
         );
     }
 
@@ -672,7 +744,7 @@ mod tests {
         c.wallpaper = Some(Some("blue"));
         c.set_auto(false);
         assert_eq!((c.color.as_str(), c.kept_default), ("blue", false));
-        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "blue".into(), auto: Some(false), icons: None }));
+        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "blue".into(), auto: Some(false), icons: None, light: None }));
         // Sem cor no papel, ou ilegível: fica o destaque padrão exato, não a amostra mais perto
         for reading in [Some(None), None] {
             c.load("Mint-Y-Dark-Teal", "teal", true);
@@ -682,7 +754,7 @@ mod tests {
             assert_eq!((c.color_name().as_str(), c.accent().as_str()), ("", DEFAULT_ACCENT));
             assert_eq!(
                 c.action(),
-                Some(Action::Set { theme: "Mint-Y-Dark-Teal".into(), accent: DEFAULT_ACCENT.into(), color: String::new(), auto: Some(false), icons: None })
+                Some(Action::Set { theme: "Mint-Y-Dark-Teal".into(), accent: DEFAULT_ACCENT.into(), color: String::new(), auto: Some(false), icons: None, light: None })
             );
             assert_eq!(c.key(), (Some("Mint-Y-Dark-Teal".into()), String::new(), false, String::new()));
         }
@@ -725,7 +797,7 @@ mod tests {
         c.style = Style::Light;
         assert_eq!(
             c.action(),
-            Some(Action::Set { theme: "Mint-Y-Teal".into(), accent: DEFAULT_ACCENT.into(), color: String::new(), auto: Some(false), icons: None })
+            Some(Action::Set { theme: "Mint-Y-Teal".into(), accent: DEFAULT_ACCENT.into(), color: String::new(), auto: Some(false), icons: None, light: None })
         );
         // A chave bate com a do aplicado (a cor ""), e qualquer amostra é uma mudança, a mais perto também
         assert_eq!(c.key().1, "");
@@ -744,12 +816,12 @@ mod tests {
         c.load_icons("Yaru");
         // Sem mudança, nada de --icons: a troca de tema decide (os da pessoa ficam, os do tema acompanham)
         assert_eq!(c.wanted_icons(), None);
-        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "teal".into(), auto: Some(false), icons: None }));
+        assert_eq!(c.action(), Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "teal".into(), auto: Some(false), icons: None, light: None }));
         c.icons = "Papirus".into();
         assert_eq!(c.wanted_icons().as_deref(), Some("Papirus"));
         assert_eq!(
             c.action(),
-            Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "teal".into(), auto: Some(false), icons: Some("Papirus".into()) })
+            Some(Action::Pick { family: "Mint-Y".into(), style: Style::Dark, color: "teal".into(), auto: Some(false), icons: Some("Papirus".into()), light: None })
         );
         // A chave muda com os ícones: o Aplicar liga
         assert_eq!(c.key().3, "Papirus");

@@ -15,10 +15,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 use swaydesk_tray_logic::files::{image_format, find_icon, read_regular};
 use swaydesk_tray_logic::item::Pixmap;
+use swaydesk_tray_logic::pale::is_pale;
 
 /// Um ícone de bandeja maior que isto é erro ou abuso.
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_SIDE: i32 = 1024;
+const PALE: &str = "pale";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Source {
@@ -154,6 +156,12 @@ fn load_source(want: &Want, previous: Option<Stamp>) -> Loaded {
 }
 
 fn memory_texture(image: &gtk4::Image, width: i32, height: i32, format: gdk::MemoryFormat, data: Vec<u8>, stride: usize) {
+    // Um desenho quase branco some num fundo claro: a classe deixa o CSS escurecê-lo ali
+    if is_pale(&data, width, height, stride, format == gdk::MemoryFormat::R8g8b8a8) {
+        image.add_css_class(PALE);
+    } else {
+        image.remove_css_class(PALE);
+    }
     let texture = gdk::MemoryTexture::new(width, height, format, &glib::Bytes::from_owned(data), stride);
     image.set_paintable(Some(&texture));
 }
@@ -218,9 +226,11 @@ impl Icon {
     pub fn missing(&self) {
         self.forget_file();
         if self.row {
+            self.image.remove_css_class(PALE);
             return self.image.clear();
         }
         self.drawn(format_args!("missing"));
+        self.image.remove_css_class(PALE);
         self.image.set_icon_name(Some("image-missing"));
     }
 
@@ -235,6 +245,7 @@ impl Icon {
             None => {
                 self.forget_file();
                 self.drawn(format_args!("name {name}"));
+                self.image.remove_css_class(PALE);
                 self.image.set_icon_name(Some(name));
             }
         }
@@ -308,7 +319,10 @@ impl Icon {
                 }
                 match &copy {
                     // Como gicon, e não como paintable: um -symbolic toma a cor do texto
-                    Some(Private(path)) => self.image.set_from_gicon(&gio::FileIcon::new(&gio::File::for_path(Path::new(path)))),
+                    Some(Private(path)) => {
+                        self.image.remove_css_class(PALE);
+                        self.image.set_from_gicon(&gio::FileIcon::new(&gio::File::for_path(Path::new(path))))
+                    }
                     None => {
                         let format = if picture.alpha { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
                         memory_texture(&self.image, picture.width, picture.height, format, picture.data, picture.stride);

@@ -57,6 +57,7 @@ pub const TOKENS: &[(&str, &str)] = &[
     ("line", "rgba(255, 255, 255, 0.06)"), // a borda dos cartões, menus e campos
     ("fill", "#dadada"), // as barras cheias e os botões dos sliders e interruptores
     ("on-fill", "#ffffff"), // o texto sobre um preenchimento forte (aviso, perigo, dica): igual nos dois
+    ("urgent-text", "#dadada"), // o número da área urgente na barra: no escuro, o cinza de sempre
     ("line-strong", "rgba(255, 255, 255, 0.08)"), // os separadores
     ("wash", "rgba(255, 255, 255, 0.06)"), // um realce leve: separador da dock, bloco do workspace
     ("wash-hover", "rgba(255, 255, 255, 0.12)"), // um botão secundário com o mouse em cima
@@ -71,6 +72,8 @@ pub const TOKENS: &[(&str, &str)] = &[
     ("knob-edge", "transparent"), // o contorno dele
     ("knob-off", "#8a8a8f"), // o do interruptor desligado da captura; no escuro é o dim-card (alias)
     ("switch-track", "#38383d"), // o trilho dele; no escuro é o bg-card (alias)
+    ("pale-filter", "none"), // o ícone de bandeja quase branco: num claro, escurecido
+    ("emoji-filter", "none"), // o emoji do tempo: num claro, escurecido (a nuvem é quase branca)
 ];
 
 /// Os valores de partida num fundo claro, para o que não sai do próprio fundo. Os textos da lista LIGHTENED ainda
@@ -104,6 +107,9 @@ const ON_LIGHT: &[(&str, &str)] = &[
     ("warn-card", "#9c6500"),
     ("danger", "#c4121c"),
     ("danger-hover", "#c4121c"),
+    ("pale-filter", "brightness(0.2)"),
+    ("emoji-filter", "brightness(0.65)"),
+    ("urgent-text", "#ffffff"),
 ];
 
 /// Os fundos que o component_opacity muda: todos do mesmo cinza. A tecla desenhada fica dentro de um painel; o login e

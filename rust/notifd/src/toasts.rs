@@ -246,7 +246,7 @@ impl ToastWindow {
             #[allow(deprecated)] // sem substituto no GTK 4.18
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
-        swaydesk_ui::always_dark();
+        swaydesk_ui::follow_look();
         let window = gtk4::Window::new();
         window.init_layer_shell();
         window.set_layer(Layer::Overlay);

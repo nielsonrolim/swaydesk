@@ -51,7 +51,7 @@ fn main() -> glib::ExitCode {
     let css = gtk4::CssProvider::new();
     let config = swaydesk_common::config::load();
     let accent = swaydesk_common::config::accent_css(&swaydesk_common::config::palette(&config));
-    let style = format!("window.tray-bar {{ background: $bg-dock; color: #dadada; }}\n{}", swaydesk_tray::CSS);
+    let style = format!("window.tray-bar {{ background: $bg-dock; color: $fg; }}\n{}", swaydesk_tray::CSS);
     css.load_from_string(&swaydesk_common::tokens::expand_for(&format!("{accent}{style}"), config.look()));
     gtk4::style_context_add_provider_for_display(&display, &css, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
 

@@ -182,7 +182,7 @@ impl PopupWindow {
             #[allow(deprecated)] // sem substituto no GTK 4.18
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
-        always_dark();
+        follow_look();
         if let Some(settings) = gtk4::Settings::default() {
             settings.set_gtk_cursor_blink(false); // a piscada redesenha a janela inteira (lição do drawer)
         }
@@ -900,7 +900,7 @@ pub fn follow_session_theme(settings: &gtk4::Settings) {
     watch_session(settings, true);
 }
 
-/// O follow_session_theme, com ou sem o color-scheme (as superfícies sempre escuras não o seguem)
+/// O follow_session_theme, com ou sem o color-scheme (as superfícies dos componentes, escuras ou claras pelo tema da config, não o seguem)
 fn watch_session(settings: &gtk4::Settings, follow_scheme: bool) {
     const SCHEMA: &str = "org.gnome.desktop.interface";
     let Some(schema) = gtk4::gio::SettingsSchemaSource::default().and_then(|s| s.lookup(SCHEMA, true)) else {
@@ -945,17 +945,61 @@ fn watch_session(settings: &gtk4::Settings, follow_scheme: bool) {
     std::mem::forget(interface);
 }
 
-/// As superfícies sempre escuras do desktop (os popups da barra, os modais, a dock, os avisos, a grade, o OSD e o
-/// Alt+Tab): o prefer-dark, e o stand_in_theme agora e a cada troca do gtk-theme da sessão (o color-scheme não
-/// conta: ficam escuras). Sem o stand-in, com o adw-gtk3-dark num GTK antes do 4.20, o texto vinha do CSS claro dele
-/// (o gtk-dark.css é o mesmo): os títulos pretos nos cartões escuros do popup das notificações. Depois do gtk::init.
-pub fn always_dark() {
-    if let Some(settings) = gtk4::Settings::default() {
-        #[allow(deprecated)] // o prefer-dark é obsoleto a partir do 4.20, mas ainda vale lá
-        settings.set_gtk_application_prefer_dark_theme(true);
-        stand_in_theme(&settings);
-        settings.connect_gtk_theme_name_notify(stand_in_theme);
-        watch_session(&settings, false);
+/// O tema do GTK das superfícies do desktop (os popups da barra, os modais, a dock, os avisos, a grade, o OSD e o
+/// Alt+Tab): o dos componentes, claro só no modo Claro (config::Config::look), agora e a cada troca do config.toml.
+/// No escuro, o prefer-dark e o stand_in_theme agora e a cada troca do gtk-theme da sessão (o color-scheme não
+/// conta). Sem o stand-in, com o adw-gtk3-dark num GTK antes do 4.20, o texto vinha do CSS claro dele (o
+/// gtk-dark.css é o mesmo): os títulos pretos nos cartões escuros do popup das notificações. Depois do gtk::init.
+pub fn follow_look() {
+    let Some(settings) = gtk4::Settings::default() else { return };
+    apply_look(&settings);
+    // Os sinais e o monitor, uma vez por processo (um modal novo passa por aqui outra vez)
+    if FOLLOWING.replace(true) {
+        return;
+    }
+    settings.connect_gtk_theme_name_notify(apply_look);
+    watch_session(&settings, false);
+    let file = swaydesk_common::config::path();
+    let readable = file.clone();
+    let light = || swaydesk_common::config::load().look().light().to_string();
+    let monitor = live::watch_css(
+        &file,
+        light(),
+        live::DEBOUNCE,
+        move || swaydesk_common::config::file_is_readable(&readable).then(light),
+        move |_| apply_look(&settings),
+    );
+    if let Some(monitor) = monitor {
+        std::mem::forget(monitor); // vive até o processo sair
+    }
+}
+
+thread_local! {
+    static FOLLOWING: Cell<bool> = const { Cell::new(false) };
+    /// Se o tema de agora é o claro posto pelo apply_look
+    static LIT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// O prefer-dark e o tema do processo para o fundo dos componentes. No claro, o Adwaita que vem na libgtk (o tema da
+/// sessão pode ser um sem CSS para o GTK 4); na volta ao escuro, o da sessão outra vez.
+fn apply_look(settings: &gtk4::Settings) {
+    let light = swaydesk_common::config::load().look().light();
+    let was_light = LIT.replace(light);
+    #[allow(deprecated)] // o prefer-dark é obsoleto a partir do 4.20, mas ainda vale lá
+    if settings.is_gtk_application_prefer_dark_theme() == light {
+        settings.set_gtk_application_prefer_dark_theme(!light);
+    }
+    if light {
+        STAND_IN.with(|s| s.borrow_mut().0 = None);
+        if settings.gtk_theme_name().as_deref() != Some("Adwaita") {
+            settings.set_gtk_theme_name(Some("Adwaita"));
+        }
+        stand_in_css(settings);
+    } else {
+        if was_light {
+            settings.reset_property("gtk-theme-name");
+        }
+        stand_in_theme(settings);
     }
 }
 

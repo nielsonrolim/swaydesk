@@ -53,13 +53,32 @@ pub fn fallback_theme() -> &'static str {
 }
 
 pub fn effective_gtk_theme(config: &Config) -> String {
-    if theme_installed(&config.gtk_theme) { config.gtk_theme.clone() } else { fallback_theme().to_string() }
+    if usable(&config.gtk_theme, theme_installed) { config.gtk_theme.clone() } else { fallback_theme().to_string() }
+}
+
+/// Se o tema escolhido vale, ou se entra o de reserva. O Adwaita vem dentro da libgtk e nem todo sistema tem a
+/// pasta dele: escolhido, é ele mesmo, para os apps e para os componentes.
+fn usable(theme: &str, installed: impl Fn(&str) -> bool) -> bool {
+    theme == "Adwaita" || installed(theme)
 }
 
 
-/// O fundo (theme_bg_color) do tema, se ele é escuro e a cor se lê: seguindo os aliases (`@outro_nome`), como o do
-/// adw-gtk3. None para um tema claro, sem a cor ou com uma que não é #rrggbb.
+/// O fundo do Adwaita claro, que vem dentro da libgtk (o gtk.css do gnome-themes-extra só o importa de lá)
+const ADWAITA_LIGHT: [u8; 3] = [246, 245, 244];
+/// O do HighContrast, outro tema cujo gtk.css não define a cor
+const HIGH_CONTRAST_LIGHT: [u8; 3] = [255, 255, 255];
+
+/// O fundo (theme_bg_color) do tema, escuro ou claro, se a cor se lê: seguindo os aliases (`@outro_nome`), como o do
+/// adw-gtk3. None para um meio-tom, sem a cor ou com uma que não é #rrggbb.
 pub fn base_in(theme: &str, dirs: &[PathBuf]) -> Option<[u8; 3]> {
+    read_base(theme, dirs).or(match theme {
+        "Adwaita" => Some(ADWAITA_LIGHT),
+        "HighContrast" => Some(HIGH_CONTRAST_LIGHT),
+        _ => None,
+    })
+}
+
+fn read_base(theme: &str, dirs: &[PathBuf]) -> Option<[u8; 3]> {
     let path = dirs.iter().map(|dir| dir.join(theme).join("gtk-3.0/gtk.css")).find(|path| path.is_file())?;
     // A paleta é montada a cada redesenho (o preview do app Tema): os arquivos só são lidos de novo se um mudar
     CACHE.with(|cache| {
@@ -73,8 +92,8 @@ pub fn base_in(theme: &str, dirs: &[PathBuf]) -> Option<[u8; 3]> {
         let css = text(&std::fs::read(&path).ok()?);
         let css = expanded(&css, &Source::File(dir.to_path_buf()), resource.as_ref(), 0, &mut read);
         let base = defined(&css, "theme_bg_color")
-            .filter(|color| contrast_with_white(color) >= DARK_ENOUGH)
-            .map(|color| channels(&color));
+            .map(|color| channels(&color))
+            .filter(|&base| dark(base) || light(base));
         *cache.borrow_mut() = Some((path.clone(), read, base));
         base
     })
@@ -103,9 +122,28 @@ thread_local! {
     static CACHE: RefCell<Cached> = const { RefCell::new(None) };
 }
 
-/// O fundo do tema em uso (base_in), ou o de sempre.
+fn dark(base: [u8; 3]) -> bool {
+    contrast_with_white(&format!("#{:02x}{:02x}{:02x}", base[0], base[1], base[2])) >= DARK_ENOUGH
+}
+
+fn light(base: [u8; 3]) -> bool {
+    crate::tokens::Look { base, ..Default::default() }.light()
+}
+
+/// O fundo dos componentes, dado o do tema: um claro só no modo Claro (light_components); no Misto, o de sempre.
+fn chosen(found: Option<[u8; 3]>, light_components: bool) -> [u8; 3] {
+    found.filter(|&base| light_components || !light(base)).unwrap_or(crate::tokens::BASE)
+}
+
+/// Se os componentes ficam mesmo claros com este tema instalado e esta chave: um tema claro sem a cor do fundo legível os
+/// deixa escuros. É o que decide os ícones e a prévia.
+pub fn lit(theme: &str, light_components: bool) -> bool {
+    light(chosen(base_in(theme, &theme_dirs()), light_components))
+}
+
+/// O fundo dos componentes com o tema e o modo da config. É o único lugar que decide entre claro e escuro.
 pub fn base(config: &Config) -> [u8; 3] {
-    base_in(&effective_gtk_theme(config), &theme_dirs()).unwrap_or(crate::tokens::BASE)
+    chosen(base_in(&effective_gtk_theme(config), &theme_dirs()), config.light_components)
 }
 
 /// De onde vem um CSS, para resolver os @import relativos dele.
@@ -248,12 +286,29 @@ mod tests {
         assert_eq!(base_of("@define-color theme_bg_color #222226; /* escuro */\n"), Some([34, 34, 38]));
     }
 
+    fn base_of_theme_named(name: &str, css: &str) -> Option<[u8; 3]> {
+        let dir = std::env::temp_dir().join(format!("gtk-theme-named-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(dir.join(name).join("gtk-3.0")).unwrap();
+        std::fs::write(dir.join(name).join("gtk-3.0/gtk.css"), css).unwrap();
+        let base = base_in(name, std::slice::from_ref(&dir));
+        std::fs::remove_dir_all(dir).unwrap();
+        base
+    }
+
     #[test]
     fn a_background_inside_the_theme_resource_is_found() {
         // O Arc: o gtk.css só importa, e as cores estão no gtk.gresource
         let css = "@import url(\"resource:///tema/main.css\");\n";
         let resources = [("main.css", "@define-color theme_bg_color #383C4A;\n")];
         assert_eq!(base_of_theme(css, &[], &resources), Some([56, 60, 74]));
+    }
+
+    #[test]
+    fn adwaita_needs_no_folder_to_be_the_theme() {
+        // Vem dentro da libgtk: os apps e os componentes usam o mesmo, sem cair no de reserva
+        assert!(usable("Adwaita", |_| false));
+        assert!(!usable("Arc", |_| false));
+        assert!(usable("Arc", |_| true));
     }
 
     #[test]
@@ -297,9 +352,43 @@ mod tests {
     }
 
     #[test]
-    fn a_light_or_unreadable_background_gives_nothing() {
+    fn a_light_background_is_found_too() {
+        assert_eq!(base_of("@define-color theme_bg_color #f6f5f4;"), Some([246, 245, 244]));
+    }
+
+    #[test]
+    fn the_built_in_light_adwaita_is_light() {
+        // O gtk.css dele (gnome-themes-extra) só importa um recurso de dentro da libgtk, que não se lê
+        let builtin = "@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css\");";
+        assert_eq!(base_of_theme_named("Adwaita", builtin), Some([246, 245, 244]));
+        assert_eq!(base_of_theme_named("Adwaita-dark", builtin), None);
+        assert_eq!(base_in("Adwaita", &[]), Some([246, 245, 244]));
+    }
+
+    #[test]
+    fn high_contrast_has_its_known_light_background() {
+        // Como o Adwaita: o gtk.css dele não define a cor
+        let builtin = "@import url(\"resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css\");";
+        assert_eq!(base_of_theme_named("HighContrast", builtin), Some([255, 255, 255]));
+        assert_eq!(base_of_theme_named("HighContrastInverse", builtin), None);
+    }
+
+    #[test]
+    fn a_light_theme_reaches_the_components_only_in_the_light_mode() {
+        let light = Some([246, 245, 244]);
+        // Misto (o de quem atualiza, sem a chave): componentes escuros
+        assert_eq!(chosen(light, false), crate::tokens::BASE);
+        assert_eq!(chosen(light, true), [246, 245, 244]);
+        // Com um tema escuro a chave não muda nada; sem cor legível, o de sempre
+        for key in [false, true] {
+            assert_eq!(chosen(Some([34, 34, 38]), key), [34, 34, 38]);
+            assert_eq!(chosen(None, key), crate::tokens::BASE);
+        }
+    }
+
+    #[test]
+    fn an_unreadable_background_gives_nothing() {
         for css in [
-            "@define-color theme_bg_color #f6f5f4;",
             "@define-color theme_bg_color shade(#222226, 1.2);",
             "@define-color theme_bg_color @theme_bg_color;",
             "@define-color theme_bg_color @nao_existe;",

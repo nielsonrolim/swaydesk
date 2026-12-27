@@ -22,11 +22,12 @@ pub const CSS: &str = "\
 window.tray-overlay { background: rgba(0, 0, 0, 0.01); }
 #tray { padding: 0 8px; }
 .tray-item { padding: 0 2px; }
-#tray-menu { background: $bg-menu; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06); border-radius: $r-panel; padding: 4px; }
-#tray-menu button { background: none; border: none; box-shadow: none; border-radius: $r-item; color: #dadada; padding: 4px 10px; min-height: 0; }
+#tray image.pale, #tray-menu image.pale { filter: $pale-filter; }
+#tray-menu { background: $bg-menu; color: $fg; border: 1px solid $edge; border-radius: $r-panel; padding: 4px; }
+#tray-menu button { background: none; border: none; box-shadow: none; border-radius: $r-item; color: $fg; padding: 4px 10px; min-height: 0; }
 #tray-menu button:hover, #tray-menu button:focus-visible { background: $bg-hover; color: $fg-hover; }
 #tray-menu button:disabled { color: $dim-state; }
-#tray-menu separator { min-height: 1px; margin: 4px 0; background: rgba(255, 255, 255, 0.12); }
+#tray-menu separator { min-height: 1px; margin: 4px 0; background: $wash-hover; }
 ";
 
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";

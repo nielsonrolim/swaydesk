@@ -22,7 +22,7 @@ window #workspaces button {
 #workspaces button.empty:not(.visible) { color: $dim-state; }
 #workspaces button:hover { background: $bg-hover; }
 #workspaces button.focused { background: @accent; color: @on_accent; }
-#workspaces button.urgent { background: #fc4138; }
+#workspaces button.urgent { background: #fc4138; color: $urgent-text; }
 #mode { padding: 0 8px; background: @accent; color: @on_accent; }
 ";
 

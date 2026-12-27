@@ -231,7 +231,7 @@ fn main() -> ExitCode {
         eprintln!("{PROGRAM}: could not start GTK: {err}");
         return ExitCode::FAILURE;
     }
-    swaydesk_ui::always_dark();
+    swaydesk_ui::follow_look();
     let osd = Osd::new();
     let main_loop = glib::MainLoop::new(None, false);
     // Os sinais antes do PID: um SIGUSR1 sem o tratamento encerraria o programa

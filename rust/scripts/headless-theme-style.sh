@@ -11,7 +11,8 @@
 #
 # Os casos:
 # - o botão marcado do Estilo (Claro/Escuro) é pintado na cor de destaque. O app abre duas vezes, uma com o tema
-#   escuro (o Escuro marcado) e outra com o claro (o Claro marcado): o que é destaque num print e não no outro é o
+#   escuro (o Escuro marcado) e outra com o claro (o Misto marcado,
+#   sem a chave light_components): o que é destaque num print e não no outro é o
 #   botão que mudou. No Adwaita-dark, o marcado é só um cinza mais escuro, e nada muda de cor;
 # - só no Rust: com a troca pelo Adwaita-dark, os botões têm o negrito do adw-gtk3 (o button { font-weight: bold }
 #   dele). O mesmo app com o Adwaita-dark de verdade (sem a troca) tem o peso normal dele: mais tinta clara no print

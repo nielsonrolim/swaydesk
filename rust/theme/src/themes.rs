@@ -399,12 +399,12 @@ pub fn folder_color(config: &Config) -> Option<String> {
 
 /// O nome a gravar no dconf. Com o Papirus, o tema gerado, com as pastas na cor; com o Breeze Dark
 /// instalado, ele herda o escolhido e o Breeze Dark. Com outro tema, o gerado herda o escolhido e, para os ícones
-/// que faltam nele (os da Ajuda, da dock, dos popups), o Papirus no estilo (dark), o Adwaita e o Breeze Dark.
-pub fn gtk_icon_theme(name: &str, folders: Option<&str>, dark: bool, remove: bool) -> String {
+/// que faltam nele (os da Ajuda, da dock, dos popups), o Papirus do estilo (papirus), o Adwaita e o Breeze Dark.
+pub fn gtk_icon_theme(name: &str, folders: Option<&str>, papirus: &str, remove: bool) -> String {
     if ["breeze", FALLBACK_ICONS, ICONS_WRAPPER].contains(&name) {
         return name.to_string();
     }
-    let inherits = icon_inherits(name, dark, dc::icons_installed);
+    let inherits = icon_inherits(name, papirus, dc::icons_installed);
     let colored = if sp::is_papirus(name) { folders.filter(|f| !f.is_empty()) } else { None };
     // Sem cor nas pastas e sem nenhum de reserva instalado, o gerado não acrescenta nada
     if colored.is_none() && !inherits.iter().any(|i| i != name && i != "hicolor") {
@@ -420,8 +420,8 @@ pub fn gtk_icon_theme(name: &str, folders: Option<&str>, dark: bool, remove: boo
 }
 
 /// O Inherits do tema gerado: o escolhido, os de reserva instalados (para o Papirus, só o Breeze Dark) e o hicolor.
-pub fn icon_inherits(name: &str, dark: bool, installed: impl Fn(&str) -> bool) -> Vec<String> {
-    let fallbacks: &[&str] = if sp::is_papirus(name) { &[FALLBACK_ICONS] } else { &[sf::icons_for_style(if dark { Style::Dark } else { Style::Light }), "Adwaita", FALLBACK_ICONS] };
+pub fn icon_inherits(name: &str, papirus: &str, installed: impl Fn(&str) -> bool) -> Vec<String> {
+    let fallbacks: &[&str] = if sp::is_papirus(name) { &[FALLBACK_ICONS] } else { &[papirus, "Adwaita", FALLBACK_ICONS] };
     let mut inherits = vec![name.to_string()];
     inherits.extend(fallbacks.iter().filter(|f| **f != name && installed(f)).map(|f| f.to_string()));
     if name != "hicolor" {
@@ -432,12 +432,13 @@ pub fn icon_inherits(name: &str, dark: bool, installed: impl Fn(&str) -> bool) -
 
 /// Gera (ou apaga) o tema dos ícones da config e devolve o nome a gravar no dconf.
 pub fn config_icon_theme(config: &Config, remove: bool) -> String {
-    let dark = theme_is_dark(&dc::effective_gtk_theme(config));
-    gtk_icon_theme(&dc::installed_icon_theme(config), folder_color(config).as_deref(), dark, remove)
+    let style = if theme_is_dark(&dc::effective_gtk_theme(config)) { Style::Dark } else { Style::Light };
+    let papirus = sf::icons_for_style(style, config.look().light());
+    gtk_icon_theme(&dc::installed_icon_theme(config), folder_color(config).as_deref(), papirus, remove)
 }
 
 /// Os ícones pedidos (--icons, o seletor do app): um dos que dá para escolher; o Papirus no estilo do tema.
-pub fn resolve_icons(name: &str, chosen: &Theme) -> Result<String, Error> {
+pub fn resolve_icons(name: &str, chosen: &Theme, lit: bool) -> Result<String, Error> {
     let entry = crate::icon_themes::entry_of(name);
     if !crate::icon_themes::installed("").iter().any(|t| t.id == entry) {
         return Err(Error::Value(fill(&tr("unknown icon theme: %(name)s. See them with: %(command)s icons"), &[("name", name), ("command", command_name())])));
@@ -445,7 +446,7 @@ pub fn resolve_icons(name: &str, chosen: &Theme) -> Result<String, Error> {
     if entry != crate::icon_themes::PAPIRUS {
         return Ok(entry.to_string());
     }
-    let style = sf::icons_for_style(sf::style_of(chosen));
+    let style = sf::icons_for_style(sf::style_of(chosen), lit);
     Ok(std::iter::once(style).chain(sp::THEMES.iter().copied()).find(|n| dc::icons_installed(n)).unwrap_or(style).to_string())
 }
 
@@ -1213,8 +1214,8 @@ fn restart_desktop() -> Vec<String> {
 /// que a pessoa escolheu: um tema de ícones instalado que não é o Papirus fica, a não ser que seja o que veio com
 /// o tema GTK em uso (Mint-Y-Red com o Mint-Y-Dark-Red), que acompanha o tema novo. Com o Papirus em uso (ou o do
 /// config não instalado), o Papirus no estilo do tema; sem ele, os ícones com o nome do tema ou os instalados.
-pub fn chosen_icons(chosen: &Theme, current: &Config) -> String {
-    let papirus = sf::icons_for_style(sf::style_of(chosen));
+pub fn chosen_icons(chosen: &Theme, current: &Config, lit: bool) -> String {
+    let papirus = sf::icons_for_style(sf::style_of(chosen), lit);
     let current_theme_icons = icons_for(&current.gtk_theme);
     pick_icons(&current.icon_theme, current_theme_icons.as_deref(), papirus, chosen.icons.as_deref(), dc::icons_installed, || {
         dc::installed_icon_theme(current)
@@ -1255,7 +1256,7 @@ pub struct Applied {
 }
 
 /// Aplica a variante da família no estilo, com a cor do Papirus. Devolve o tema e o resultado. auto: o do apply.
-pub fn pick(family: &str, style: Style, folders: &str, auto: Option<bool>, icons: Option<&str>) -> Result<(String, Applied), Error> {
+pub fn pick(family: &str, style: Style, folders: &str, auto: Option<bool>, icons: Option<&str>, light: Option<bool>) -> Result<(String, Applied), Error> {
     // O "" (a pasta mais perto do destaque) só vale no set: o pick tira a cor do nome
     if folders.is_empty() {
         return Err(Error::Value(fill(&tr("unknown folder color: %(color)s. See them with: %(command)s colors"), &[("color", folders), ("command", command_name())])));
@@ -1270,7 +1271,7 @@ pub fn pick(family: &str, style: Style, folders: &str, auto: Option<bool>, icons
     let Some(theme) = sf::resolve(found, style, accent, folders) else {
         return Err(Error::Value(fill(&tr("%(family)s has no %(style)s version"), &[("family", &found.name), ("style", &style.label())])));
     };
-    let applied = apply(&theme, Some(accent), Some(folders), Some(themes), auto, icons)?;
+    let applied = apply(&theme, Some(accent), Some(folders), Some(themes), auto, icons, light)?;
     Ok((theme, applied))
 }
 
@@ -1389,6 +1390,7 @@ pub fn apply_effects(changes: &[(String, String)]) -> Result<Applied, Error> {
 fn component_edits(changes: &[(String, String)]) -> Result<Vec<Edit>, Error> {
     let edit = |(key, text): &(String, String)| match key.as_str() {
         "corners" if config::CORNERS.contains(&text.as_str()) => Some(Edit::Set(key.clone(), config_edit::Value::Str(text.clone()))),
+        "light_components" => text.parse::<bool>().ok().map(|v| Edit::Set(key.clone(), config_edit::Value::Bool(v))),
         "component_opacity" if text.is_empty() => Some(Edit::Remove(key.clone())),
         "component_opacity" => {
             let value = text.parse::<i64>().ok().filter(|v| config::COMPONENT_OPACITIES.contains(v))?;
@@ -1412,11 +1414,51 @@ pub fn apply_components(changes: &[(String, String)]) -> Result<Applied, Error> 
         return Err(Error::Value(fill_one(&tr("fix the file first: %s"), &problems[0])));
     }
     config_edit::write(&file, &edits).map_err(|err| Error::Value(fill_one(&tr("fix the file first: %s"), &err)))?;
+    let mut failures = Vec::new();
+    if changes.iter().any(|(key, _)| key == "light_components") {
+        failures.extend(follow_components_mode(&file)?);
+    }
     dc::generate(&load_config(&file).0)?;
     if !dc::reload_sway() {
-        return Ok(Applied { notes: vec![tr("No Sway session: the rest changes when you log in to it")], failures: Vec::new() });
+        return Ok(Applied { notes: vec![tr("No Sway session: the rest changes when you log in to it")], failures });
     }
-    Ok(Applied { notes: Vec::new(), failures: restart_desktop() })
+    failures.extend(restart_desktop());
+    Ok(Applied { notes: Vec::new(), failures })
+}
+
+/// A variante do Papirus que o modo dos componentes pede, se não é a em uso. Com o tema escuro, o modo não muda nada.
+fn components_icons(current: &str, dark: bool, lit: bool, installed: impl Fn(&str) -> bool) -> Option<&'static str> {
+    let style = if dark { Style::Dark } else { Style::Light };
+    let wanted = sf::icons_for_style(style, lit);
+    (!dark && sp::is_papirus(current) && current != wanted && installed(wanted)).then_some(wanted)
+}
+
+/// O index.theme do tema gerado, para saber se o config_icon_theme o refez.
+fn wrapper_index() -> Option<String> {
+    std::fs::read_to_string(sp::root().join("index.theme")).ok()
+}
+
+/// Refeito, o tema gerado muda o que herda sem mudar de nome, e quem já está aberto (a bandeja) não o relê: o nome vai
+/// ao hicolor e volta, antes de o set_dconf_error o gravar de novo. before: o wrapper_index de antes.
+fn announce_icon_wrapper(icons: &str, before: Option<String>) {
+    if icons == ICONS_WRAPPER && wrapper_index() != before {
+        write_dconf(&[("icon-theme", "hicolor".to_string())]);
+    }
+}
+
+/// Trocado o light_components sozinho (sem trocar o tema), os ícones do Papirus acompanham. O tema gerado é refeito também
+/// com outros ícones: o Papirus que ele herda, para os que faltam, é o do modo.
+fn follow_components_mode(file: &std::path::Path) -> Result<Vec<String>, Error> {
+    let config = load_config(file).0;
+    let dark = theme_is_dark(&dc::effective_gtk_theme(&config));
+    if let Some(icons) = components_icons(&config.icon_theme, dark, config.look().light(), dc::icons_installed) {
+        set_config_values(file, &[("icon_theme", icons.into())])?;
+    }
+    let config = load_config(file).0;
+    let before = wrapper_index();
+    let icon_name = config_icon_theme(&config, true);
+    announce_icon_wrapper(&icon_name, before);
+    Ok(set_dconf_error(&config, Some(icon_name)).map(|error| format!("{}: {error}", tr("theme in dconf (gsettings)"))).into_iter().collect())
 }
 
 /// Grava o cursor_size e o aplica: os arquivos gerados (o seat do Sway e os settings.ini), o gsettings da base do
@@ -1463,8 +1505,8 @@ pub fn apply_cursor_size(size: u32) -> Result<Applied, Error> {
 /// do destaque). auto: Some(true) grava accent_auto = true e Some(false), false. None: uma cor diferente da atual é
 /// escolha manual e grava false; a mesma cor (só o tema ou o estilo mudou) deixa o modo como está. Sem o Some, a
 /// chave só é gravada num config que já a tem ou com o modo ligado (o padrão, sem a chave, quando o accent é o
-/// DEFAULT_ACCENT).
-pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: Option<Vec<Theme>>, auto: Option<bool>, icons: Option<&str>) -> Result<Applied, Error> {
+/// DEFAULT_ACCENT). light: o light_components a gravar (os modos Claro e Misto); None deixa a chave.
+pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: Option<Vec<Theme>>, auto: Option<bool>, icons: Option<&str>, light: Option<bool>) -> Result<Applied, Error> {
     let available = themes.unwrap_or_else(discover);
     let Some(chosen) = available.iter().find(|t| t.name == theme).cloned() else {
         return Err(Error::Value(fill(&tr("theme not installed: %(theme)s. See them with: %(command)s list"), &[("theme", theme), ("command", command_name())])));
@@ -1473,9 +1515,11 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
         return Err(Error::Value(fill(&tr("invalid color: %(color)s (use one like %(example)s)"), &[("color", accent), ("example", DEFAULT_ACCENT)])));
     }
     check_folders(folders)?;
-    let wanted_icons = icons.map(|name| resolve_icons(name, &chosen)).transpose()?;
     let file = config::path();
     let (current, problems) = load_config(&file);
+    // O modo que vai valer decide a variante do Papirus
+    let lit = swaydesk_common::gtk_theme::lit(&chosen.name, light.unwrap_or(current.light_components));
+    let wanted_icons = icons.map(|name| resolve_icons(name, &chosen, lit)).transpose()?;
     if problems.iter().any(|p| p.contains("could not read")) {
         return Err(Error::Value(fill_one(&tr("fix the file first: %s"), &problems[0])));
     }
@@ -1497,8 +1541,8 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
             icons
         }
         None => {
-            let icons = chosen_icons(&chosen, &current);
-            if chosen.icons.is_none() && icons != sf::icons_for_style(sf::style_of(&chosen)) {
+            let icons = chosen_icons(&chosen, &current, lit);
+            if chosen.icons.is_none() && icons != sf::icons_for_style(sf::style_of(&chosen), lit) {
                 notes.push(fill(&tr("There are no icons for %(theme)s: kept %(icons)s"), &[("theme", theme), ("icons", &icons)]));
             }
             icons
@@ -1511,10 +1555,14 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
     if let Some(value) = auto_value {
         values.push(("accent_auto", value.into()));
     }
+    if let Some(value) = light {
+        values.push(("light_components", value.into()));
+    }
     set_config_values(&file, &values)?;
     let config = load_config(&file).0;
     let colors = config::palette(&config);
     // Antes de gerar os settings.ini e o qt5ct: eles usam o tema gerado, se ele existir
+    let before = wrapper_index();
     let icon_name = config_icon_theme(&config, true);
     let kept = dc::generate(&config)?;
     if kept.iter().any(|name| name.ends_with("settings.ini")) {
@@ -1527,6 +1575,7 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
     if let Some(note) = snap_note(theme) {
         notes.push(note);
     }
+    announce_icon_wrapper(&icon_name, before);
     if let Some(error) = set_dconf_error(&config, Some(icon_name)) {
         failures.push(format!("{}: {error}", tr("theme in dconf (gsettings)")));
     }
@@ -1592,7 +1641,7 @@ pub fn accent_auto() -> Result<Auto, Error> {
     let variant = sf::family_of(&theme)
         .and_then(|(f, style)| families.iter().find(|x| x.name == f && x.has_style(style)).and_then(|x| sf::resolve(x, style, hex, name)))
         .unwrap_or(theme);
-    let applied = apply(&variant, Some(hex), Some(name), Some(themes), Some(true), None)?;
+    let applied = apply(&variant, Some(hex), Some(name), Some(themes), Some(true), None, None)?;
     Ok(Auto::Done { unreadable, applied: Some((variant, applied)) })
 }
 
@@ -1607,7 +1656,9 @@ mod tests {
         assert_eq!(written("", &[("corners", "square"), ("component_opacity", "85")]).unwrap(), "corners = \"square\"\ncomponent_opacity = 85\n");
         // Sem opacidade, a chave sai: cada componente volta à de sempre
         assert_eq!(written("accent = \"#199ca8\"\ncomponent_opacity = 85\n", &[("component_opacity", "")]).unwrap(), "accent = \"#199ca8\"\n");
-        for (key, value) in [("corners", "oval"), ("component_opacity", "79"), ("component_opacity", "101"), ("component_opacity", "x"), ("accent", "#ffffff")] {
+        assert_eq!(written("", &[("light_components", "true")]).unwrap(), "light_components = true\n");
+        assert_eq!(written("", &[("light_components", "false")]).unwrap(), "light_components = false\n");
+        for (key, value) in [("light_components", "1"), ("corners", "oval"), ("component_opacity", "79"), ("component_opacity", "101"), ("component_opacity", "x"), ("accent", "#ffffff")] {
             let error = written("", &[(key, value)]).unwrap_err();
             assert!(error.contains(key), "{key} {value}: {error}");
         }
@@ -1844,15 +1895,28 @@ mod tests {
     #[test]
     fn the_wrapper_inherits_fallbacks_for_the_missing_icons() {
         let all = |_: &str| true;
-        assert_eq!(icon_inherits("Yaru", true, all), ["Yaru", "Papirus-Dark", "Adwaita", "breeze-dark", "hicolor"]);
-        assert_eq!(icon_inherits("Yaru", false, all), ["Yaru", "Papirus", "Adwaita", "breeze-dark", "hicolor"]);
+        assert_eq!(icon_inherits("Yaru", "Papirus-Dark", all), ["Yaru", "Papirus-Dark", "Adwaita", "breeze-dark", "hicolor"]);
+        assert_eq!(icon_inherits("Yaru", "Papirus-Light", all), ["Yaru", "Papirus-Light", "Adwaita", "breeze-dark", "hicolor"]);
         // Sem repetir o escolhido, e só os instalados
-        assert_eq!(icon_inherits("Adwaita", true, all), ["Adwaita", "Papirus-Dark", "breeze-dark", "hicolor"]);
-        assert_eq!(icon_inherits("Yaru", true, |n| n == "Adwaita"), ["Yaru", "Adwaita", "hicolor"]);
-        assert_eq!(icon_inherits("Yaru", true, |_| false), ["Yaru", "hicolor"]);
-        assert_eq!(icon_inherits("hicolor", true, |_| false), ["hicolor"]);
+        assert_eq!(icon_inherits("Adwaita", "Papirus-Dark", all), ["Adwaita", "Papirus-Dark", "breeze-dark", "hicolor"]);
+        assert_eq!(icon_inherits("Yaru", "Papirus-Dark", |n| n == "Adwaita"), ["Yaru", "Adwaita", "hicolor"]);
+        assert_eq!(icon_inherits("Yaru", "Papirus-Dark", |_| false), ["Yaru", "hicolor"]);
+        assert_eq!(icon_inherits("hicolor", "Papirus-Dark", |_| false), ["hicolor"]);
         // O Papirus, como antes: só o Breeze Dark de reserva
-        assert_eq!(icon_inherits("Papirus-Dark", true, all), ["Papirus-Dark", "breeze-dark", "hicolor"]);
+        assert_eq!(icon_inherits("Papirus-Dark", "Papirus-Dark", all), ["Papirus-Dark", "breeze-dark", "hicolor"]);
+    }
+
+    #[test]
+    fn changing_the_components_mode_changes_the_papirus_variant() {
+        let all = |_: &str| true;
+        // Tema claro: Claro usa o Papirus-Light; de volta ao Misto, o Papirus
+        assert_eq!(components_icons("Papirus", false, true, all), Some("Papirus-Light"));
+        assert_eq!(components_icons("Papirus-Light", false, false, all), Some("Papirus"));
+        // Nada a trocar: já é o certo, o tema é escuro, os ícones são outros ou a variante não está instalada
+        assert_eq!(components_icons("Papirus-Light", false, true, all), None);
+        assert_eq!(components_icons("Papirus-Dark", true, true, all), None);
+        assert_eq!(components_icons("Yaru", false, true, all), None);
+        assert_eq!(components_icons("Papirus", false, true, |_| false), None);
     }
 
     #[test]

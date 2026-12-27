@@ -37,8 +37,8 @@ fn main() -> ExitCode {
         warn(&format!("no display: {err}"));
         return ExitCode::FAILURE;
     }
-    // As dicas e os menus seguiriam um tema claro
-    swaydesk_ui::always_dark();
+    // As dicas e os menus seguem o modo (claro, misto ou escuro), como o resto dos componentes
+    swaydesk_ui::follow_look();
     if !gtk4_layer_shell::is_supported() {
         warn("the compositor has no wlr-layer-shell");
         return ExitCode::FAILURE;

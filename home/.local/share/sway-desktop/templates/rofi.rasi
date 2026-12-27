@@ -2,8 +2,8 @@
  * Sway Desktop: o lançador (sway-launcher), no Alt+Espaço.
  * Gerado pelo sway-desktop-config: edite o modelo em home/.local/share/sway-desktop/templates/
  *
- * O cartão dos popups: escuro nos dois estilos, os cantos dos componentes (os $r-* viram 0 com corners = "square"),
- * o destaque na seleção.
+ * O cartão dos popups: escuro, ou claro no modo Claro (o sway-theme troca os cinzas), os cantos dos
+ * componentes (os $r-* viram 0 com corners = "square"), o destaque na seleção.
  * Vale para o rofi 1.7 (Debian 13, pelo Xwayland) e o 2.0 (Wayland).
  */
 

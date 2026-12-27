@@ -396,7 +396,7 @@ pub struct Drawer {
 
 impl Drawer {
     pub fn new(config: &Config) -> Rc<Drawer> {
-        swaydesk_ui::always_dark();
+        swaydesk_ui::follow_look();
         if let Some(settings) = gtk4::Settings::default() {
             // O cursor piscando na busca redesenha a janela inteira a cada piscada: com a grade
             // aberta e parada, 2 a 3% de um núcleo no GL, e cada abertura custava 30 ms em vez de 17

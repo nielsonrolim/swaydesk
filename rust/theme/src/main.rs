@@ -4,7 +4,8 @@
 //! uso: sway-theme list | current | families | colors | init
 //!      sway-theme icons [<ícones>]
 //!      sway-theme set <tema> [--accent #rrggbb] [--folders <cor>] [--icons <ícones>] [--auto | --no-auto]
-//!      sway-theme pick <família> light|dark <cor> [--icons <ícones>] [--auto | --no-auto]
+//!      sway-theme components [light|dark]
+//!      sway-theme pick <família> light|mixed|dark <cor> [--icons <ícones>] [--auto | --no-auto]
 //!      sway-theme accent-auto [--print]
 //!      sway-theme cursor [<tamanho>]
 //!      sway-theme effects [<chave> <valor>]
@@ -138,7 +139,7 @@ fn set_icons(name: &str) -> ExitCode {
     let result = st::locked(|| {
         let config = load_config(&path()).0;
         let theme = dc::effective_gtk_theme(&config);
-        st::apply(&theme, Some(&config.accent), Some(&config.folder_color), None, None, Some(name)).map(|applied| (theme, applied))
+        st::apply(&theme, Some(&config.accent), Some(&config.folder_color), None, None, Some(name), None).map(|applied| (theme, applied))
     });
     match result.and_then(|r| r) {
         Ok((theme, applied)) => report(&theme, applied),
@@ -250,7 +251,7 @@ fn report(theme: &str, applied: Applied) -> ExitCode {
 }
 
 fn set_theme(theme: &str, accent: Option<&str>, folders: Option<&str>, auto: Option<bool>, icons: Option<&str>) -> ExitCode {
-    match st::locked(|| st::apply(theme, accent, folders, None, auto, icons)).and_then(|r| r) {
+    match st::locked(|| st::apply(theme, accent, folders, None, auto, icons, None)).and_then(|r| r) {
         Ok(applied) => report(theme, applied),
         Err(err) => {
             eprintln!("{err}");
@@ -259,8 +260,44 @@ fn set_theme(theme: &str, accent: Option<&str>, folders: Option<&str>, auto: Opt
     }
 }
 
-fn pick_theme(family: &str, style: Style, folders: &str, auto: Option<bool>, icons: Option<&str>) -> ExitCode {
-    match st::locked(|| st::pick(family, style, folders, auto, icons)).and_then(|r| r) {
+/// O modo do pick: o estilo do tema e o light_components a gravar (o escuro não toca na chave).
+fn parse_mode(word: &str) -> Option<(Style, Option<bool>)> {
+    match word {
+        "light" => Some((Style::Light, Some(true))),
+        "mixed" => Some((Style::Light, Some(false))),
+        "dark" => Some((Style::Dark, None)),
+        _ => None,
+    }
+}
+
+fn show_components() -> ExitCode {
+    println!("{}", if load_config(&path()).0.light_components { "light" } else { "dark" });
+    ExitCode::SUCCESS
+}
+
+fn set_components(mode: &str) -> ExitCode {
+    let changes = [("light_components".to_string(), (mode == "light").to_string())];
+    match st::locked(|| st::apply_components(&changes)).and_then(|r| r) {
+        Ok(applied) => {
+            for note in &applied.notes {
+                out!("{note}");
+            }
+            if applied.failures.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                eprintln!("{}", fill_one(&tr("Could not update: %s"), &applied.failures.join(", ")));
+                ExitCode::from(1)
+            }
+        }
+        Err(err) => {
+            eprintln!("{err}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn pick_theme(family: &str, style: Style, folders: &str, auto: Option<bool>, icons: Option<&str>, light: Option<bool>) -> ExitCode {
+    match st::locked(|| st::pick(family, style, folders, auto, icons, light)).and_then(|r| r) {
         Ok((theme, applied)) => report(&theme, applied),
         Err(err) => {
             eprintln!("{err}");
@@ -427,12 +464,18 @@ fn main() -> ExitCode {
             Err(message) => usage_error(&message),
         },
         "pick" => match rest {
-            [family, style, color] => match Style::parse(style) {
-                Some(style) => pick_theme(family, style, color, auto, icons),
-                None => usage_error(&format!("argument style: invalid choice: '{style}' (choose from 'light', 'dark')")),
+            [family, style, color] => match parse_mode(style) {
+                Some((style, light)) => pick_theme(family, style, color, auto, icons, light),
+                None => usage_error(&format!("argument style: invalid choice: '{style}' (choose from 'light', 'mixed', 'dark')")),
             },
             _ if rest.len() < 3 => usage_error("the following arguments are required: family, style, color"),
             _ => usage_error(&format!("unrecognized arguments: {}", rest[3..].join(" "))),
+        },
+        "components" => match rest {
+            [] => show_components(),
+            [mode] if mode == "light" || mode == "dark" => set_components(mode),
+            [mode] => usage_error(&format!("argument mode: invalid choice: '{mode}' (choose from 'light', 'dark')")),
+            _ => usage_error(&format!("unrecognized arguments: {}", rest[1..].join(" "))),
         },
         "cursor" => match rest {
             [] => show_cursor_sizes(),
@@ -456,6 +499,19 @@ fn main() -> ExitCode {
             [print] if print == "--print" => print_accent(),
             _ => usage_error(&format!("unrecognized arguments: {}", rest.join(" "))),
         },
-        other => usage_error(&format!("argument command: invalid choice: '{other}' (choose from 'list', 'current', 'init', 'families', 'colors', 'icons', 'cursor', 'effects', 'set', 'pick', 'accent-auto', 'apps')")),
+        other => usage_error(&format!("argument command: invalid choice: '{other}' (choose from 'list', 'current', 'init', 'families', 'colors', 'icons', 'components', 'cursor', 'effects', 'set', 'pick', 'accent-auto', 'apps')")),
+    }
+}
+
+#[cfg(test)]
+mod mode_tests {
+    use super::*;
+
+    #[test]
+    fn the_three_modes_give_a_style_and_the_components_key() {
+        assert_eq!(parse_mode("light"), Some((Style::Light, Some(true))));
+        assert_eq!(parse_mode("mixed"), Some((Style::Light, Some(false))));
+        assert_eq!(parse_mode("dark"), Some((Style::Dark, None)));
+        assert_eq!(parse_mode("Light"), None);
     }
 }

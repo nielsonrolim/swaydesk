@@ -55,6 +55,8 @@ pub fn theme_colors(theme: Option<&str>, style: Style) -> HashMap<&'static str, 
 struct State {
     theme: Option<String>,
     style: Style,
+    /// O modo Claro: a barra também clara
+    light_bar: bool,
     accent: String,
     color: String,
     /// Os ícones que vão valer: as pastas são as deles (as do Papirus, na cor)
@@ -76,6 +78,7 @@ impl Preview {
         let state = Rc::new(RefCell::new(State {
             theme: None,
             style: Style::Dark,
+            light_bar: false,
             accent: "#16a085".into(),
             color: "teal".into(),
             icon_theme: String::new(),
@@ -91,11 +94,12 @@ impl Preview {
         Rc::new(Preview { area, state })
     }
 
-    pub fn set_choice(&self, theme: Option<String>, style: Style, accent: &str, color: &str, icons: &str) {
+    pub fn set_choice(&self, theme: Option<String>, style: Style, light_bar: bool, accent: &str, color: &str, icons: &str) {
         {
             let mut state = self.state.borrow_mut();
             state.theme = theme;
             state.style = style;
+            state.light_bar = light_bar;
             state.accent = accent.to_string();
             state.color = color.to_string();
             state.icon_theme = icons.to_string();
@@ -168,18 +172,19 @@ fn draw(area: &gtk4::DrawingArea, cr: &cairo::Context, width: f64, height: f64, 
     // O fundo da área de trabalho
     rounded(cr, 0.0, 0.0, width, height, 10.0);
     fill(cr, &mix(&accent, "#101010", 0.82));
-    // A barra: sempre escura, com o destaque no espaço de trabalho ativo
+    // A barra, escura menos no modo Claro, com o destaque no espaço de trabalho ativo
+    let (bar, pill, clock) = if state.light_bar { ("#f0efee", "#d4d4d6", "#303030") } else { ("#1d1d20", "#3a3a40", "#e8e8e8") };
     let _ = cr.save();
     rounded(cr, 0.0, 0.0, width, height, 10.0);
     cr.clip();
     cr.rectangle(0.0, 0.0, width, 22.0);
-    fill(cr, "#1d1d20");
+    fill(cr, bar);
     let _ = cr.restore();
     for index in 0..4 {
         rounded(cr, 10.0 + index as f64 * 24.0, 5.0, 18.0, 12.0, 4.0);
-        fill(cr, if index == 0 { &accent } else { "#3a3a40" });
+        fill(cr, if index == 0 { &accent } else { pill });
     }
-    text(area, cr, width - 52.0, 4.0, "12:00", "#e8e8e8", 8, false);
+    text(area, cr, width - 52.0, 4.0, "12:00", clock, 8, false);
     // A janela
     let (wx, wy, ww, wh) = (18.0, 36.0, width - 36.0, height - 50.0);
     rounded(cr, wx, wy, ww, wh, 8.0);

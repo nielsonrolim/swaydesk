@@ -2,5 +2,6 @@
 pub mod files;
 pub mod item;
 pub mod menu;
+pub mod pale;
 pub mod registry;
 pub mod scroll;
