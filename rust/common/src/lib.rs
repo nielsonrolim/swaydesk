@@ -22,6 +22,7 @@ pub mod renderer;
 pub mod resident;
 pub mod settings_center;
 pub mod sway_conf;
+pub mod sway_json;
 pub mod theme_resources;
 pub mod text;
 pub mod tokens;

@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use swaydesk_main_stack_logic::{armed, matters, moves_left, step_all, Areas};
+use swaydesk_main_stack_logic::{armed, look_all, matters, moves_left, step_all, Areas};
 
 /// Um movimento gera vários eventos: a árvore só se lê depois de um silêncio.
 const QUIET: Duration = Duration::from_millis(30);
@@ -23,12 +23,17 @@ const SUBSCRIBE: u32 = 2;
 const GET_TREE: u32 = 4;
 const MAGIC: &[u8] = b"i3-ipc";
 
+fn message(messages: &mut Vec<u8>, kind: u32, payload: &str) {
+    messages.extend(MAGIC);
+    messages.extend((payload.len() as u32).to_ne_bytes());
+    messages.extend(kind.to_ne_bytes());
+    messages.extend(payload.as_bytes());
+}
+
 fn send(sway: &mut UnixStream, kind: u32, payload: &str) -> std::io::Result<()> {
-    let mut message = MAGIC.to_vec();
-    message.extend((payload.len() as u32).to_ne_bytes());
-    message.extend(kind.to_ne_bytes());
-    message.extend(payload.as_bytes());
-    sway.write_all(&message)
+    let mut one = Vec::new();
+    message(&mut one, kind, payload);
+    sway.write_all(&one)
 }
 
 fn receive(sway: &mut impl Read) -> std::io::Result<Vec<u8>> {
@@ -62,11 +67,23 @@ fn settle(changes: &mpsc::Receiver<Vec<u8>>, left: &mut bool) {
     }
 }
 
-/// A árvore. `None`: a conexão caiu; `Some(None)`: o que veio não se lê (fica para a próxima). Um título que não é
-/// UTF-8 (janela X11 em Latin-1) não impede a leitura.
+/// A árvore. `None`: a conexão caiu; `Some(None)`: o que veio não se lê (fica para a próxima).
 fn tree(sway: &mut UnixStream) -> Option<Option<Value>> {
-    let out = ask(sway, GET_TREE, "")?;
-    Some(serde_json::from_str(&String::from_utf8_lossy(&out)).ok())
+    act(sway, &[])
+}
+
+/// Os comandos, e a árvore que eles deixaram: pedida na mesma escrita, para que quase nada entre no meio. `None` e
+/// `Some(None)` como em `tree`.
+fn act(sway: &mut UnixStream, commands: &[String]) -> Option<Option<Value>> {
+    let mut messages = Vec::new();
+    commands.iter().for_each(|command| message(&mut messages, RUN_COMMAND, command));
+    message(&mut messages, GET_TREE, "");
+    sway.write_all(&messages).ok()?;
+    // Um comando que falha (uma janela que fechou no meio) se vê na árvore
+    for _ in commands {
+        receive(sway).ok()?;
+    }
+    Some(swaydesk_common::sway_json::read(&receive(sway).ok()?))
 }
 
 /// Devolve se é para reler a árvore mesmo sem evento; `None` se o Sway não responde.
@@ -79,9 +96,14 @@ fn arrange(sway: &mut UnixStream, changes: &mpsc::Receiver<Vec<u8>>, areas: &mut
         let Some(again) = tree(sway)? else { return Some(false) };
         read = again;
     }
-    for commands in step_all(areas, &read, only, left) {
-        // Um comando que falha (uma janela que fechou no meio) se vê na próxima leitura da árvore
-        ask(sway, RUN_COMMAND, &commands)?;
+    let commands = step_all(areas, &read, only, left);
+    if !commands.is_empty() {
+        if let Some(after) = act(sway, &commands)? {
+            for back in look_all(areas, &after) {
+                ask(sway, RUN_COMMAND, &back)?;
+            }
+            read = after;
+        }
     }
     Some(armed(&read, only, areas))
 }
@@ -223,6 +245,30 @@ mod tests {
             sway
         });
         (ours, thread)
+    }
+
+    // Pedida só depois da resposta, a árvore deixaria tempo para uma tecla entre o lote e ela
+    #[test]
+    fn the_tree_is_asked_for_before_the_batch_is_answered() {
+        let (mut ours, mut sway) = UnixStream::pair().unwrap();
+        sway.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let thread = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for _ in 0..3 {
+                let mut header = [0; 14];
+                sway.read_exact(&mut header).expect("falta um pedido");
+                let mut payload = vec![0; u32::from_ne_bytes(header[6..10].try_into().unwrap()) as usize];
+                sway.read_exact(&mut payload).unwrap();
+                asked.push((u32::from_ne_bytes(header[10..].try_into().unwrap()), String::from_utf8(payload).unwrap()));
+            }
+            for reply in ["[]", "[]", r#"{"percent": NaN}"#] {
+                send(&mut sway, 0, reply).unwrap();
+            }
+            asked
+        });
+        let read = act(&mut ours, &["one".into(), "two".into()]);
+        assert_eq!(read, Some(Some(serde_json::json!({"percent": null}))));
+        assert_eq!(thread.join().unwrap(), [(RUN_COMMAND, "one".into()), (RUN_COMMAND, "two".into()), (GET_TREE, String::new())]);
     }
 
     #[test]

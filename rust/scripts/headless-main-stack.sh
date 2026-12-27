@@ -263,6 +263,8 @@ on Q7 kill
 sleep 1
 open_window Q4
 open_window Q5
+# Arrumada antes da tecla: a meio caminho, `layout` pega o contêiner de fora, e a área pausa
+WS=13:3 expect "Q5 na principal" "splith(Q5 splitv(Q4 Q2 Q1))"
 on Q2 "focus"
 swaymsg -q layout tabbed
 sleep 1
@@ -293,6 +295,7 @@ sleep 0.5
 left
 # A última das abas usada por último e a principal fechada: a área não fica aninhada numa aba sem principal
 for n in T1 T2 T3 T4; do open_window "$n"; done
+WS=13:3 expect "quatro janelas" "splith(T4 splitv(T3 T2 T1))"
 on T3 "focus"
 swaymsg -q layout tabbed
 sleep 1
@@ -412,6 +415,128 @@ for command in "move up" "move down" "splitv"; do
   sleep 1.5
   if [ "$(tabbed)" = ok ]; then echo "ok      pilha em abas: $command não para a arrumação"; else echo "FALHOU  pilha em abas: $command"; failed=1; fi
 done
+# A pilha em `stacking`, ao vivo, e um grupo alheio dentro dela
+swaymsg -q workspace 12
+for n in S1 S2 S3; do open_window "$n"; done
+WS=12 expect "três janelas" "splith(S3 splitv(S2 S1))"
+on S1 "focus"
+swaymsg -q layout stacking
+sleep 1
+open_window S4
+WS=12 expect "a pilha em stacking fica" "splith(S4 stacked(S3 S2 S1))"
+on S3 "move right"
+WS=12 expect "e a ordem dela também" "splith(S4 stacked(S3 S2 S1))"
+open_window S5
+WS=12 expect "mais uma" "splith(S5 stacked(S4 S3 S2 S1))"
+# Num lote só: um split de uma janela na pilha se desfaz na releitura
+swaymsg -q '[title="^S1$"] splitv; [title="^S1$"] layout tabbed; [title="^S1$"] mark g; [title="^S5$"] move container to mark g; [title="^S1$"] unmark g'
+sleep 1
+now=$(WS=12 shape)
+open_window S6
+sleep 1.5
+if swaymsg -t get_tree | python3 -c '
+import json, sys
+def walk(n):
+    names = {c["name"] for c in n["nodes"]}
+    return n["layout"] == "tabbed" and {"S1", "S5"} <= names or any(walk(c) for c in n["nodes"])
+sys.exit(not walk(json.load(sys.stdin)))'; then echo "ok      o grupo alheio dentro da pilha fica"; else echo "FALHOU  grupo dentro da pilha: antes $now, agora $(WS=12 shape)"; failed=1; fi
+swaymsg -q '[title="^S[0-9]$"] kill'
+sleep 0.5
+# Dividida a principal, mover uma aba da pilha para baixo não desfaz a divisão
+swaymsg -q workspace 13
+for n in D1 D2 D3 D4; do open_window "$n"; done
+WS=13 expect "quatro janelas" "splith(D4 splitv(D3 D2 D1))"
+on D1 "focus"
+swaymsg -q layout tabbed
+sleep 1
+on D4 "splitv"
+on D4 "focus"
+open_window D5
+WS=13 expect "a principal dividida" "splith(splitv(D4 D5) tabbed(D3 D2 D1))"
+on D2 "focus"
+swaymsg -q "move down"
+sleep 1.5
+case $(WS=13 shape) in
+  *"splitv(D4 D5)"*) echo "ok      a divisão da principal fica depois do move down numa aba";;
+  *) echo "FALHOU  a divisão da principal se desfez: $(WS=13 shape)"; failed=1;;
+esac
+swaymsg -q '[title="^D[0-9]$"] kill'
+sleep 0.5
+# A janela da pilha passa para a esquerda da divisão: ela já não é a principal, e a área volta a ser arrumada
+swaymsg -q workspace 16
+for n in K1 K2; do open_window "$n"; sleep 0.5; done
+WS=16 expect "duas janelas" "splith(K2 splitv(K1))"
+on K2 "splitv"
+on K2 "focus"
+open_window K3
+WS=16 expect "a principal dividida" "splith(splitv(K2 K3) splitv(K1))"
+on K2 "focus; focus parent; mark --add g; [title=\"^K1$\"] swap container with mark g; [con_mark=\"^g$\"] unmark g"
+WS=16 expect "a divisão fora do lugar da principal não para a arrumação" "splith(K3 splitv(K2 K1))"
+# As abas que o usuário põe na área toda logo depois de um lote, antes de o componente reler a árvore, são dele
+open_window K4
+n=100; while ((n-- > 0)); do [ "$(WS=16 shape)" = "splith(K4 splitv(K3 K2 K1))" ] && break; done
+on K4 "layout tabbed"
+WS=16 expect "abas em volta de tudo logo depois de um lote ficam" "splith(tabbed(K4 splitv(K3 K2 K1)))"
+swaymsg -q '[title="^K[0-9]$"] kill'
+sleep 0.5
+swaymsg -q '[title="^D[0-9]$"] kill'
+sleep 0.5
+# Janelas presas no workspace de passagem, com um nome de área que não se escreve num comando
+swaymsg -q workspace 14
+open_window E1
+open_window E2
+WS=14 expect "duas janelas" "splith(E2 splitv(E1))"
+python3 - <<'PY'
+# `rename workspace` com os dois tipos de aspas: o Sway só as tira das pontas
+import os, socket, struct
+s = socket.socket(socket.AF_UNIX)
+s.connect(os.environ["SWAYSOCK"])
+command = "rename workspace 14 to a'b\\\"c".encode()
+s.sendall(b"i3-ipc" + struct.pack("=II", len(command), 0) + command)
+print("       ", s.recv(4096)[14:].decode())
+PY
+name=$(swaymsg -r -t get_workspaces | python3 -c 'import json, sys; print(next(w["name"] for w in json.load(sys.stdin) if w["focused"]))')
+case $name in *"'"*'"'*) echo "ok      a área em uso se chama $name";; *) echo "FALHOU  o nome com aspas não pegou: $name"; failed=1;; esac
+# As duas presas deixam a área vazia: sem janela que sirva de marca, voltam por ser a área em uso, e não vão a outro monitor
+for stuck in E1 "E1 E2"; do
+  swaymsg -q "$(windows $stuck | while read -r id _; do printf '[con_id=%s] move container to workspace __main_stack;' "$id"; done)"
+  sleep 1.5
+  inside=$(swaymsg -t get_tree | WS=$name python3 -c '
+import json, os, sys
+def names(n): return [n["name"]] if not n["nodes"] else [x for c in n["nodes"] for x in names(c)]
+def walk(n):
+    if n["type"] == "workspace" and n["name"] == os.environ["WS"]: print(" ".join(sorted(names(n))))
+    for c in n["nodes"]: walk(c)
+walk(json.load(sys.stdin))')
+  if [ "$inside" = "E1 E2" ]; then echo "ok      presas ($stuck): voltam à área de nome impossível"; else echo "FALHOU  presas ($stuck): na área há \"$inside\""; failed=1; fi
+done
+swaymsg -q '[title="^E[0-9]$"] kill'
+sleep 0.5
+# O ponteiro não vai ao meio da janela quando a área é refeita, com `mouse_warping container`: um clique diz onde ele está
+swaymsg -q "workspace 15, mouse_warping container"
+open_window W1
+open_window W2
+WS=15 expect "duas janelas" "splith(W2 splitv(W1))"
+swaymsg -q "seat seat0 cursor set 1200 600"
+open_window W3
+WS=15 expect "a nova é a principal" "splith(W3 splitv(W2 W1))"
+focused "com o foco" "15 W3"
+swaymsg -q "seat seat0 cursor press button1, seat seat0 cursor release button1"
+focused "o ponteiro ficou onde estava, sobre a pilha" "15 W1"
+swaymsg -q "mouse_warping output"
+# A principal fecha, e o foco vai à última da pilha: a que ficou no lugar tem a mesma largura
+swaymsg -q "workspace 17"
+for name in L1 L2 L3 L4; do open_window $name; done
+WS=17 expect "quatro janelas" "splith(L4 splitv(L3 L2 L1))"
+on L4 "resize set width 900 px"
+sleep 0.7
+on L1 focus
+on L4 focus
+on L4 kill
+WS=17 expect "a primeira da pilha é a principal" "splith(L3 splitv(L2 L1))"
+focused "a usada antes dela tem o foco" "17 L1"
+sleep 0.7
+if [ "$(WS=17 shape width)" = 900 ]; then echo "ok      com a mesma largura"; else echo "FALHOU  largura: $(WS=17 shape width)"; failed=1; fi
 # Sem processo nenhum por leitura: só o próprio componente
 if [ "$(pgrep -u "$(id -u)" -c -f 'swaymsg')" = 0 ]; then echo "ok      nenhum swaymsg no ar"; else echo "FALHOU  há swaymsg no ar"; failed=1; fi
 component=$first
