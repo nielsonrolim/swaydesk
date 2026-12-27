@@ -135,7 +135,11 @@ go $one 3; win a1; go $two 2; sleep 1; off $two; settle; off $one; sleep 2; m ou
 want "both back together, with someone typing right after" "12:2@2 -" "$(at)"; clean
 # Sem pausa nenhuma, só a versão 2 do aviso (Sway 1.11) garante que é uso: num vídeo, a 1 se cala do mesmo jeito
 go $one 3; win a1; go $two 2; sleep 1; use 12 & sleep 1; off $two; sleep 6; on $two; wait $!; settle
-if swaymsg -r -t get_version | python3 -c 'import json, sys; v = json.load(sys.stdin); sys.exit((v["major"], v["minor"]) < (1, 11))'; then stays="3@1 a1"; else stays="12:2@2 -"; fi
+# O SwayFX se numera à parte (0.6): o que vale é o Sway em que se baseia
+if swaymsg -r -t get_version | python3 -c 'import json, sys
+v = json.load(sys.stdin)
+base = v.get("sway_original_version") or "%d.%d" % (v["major"], v["minor"])
+sys.exit(tuple(map(int, base.split(".")[:2])) < (1, 11))'; then stays="3@1 a1"; else stays="12:2@2 -"; fi
 want "someone who never stops using it" "$stays" "$(at)"; clean
 go $one 3; win a1; go $two 2; sleep 1; m seat - cursor move 1 1; off $two; sleep 4; win b1; sleep 3; on $two; settle
 want "a window that opens by itself takes the keyboard for a while only" "12:2@2 -" "$(at)"; clean
