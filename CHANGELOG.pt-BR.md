@@ -34,7 +34,7 @@ Uma barra própria no topo da tela, no lugar da Waybar.
 - **A correção da tela de bloqueio vale para as janelas do Swaydesk, o lançador dele e a seleção de região.** Menus de outros programas, outros lançadores e um comando de bloqueio seu não estão cobertos.
 - **A bandeja não desenha ícones XPM, TIFF, TGA ou PNM.**
 - **Com o arranjo principal e pilha, uma janela enviada a outro monitor logo depois de abrir pode voltar ao monitor de onde saiu.** É raro, nenhuma janela se fecha, e enviá-la de novo funciona. Não é novo: a 0.2.3 também faz isso.
-- **Se uma notificação aparece com o ponteiro já parado onde fica o botão de fechar, o primeiro clique não a fecha.** Mexa um pouco o ponteiro, ou clique de novo. Não é novo: a 0.2.3 também faz isso.
+- **Se uma notificação aparece com o ponteiro já parado onde fica o botão de fechar, o primeiro clique não a fecha e vai para a janela que está embaixo.** Mexer um pouco o ponteiro antes de clicar evita isso. Não é novo: a 0.2.3 também faz isso.
 - **No Ubuntu 26.04, o GDM pode voltar a ser a tela de login.** Se você trocou o GDM pela tela de login do Swaydesk, uma atualização do pacote `gdm3`, como a que o Ubuntu está oferecendo agora, traz o GDM de volta na próxima reinicialização. Ainda dá para entrar: escolha "Sway Desktop" na lista de sessões do GDM. Não é novidade da 0.2.4: a 0.2.3 também é afetada. Para ter de volta a tela de login do Swaydesk, rode estes três comandos e reinicie; o último a mantém quando o `gdm3` é reinstalado ou reconfigurado:
 
   ```
