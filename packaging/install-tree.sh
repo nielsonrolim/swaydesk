@@ -56,9 +56,9 @@ SESSION_SCRIPTS=(sway-after-env sway-if-enabled sway-component sway-topbar sway-
                  sway-portal-gtk sway-has-display sway-updates waybar-updates sway-autostart
                  sway-input-method sway-kwallet-init sway-autotiling)
 share=/usr/share/swaydesk-desktop
-# Só na 0.2.4, para a sessão da 0.2.3 que estava aberta quando o pacote foi atualizado: a Waybar dela relê o modelo se cair,
-# a folha que o generate grava importa o style.css a cada cor nova, e o restart é o que as notas da 0.2.3 mandam usar.
-# A sessão nova não usa nenhum. Saem na 0.2.5, com o sway-waybar abaixo e os waybar/ do SESSION_CONFIGS
+# Para a sessão da 0.2.3, ou de antes, que estava aberta quando o pacote foi atualizado (há quem pule versões):
+# a Waybar dela relê o modelo se cair, a folha que o generate grava importa o style.css a cada cor nova, e o restart é o que as notas da 0.2.3 mandam usar.
+# A sessão nova não usa nenhum. Saem na 0.3.0, com o sway-waybar abaixo e os waybar/ do SESSION_CONFIGS
 OLD_SESSION_SCRIPTS=(sway-waybar)
 
 rust_components() {  # os componentes em Rust de todos os pacotes

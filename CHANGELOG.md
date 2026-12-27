@@ -2,6 +2,55 @@
 
 Each release is published as packages and, shortly after, as install images. Updates arrive through `apt upgrade` or `pacman -Syu`.
 
+## 0.2.4 — 2026-12-26
+
+A bar of our own at the top of the screen, in place of Waybar.
+
+### Upgrading
+
+- **From any 0.2 version:** `sudo apt upgrade` or `pacman -Syu`. From 0.2.2 or older, read the notes of the versions in between too.
+- **Log out and back in after the upgrade.** The new bar starts at that login; until then the old one stays.
+- **If you customized Waybar, those changes are lost in the Swaydesk session.** The new bar doesn't read Waybar's `config.jsonc` or `style.css`, and there is no option to go back to Waybar. Items turned off in Settings, under Desktop, or in the `[enabled.bar]` table of `config.toml` stay off.
+- **Waybar stays installed, but isn't used.** Swaydesk doesn't need it any more, and it won't open as a second bar. If you use it elsewhere on Debian or Ubuntu, run `sudo apt-mark manual waybar`: otherwise `apt autoremove` may remove it, as nothing in Swaydesk asks for it any more. If you don't, you can remove it yourself: `sudo apt remove waybar` or `sudo pacman -Rs waybar`.
+
+### Changed
+
+- **The bar is now part of Swaydesk.** It has the same look, items and popups as before, and comes in the new `swaydesk-topbar` package, installed with `swaydesk-desktop`. Turning an item on or off and changing the accent color or the theme no longer restart it. If it ever crashes, it opens again by itself, and a notification tells you if that keeps happening.
+- **Icons in the menus of the bar's tray.** The rows of an app's tray menu show the icons the app gives them.
+- **Larger close, pin and delete buttons.** The close button of a notification, and the pin and delete buttons in the clipboard list, are easier to hit.
+- **The install images no longer include Waybar.**
+
+### Fixed
+
+- **Swaydesk's menus and popups can no longer get what you type on the lock screen.** If the session menu, the app grid, the dock's menu, the clipboard list, the screenshot panel, the window switcher or a bar popup was open when the screen locked, it could receive what was typed there, your password included, and act on it. They now close when the screen locks, and don't open while it is locked. The launcher and an open region selection of a screenshot or recording close too. A restart or shutdown confirmation comes back after you unlock and counts again from the start.
+- **A restart or shutdown confirmation left counting no longer acts right after waking from sleep.** It could happen on computers that sleep in "suspend to idle". The countdown starts again once the screen is on.
+- **The launcher works over the dock's menu.** It now gets the keyboard, and Escape closes it. On Debian 13, the same goes for a bar popup, a tray menu and the app grid.
+- **The bar comes back after a monitor goes off and on.** With Waybar, it sometimes stayed away until you logged in again.
+- **A quick tap on Super opens the app grid after a shortcut too.** Right after a shortcut such as Super+2, the first quick tap on Super often did nothing.
+
+### Known limitations
+
+- **After a monitor goes off and on with a menu, popup or the window switcher open, sometimes no window has the keyboard.** Click a window to go on typing; if that isn't enough, switch to another workspace and back. This isn't new: 0.2.3 does it too.
+- **The lock screen fix covers Swaydesk's own windows, its launcher and its region selection.** Menus of other programs, other launchers and a lock command of your own aren't covered.
+- **The tray doesn't draw XPM, TIFF, TGA or PNM icons.**
+- **With the main-and-stack arrangement, a window sent to another monitor right after it opens can come back to the monitor it left.** It's rare, no window is closed, and sending it again works. This isn't new: 0.2.3 does it too.
+- **If a notification appears with the pointer already resting where its close button is, the first click doesn't close it.** Move the pointer a little, or click again. This isn't new: 0.2.3 does it too.
+- **On Ubuntu 26.04, GDM can come back as the login screen.** If you replaced GDM with Swaydesk's login screen, an update of the `gdm3` package, such as the one Ubuntu is offering now, puts GDM back at the next restart. You can still log in: choose "Sway Desktop" in GDM's session list. It isn't new in 0.2.4: 0.2.3 is affected too. To get Swaydesk's login screen back, run these three commands and restart; the last one keeps it there when `gdm3` is reinstalled or reconfigured:
+
+  ```
+  sudo systemctl disable gdm3
+  sudo systemctl enable greetd
+  echo /usr/sbin/greetd | sudo tee /etc/X11/default-display-manager
+  ```
+
+  To go back to GDM later, run these and restart:
+
+  ```
+  sudo systemctl disable greetd
+  echo /usr/sbin/gdm3 | sudo tee /etc/X11/default-display-manager
+  sudo systemctl enable gdm3
+  ```
+
 ## 0.2.3 — 2026-12-25
 
 Workspaces of their own on each monitor, monitors on a second graphics card, a main window with a stack beside it, and components that take the background of your dark theme.

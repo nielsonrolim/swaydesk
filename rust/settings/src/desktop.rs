@@ -58,7 +58,7 @@ fn bar_follows() -> bool {
         && run_ok(std::path::Path::new("pgrep"), &["-u", &resident::own_uid(), "-x", "swaydesk-topbar"])
 }
 
-/// O sway-waybar do laço dos dotfiles, ou o da sessão do pacote aberta antes da 0.2.4 (ele sai do pacote na 0.2.5):
+/// O sway-waybar do laço dos dotfiles, ou o da sessão do pacote aberta antes da 0.2.4 (ele sai do pacote na 0.3.0):
 /// regenera o config pelo [enabled.bar] e reabre a Waybar.
 fn waybar_restart() -> Option<PathBuf> {
     paths::in_session_loop("sway-waybar")
