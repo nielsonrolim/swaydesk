@@ -998,7 +998,7 @@ entry.swaydesk-search:focus-within { border-color: @accent; box-shadow: none; ou
 entry.swaydesk-search > image:first-child { color: @accent; opacity: 1; -gtk-icon-size: 16px; margin-right: 4px; }
 entry.swaydesk-search > image:last-child:not(:first-child) { color: #8a8a8f; -gtk-icon-size: 16px; }
 entry.swaydesk-search > text > placeholder { color: #8a8a8f; }
-entry.swaydesk-search.search-dark { background: $bg-card; color: #e8e8e8; caret-color: #e8e8e8; border-color: rgba(255, 255, 255, 0.06); }
+entry.swaydesk-search.search-dark { background: $bg-card; color: $fg-field; caret-color: $fg-field; border-color: $line; }
 entry.swaydesk-search.search-dark:focus-within { border-color: @accent; }
 entry.swaydesk-search.search-dark > image:first-child { color: @accent_text_card; }
 entry.swaydesk-search.search-dark > image:last-child:not(:first-child) { color: $dim-card; }

@@ -36,7 +36,7 @@ const PLUG_ICON: &str = "\u{f06a5}";
 
 const CSS: &str = r#"
 .big-icon { font-family: "Symbols Nerd Font"; font-size: 40px; }
-.pct    { font-size: 34px; font-weight: bold; color: #ffffff; }
+.pct    { font-size: 34px; font-weight: bold; color: $fg-strong; }
 .state  { font-size: 15px; }
 .detail { color: $dim; font-size: 12px; }
 .box    { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 8px 10px; }
@@ -44,7 +44,7 @@ const CSS: &str = r#"
 .v      { font-size: 12px; }
 .axis   { color: $dim-card; font-size: 10px; }
 levelbar trough { min-height: 6px; border-radius: $r-bar; background: $bg-trough; border: none; padding: 0; }
-levelbar block.filled { border-radius: $r-bar; background: #dadada; border: none; }
+levelbar block.filled { border-radius: $r-bar; background: $fill; border: none; }
 levelbar.power block.filled { background: @accent; }
 levelbar.warning block.filled { background: #f27835; }
 levelbar.critical block.filled { background: #fc4138; }
@@ -123,6 +123,8 @@ fn health_text(d: &HashMap<String, String>) -> String {
 struct Popup {
     popup: Rc<PopupWindow>,
     accent: String,
+    /// O texto do painel, para o markup do ícone
+    fg: String,
     orange: String,
     red: String,
     icon: gtk4::Label,
@@ -214,7 +216,7 @@ impl Popup {
         let data = chart_data.clone();
         chart.set_draw_func(move |_, cr, w, h| {
             let (points, now_pct) = &*data.borrow();
-            draw_chart(cr, points, *now_pct, f64::from(w), f64::from(h));
+            draw_chart(cr, points, *now_pct, look.light(), f64::from(w), f64::from(h));
         });
         chart_box.append(&chart);
         let axis = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
@@ -247,6 +249,7 @@ impl Popup {
         let this = Rc::new(Popup {
             popup,
             accent,
+            fg: tokens::expand_for("$fg", look),
             orange: tokens::expand_for("$warn", look),
             red: tokens::expand_for("$danger", look),
             icon,
@@ -388,7 +391,7 @@ impl Popup {
                 let title = if state == "fully-charged" { tr("Charged") } else { tr("Not charging") };
                 ("plugged", PLUG_ICON, self.accent.as_str(), title, tr("Plugged in"))
             } else {
-                let color = if pct <= 10.0 { self.red.as_str() } else if pct <= 20.0 { self.orange.as_str() } else { "#dadada" };
+                let color = if pct <= 10.0 { self.red.as_str() } else if pct <= 20.0 { self.orange.as_str() } else { self.fg.as_str() };
                 let left = duration(get("time to empty"));
                 let t = if left.is_empty() { tr("On battery") } else { tr("%s left").replace("%s", &left) };
                 ("battery", LEVEL_ICONS[level], color, tr("Discharging"), t)
@@ -477,10 +480,11 @@ impl Popup {
 }
 
 /// Carga nas últimas HOURS horas, em degraus (o upower só grava mudanças). As cores são as do Python.
-fn draw_chart(cr: &gtk4::cairo::Context, points: &[(f64, f64)], now_pct: Option<f64>, w: f64, h: f64) {
+fn draw_chart(cr: &gtk4::cairo::Context, points: &[(f64, f64)], now_pct: Option<f64>, light: bool, w: f64, h: f64) {
     let now = glib::real_time() as f64 / 1e6;
     // A grade em 0, 50 e 100%
-    cr.set_source_rgba(1.0, 1.0, 1.0, 0.06);
+    let ink = if light { 0.0 } else { 1.0 };
+    cr.set_source_rgba(ink, ink, ink, 0.06);
     cr.set_line_width(1.0);
     for v in [0.0, 50.0, 100.0] {
         let y = upower::chart_y(v, h).round() + 0.5;

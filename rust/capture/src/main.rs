@@ -51,15 +51,15 @@ window { background: rgba(0, 0, 0, 0.35); }
 .card {
   margin: 24px;  /* room for the box-shadow (otherwise clipped to a square) */
   background: $bg-modal;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid $edge;
   border-radius: $r-panel;
   padding: 16px 18px;
-  color: #dadada;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+  color: $fg;
+  box-shadow: 0 4px 18px $shadow-panel;
 }
 .head-icon { font-family: "Symbols Nerd Font"; font-size: 22px; color: @accent_text; }
 .head-icon.rec { color: $danger; }
-.title  { font-size: 16px; font-weight: bold; color: #ffffff; }
+.title  { font-size: 16px; font-weight: bold; color: $fg-strong; }
 .section { color: $dim; font-size: 12px; font-weight: bold; }
 .hint   { color: $dim; font-size: 11px; }
 button.target {
@@ -82,10 +82,10 @@ button.seg:hover { background: $bg-hover; color: $fg-hover; }
 button.seg.active { background: @accent; color: @on_accent; }
 button.seg.active:hover { background: @accent_hover; }
 .seg-icon { font-family: "Symbols Nerd Font"; font-size: 14px; }
-switch { background: $bg-card; border: none; border-radius: $r-switch; min-width: 52px; min-height: 24px; }
+switch { background: $switch-track; border: none; border-radius: $r-switch; min-width: 52px; min-height: 24px; }
 switch:checked { background: @accent; }
-switch slider { background: $dim-card; border-radius: $r-knob; border: none; box-shadow: none; min-width: 26px; min-height: 24px; margin: 0; }
-switch:checked slider { background: #ffffff; }
+switch slider { background: $knob-off; border-radius: $r-knob; border: none; box-shadow: inset 0 0 0 1px $knob-edge; min-width: 26px; min-height: 24px; margin: 0; }
+switch:checked slider { background: $on-fill; }
 switch image { color: transparent; }
 .row-icon { font-family: "Symbols Nerd Font"; font-size: 16px; }
 .link-icon { font-family: "Symbols Nerd Font"; font-size: 14px; }
@@ -93,7 +93,7 @@ button.link {
   background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
-button.link:hover { color: #ffffff; }
+button.link:hover { color: $fg-strong; }
 button.link > box > label { text-decoration-line: none; }
 "#;
 

@@ -46,7 +46,7 @@ const CSS: &str = r#"
 .media-album, .media-time { color: $dim; font-size: 12px; }
 .media-empty { color: $dim; font-size: 13px; }
 button.ctl {
-  background: transparent; border: none; box-shadow: none; color: #dadada;
+  background: transparent; border: none; box-shadow: none; color: $fg;
   font-family: "Symbols Nerd Font"; font-size: 20px; min-height: 0; min-width: 0;
   padding: 4px 10px; border-radius: $r-pill-button;
 }

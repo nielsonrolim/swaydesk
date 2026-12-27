@@ -61,7 +61,7 @@ const CSS: &str = r#"
 .clip-list button.off { min-width: 32px; min-height: 32px; padding: 0; color: $dim-hover; opacity: 0; }
 .clip-list row:hover button.off, .clip-list row:selected button.off,
 .clip-list button.off.on { opacity: 1; }
-.clip-list button.off:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+.clip-list button.off:hover { background: $wash-hover; color: $fg-strong; }
 .clip-list button.off.on { color: @accent_text_hover; }
 .clip-list button.trash:hover { color: $danger-hover; }
 .clip-list row:selected button.off, .clip-list row:selected button.off label { color: @on_accent; }
@@ -75,7 +75,7 @@ button.link {
   background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
-button.link:hover { color: #ffffff; }
+button.link:hover { color: $fg-strong; }
 button.link.danger, button.link.danger:hover { color: $danger; }
 "#;
 

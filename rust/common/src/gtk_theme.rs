@@ -94,7 +94,7 @@ type Read = Vec<(PathBuf, Option<SystemTime>)>;
 
 /// O contraste mínimo do fundo com o branco: num meio-tom, o texto apagado, clareado até se ler, ficaria tão claro
 /// quanto o principal (#dadada).
-const DARK_ENOUGH: f64 = 9.0;
+pub(crate) const DARK_ENOUGH: f64 = 9.0;
 
 /// (o gtk.css, os arquivos lidos, o fundo): a última leitura do base_in.
 type Cached = Option<(PathBuf, Read, Option<[u8; 3]>)>;

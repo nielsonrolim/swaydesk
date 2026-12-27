@@ -52,11 +52,12 @@ window.hotspot { background: rgba(0, 0, 0, 0.01); }
 #dock {
   background: $bg-dock;
   border-radius: $r-panel;
+  box-shadow: inset 0 0 0 1px $edge-bare;
   margin-bottom: 6px;
   padding: 6px 10px;
 }
 .dock-item {
-  color: #dadada; border-radius: $r-control;
+  color: $fg; border-radius: $r-control;
   padding: 4px 4px 2px 4px; margin: 0 4px;
 }
 .dock-item:hover { background-color: $bg-hover; }
@@ -68,18 +69,18 @@ window.hotspot { background: rgba(0, 0, 0, 0.01); }
 .focused .dot { background: @accent; }
 .urgent .dot { background: #f27835; }
 popover.menu > contents {
-  background: $bg-menu; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06);
+  background: $bg-menu; color: $fg; border: 1px solid $edge;
   border-radius: $r-control; padding: 4px; box-shadow: none;
 }
 popover.menu button {
-  background: none; border: none; box-shadow: none; color: #dadada;
+  background: none; border: none; box-shadow: none; color: $fg;
   padding: 5px 10px; border-radius: $r-item; font-size: 13px; min-height: 0;
 }
-popover.menu button:hover { background: $bg-hover; color: #ffffff; }
+popover.menu button:hover { background: $bg-hover; color: $fg-strong; }
 popover.menu button > label { font-weight: normal; }
-popover.menu separator { background: rgba(255, 255, 255, 0.06); min-height: 1px; margin: 4px 0; }
+popover.menu separator { background: $wash; min-height: 1px; margin: 4px 0; }
 popover.tip > contents {
-  background: rgba(0, 0, 0, 0.80); color: #ffffff; border-radius: $r-item; padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.80); color: $on-fill; border-radius: $r-item; padding: 4px 8px;
   box-shadow: none; font-size: 12px;
 }
 "#;

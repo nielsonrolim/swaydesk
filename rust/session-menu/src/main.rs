@@ -67,14 +67,14 @@ window { background: rgba(0, 0, 0, 0.45); }
 .card {
   margin: 24px;
   background: $bg-modal;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid $edge;
   border-radius: $r-panel;
   padding: 18px 20px;
-  color: #dadada;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+  color: $fg;
+  box-shadow: 0 4px 18px $shadow-panel;
 }
 .head-icon { font-family: "Symbols Nerd Font"; font-size: 30px; color: @accent_text; }
-.title  { font-size: 16px; font-weight: bold; color: #ffffff; }
+.title  { font-size: 16px; font-weight: bold; color: $fg-strong; }
 .sub    { color: $dim; font-size: 12px; }
 .hint   { color: $dim; font-size: 11px; }
 button.act {
@@ -82,28 +82,29 @@ button.act {
   border-radius: $r-box; padding: 16px 8px 12px 8px; min-width: 104px;
 }
 /* Só o botão com o foco tem cor: é o que o Enter ativa */
-button.act:hover { background: $bg-hover; color: #ffffff; }
+button.act:hover { background: $bg-hover; color: $fg-strong; }
 button.act:focus { background: @accent; color: @on_accent; }
-button.act.warn:focus { background: #f27835; color: #ffffff; }
-button.act.danger:focus { background: #fc4138; color: #ffffff; }
-button.act:focus { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
+button.act.warn:focus { background: #f27835; color: $on-fill; }
+button.act.danger:focus { background: #fc4138; color: $on-fill; }
+button.act:focus { box-shadow: inset 0 0 0 2px $focus-ring; }
 .a-icon { font-family: "Symbols Nerd Font"; font-size: 32px; }
 .a-name { font-size: 13px; }
 .key {
-  font-size: 10px; color: $dim-card; background: rgba(0, 0, 0, 0.25);
+  font-size: 10px; color: $dim-card; background: $well;
   border-radius: $r-chip; padding: 0 5px;
 }
-button.act:hover .key, button.act.warn:focus .key, button.act.danger:focus .key { color: #ffffff; }
+button.act:hover .key { color: $fg-strong; }
+button.act.warn:focus .key, button.act.danger:focus .key { color: $on-fill; }
 button.act:focus .key { color: @on_accent; }
-.note { color: #dadada; font-size: 13px; }
+.note { color: $fg; font-size: 13px; }
 button.choice {
   background: $bg-card; border: none; box-shadow: none; color: $fg-card; outline: none;
   border-radius: $r-box; padding: 10px 18px; min-width: 120px;
 }
-button.choice:hover { background: $bg-hover; color: #ffffff; }
-button.choice:focus { background: @accent; color: @on_accent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
-button.choice.warn:focus { background: #f27835; color: #ffffff; }
-button.choice.danger:focus { background: #fc4138; color: #ffffff; }
+button.choice:hover { background: $bg-hover; color: $fg-strong; }
+button.choice:focus { background: @accent; color: @on_accent; box-shadow: inset 0 0 0 2px $focus-ring; }
+button.choice.warn:focus { background: #f27835; color: $on-fill; }
+button.choice.danger:focus { background: #fc4138; color: $on-fill; }
 "#;
 
 /// "up 2 days 3 h", "up 5 h 12 min" ou "up 7 min": no máximo duas partes, como no Python.

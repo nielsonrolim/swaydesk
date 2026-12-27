@@ -49,17 +49,17 @@ window { background: transparent; }
 window.catcher { background: rgba(0, 0, 0, 0.01); }
 .card {
   background: $bg-popup;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid $edge;
   border-radius: $r-panel;
   padding: 14px 16px;
-  color: #dadada;
+  color: $fg;
 }
 .section { color: $dim; font-size: 12px; font-weight: bold; }
 button.link {
   background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
-button.link:hover { color: #ffffff; }
+button.link:hover { color: $fg-strong; }
 /* O Adwaita do GTK 4 sublinha o texto dos links; o do GTK 3, não */
 button.link > label { text-decoration-line: none; }
 "#;

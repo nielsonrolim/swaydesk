@@ -52,27 +52,27 @@ const FALLBACK_ICON: &str = "application-x-executable";
 /// escurece como o menu de sessão: as janelas de trás não recebem o teclado nem o mouse, e um clique
 /// fora do painel fecha a grade.
 const CSS: &str = r#"
-window#sway-drawer { background-color: rgba(0, 0, 0, 0.45); color: #dadada; }
+window#sway-drawer { background-color: rgba(0, 0, 0, 0.45); color: $fg; }
 #panel {
-  background-color: $bg-grid; border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: $r-panel; padding: 20px 24px 12px 24px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+  background-color: $bg-grid; border: 1px solid $edge;
+  border-radius: $r-panel; padding: 20px 24px 12px 24px; box-shadow: 0 4px 18px $shadow-panel;
 }
-#panel separator { background-color: rgba(255, 255, 255, 0.08); min-height: 1px; }
+#panel separator { background-color: $line-strong; min-height: 1px; }
 /* Mais apps embaixo: uma sombra na borda da área que rola, que some no fim */
 #panel > scrolledwindow undershoot.bottom {
-  background-image: linear-gradient(to top, rgba(218, 218, 218, 0.14), rgba(218, 218, 218, 0) 12px);
+  background-image: linear-gradient(to top, $undershoot, alpha($undershoot, 0) 12px);
 }
-label { color: #dadada; }
+label { color: $fg; }
 entry {
   background-color: $bg-card; color: $fg-card; caret-color: $fg-card;
-  border: 1px solid rgba(255, 255, 255, 0.06); border-radius: $r-control;
+  border: 1px solid $line; border-radius: $r-control;
   padding: 6px 10px; min-height: 16px; box-shadow: none; outline: none; font-size: 15px;
 }
 entry:focus-within { border-color: @accent; }
 entry image { color: $dim-card; }
 entry text selection, entry text selection:focus-within { background-color: @accent; color: @on_accent; }
 button {
-  background: none; border: none; box-shadow: none; text-shadow: none; color: #dadada;
+  background: none; border: none; box-shadow: none; text-shadow: none; color: $fg;
   border-radius: $r-control; padding: 4px; outline: none;
 }
 button:hover { background-color: $bg-hover; }
@@ -88,10 +88,10 @@ button.group label { font-size: 12px; }
 button.group.current { background-color: @accent; color: @on_accent; }
 button.group.current label, button.group.current image { color: @on_accent; }
 .app-name { font-size: 13px; }
-#pinned { padding-bottom: 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+#pinned { padding-bottom: 10px; border-bottom: 1px solid $line-strong; }
 #files {
   padding: 6px; background-color: $bg-card;
-  border: 1px solid rgba(255, 255, 255, 0.06); border-radius: $r-control;
+  border: 1px solid $line; border-radius: $r-control;
 }
 button.file { padding: 4px 8px; }
 button.file label { color: $fg-card; }
@@ -108,14 +108,14 @@ scrollbar, scrollbar trough { background: none; border: none; }
 scrollbar slider { background-color: $bg-hover; border-radius: $r-control; min-width: 6px; border: none; }
 scrollbar slider:hover { background-color: #8a8a8f; }
 popover.menu > contents {
-  background: $bg-menu; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06);
+  background: $bg-menu; color: $fg; border: 1px solid $edge;
   border-radius: $r-control; padding: 4px; box-shadow: none;
 }
 popover.menu button, popover.menu checkbutton { padding: 5px 10px; border-radius: $r-item; font-size: 13px; }
-popover.menu button:hover, popover.menu checkbutton:hover { background: $bg-hover; color: #ffffff; }
+popover.menu button:hover, popover.menu checkbutton:hover { background: $bg-hover; color: $fg-strong; }
 popover.menu .section { color: $dim; font-size: 12px; padding: 4px 10px 0 10px; }
 popover.name > contents {
-  background: $bg-menu; color: #dadada; border: 1px solid rgba(255, 255, 255, 0.06);
+  background: $bg-menu; color: $fg; border: 1px solid $edge;
   border-radius: $r-control; padding: 8px; box-shadow: none;
 }
 "#;

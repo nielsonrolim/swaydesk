@@ -35,17 +35,17 @@ const CSS: &str = r#"
 window { background: transparent; }
 .switcher {
   background: $bg-popup;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid $edge;
   border-radius: $r-panel;
   padding: 8px;
   min-width: 460px;
-  color: #e8e8e8;
+  color: $fg-field;
 }
 .switcher-row { padding: 6px 10px; border-radius: $r-control; }
 .switcher-row.selected { background: @accent; color: @on_accent; }
 .switcher-title { font-size: 13px; }
 .switcher-workspace {
-  font-size: 11px; color: $dim; background: rgba(255, 255, 255, 0.06);
+  font-size: 11px; color: $dim; background: $wash;
   border-radius: $r-pill; padding: 1px 8px;
 }
 .switcher-row.selected .switcher-workspace { color: @on_accent; background: rgba(0, 0, 0, 0.15); }

@@ -13,7 +13,7 @@ scale trough { min-height: 4px; border-radius: $r-bar-thin; background: $bg-trou
 scale highlight { background: @accent; border-radius: $r-bar-thin; }
 scale slider {
   min-width: 14px; min-height: 14px; margin: -6px; border-radius: 7px;
-  background: #dadada; border: none; box-shadow: none;
+  background: $knob; border: none; box-shadow: inset 0 0 0 1px $knob-edge;
 }
 "#;
 
@@ -50,7 +50,7 @@ switch { background: $bg-trough; border: none; border-radius: $r-switch-small; m
 switch:checked { background: @accent; }
 switch:disabled { opacity: 0.5; }
 switch slider {
-  background: #dadada; border: none; box-shadow: none; border-radius: $r-knob-small;
+  background: $knob; border: none; box-shadow: inset 0 0 0 1px $knob-edge; border-radius: $r-knob-small;
   min-width: 16px; min-height: 16px; margin: 1px;
 }
 button.dev.busy { background: $bg-hover-card; color: $fg-hover; }
@@ -61,7 +61,7 @@ button.off {
   font-family: "Symbols Nerd Font"; font-size: 15px;
   padding: 0 8px; min-height: 0; border-radius: $r-control;
 }
-button.off:hover { background: $bg-hover-card; color: #ffffff; }
+button.off:hover { background: $bg-hover-card; color: $fg-strong; }
 .key { color: $dim; font-size: 12px; }
 .value { font-size: 12px; }
 .status { color: $warn; font-size: 11px; }

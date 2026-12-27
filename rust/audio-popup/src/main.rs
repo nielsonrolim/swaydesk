@@ -35,7 +35,7 @@ const CSS: &str = r#"
 .box    { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 6px; }
 .pct    { font-size: 12px; min-width: 38px; }
 button.mute {
-  background: transparent; border: none; box-shadow: none; color: #dadada;
+  background: transparent; border: none; box-shadow: none; color: $fg;
   font-family: "Symbols Nerd Font"; font-size: 17px; padding: 0 6px; min-height: 0;
   border-radius: $r-control;
 }
@@ -52,7 +52,7 @@ button.link {
   background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
-button.link:hover { color: #ffffff; }
+button.link:hover { color: $fg-strong; }
 "#;
 
 /// Material da Nerd Font: volume-high / volume-off, microphone / microphone-off

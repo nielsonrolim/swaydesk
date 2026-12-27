@@ -51,13 +51,13 @@ button.end {
 }
 button.end:hover { background: $bg-hover; color: $fg-hover; }
 button.end.armed { background: #f27835; color: #1d1d20; }
-button.end.force { background: #fc4138; color: #ffffff; }
+button.end.force { background: #fc4138; color: $on-fill; }
 .status { color: $warn; font-size: 11px; }
 button.link {
   background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
-button.link:hover { color: #ffffff; }
+button.link:hover { color: $fg-strong; }
 button.prof {
   background: $bg-card; border: none; box-shadow: none; color: $fg-card;
   padding: 6px 4px; border-radius: $r-control; min-height: 0; font-size: 13px;

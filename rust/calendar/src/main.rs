@@ -24,7 +24,7 @@ use swaydesk_ui::{label, run_popup, PopupWindow};
 const PROGRAM: &str = "waybar-calendar";
 
 const CSS: &str = r#"
-.title  { font-size: 16px; font-weight: bold; color: #ffffff; }
+.title  { font-size: 16px; font-weight: bold; color: $fg-strong; }
 .box    { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 8px 10px; }
 .wd     { color: $dim-card; font-size: 11px; }
 .day    { font-size: 13px; min-width: 28px; min-height: 28px; border-radius: 14px; }
@@ -37,7 +37,7 @@ const CSS: &str = r#"
 .hol-name { font-size: 12px; }
 .foot   { color: $dim; font-size: 12px; }
 button.nav {
-  background: transparent; border: none; box-shadow: none; color: #dadada;
+  background: transparent; border: none; box-shadow: none; color: $fg;
   padding: 2px 10px; min-height: 0; border-radius: $r-control; font-size: 16px;
 }
 button.nav:hover { background: $bg-hover; color: $fg-hover; }

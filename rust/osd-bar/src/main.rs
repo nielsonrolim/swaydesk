@@ -35,10 +35,10 @@ const CSS: &str = r#"
 window { background: transparent; }
 .osd {
   background: $bg-popup;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid $edge;
   border-radius: $r-panel;
   padding: 10px 16px;
-  color: #dadada;
+  color: $fg;
 }
 .osd-icon { font-family: "Symbols Nerd Font"; font-size: 18px; min-width: 24px; }
 .osd-value { font-size: 13px; font-feature-settings: "tnum"; }
@@ -49,7 +49,7 @@ window { background: transparent; }
 .osd progressbar progress { min-height: 6px; border-radius: $r-bar; border: none; margin: 0; background: @accent; }
 .osd.muted progressbar progress { background: #8a8a8f; }
 .osd.muted .osd-icon, .osd.muted .osd-value { color: $dim-state; }
-.osd.brightness progressbar progress { background: #ffffff; }
+.osd.brightness progressbar progress { background: $fill-strong; }
 "#;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -90,12 +90,12 @@ button.action {
   padding: 5px 10px; min-height: 0; border-radius: $r-control; font-size: 12px;
 }
 button.action:hover { background: $bg-hover; color: $fg-hover; }
-button.action.danger { background: #fc4138; color: #ffffff; }
+button.action.danger { background: #fc4138; color: $on-fill; }
 button.link {
   background: transparent; border: none; box-shadow: none; color: $dim;
   padding: 0 4px; min-height: 0; font-size: 12px;
 }
-button.link:hover { color: #ffffff; }
+button.link:hover { color: $fg-strong; }
 "#;
 
 type Action = Box<dyn Fn(&Rc<Popup>)>;

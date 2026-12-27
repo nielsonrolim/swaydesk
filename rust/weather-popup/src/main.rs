@@ -20,7 +20,7 @@ const PROGRAM: &str = "waybar-weather";
 const CSS: &str = r#"
 .place  { color: $dim; font-size: 12px; }
 .icon   { font-size: 40px; }
-.temp   { font-size: 34px; font-weight: bold; color: #ffffff; }
+.temp   { font-size: 34px; font-weight: bold; color: $fg-strong; }
 .desc   { font-size: 15px; }
 .detail { color: $dim; font-size: 12px; }
 .box    { color: $fg-card; background: $bg-card; border-radius: $r-box; padding: 8px 10px; }
@@ -29,12 +29,12 @@ const CSS: &str = r#"
 .small-icon { font-size: 18px; }
 .rain   { color: @accent_text_card; font-size: 11px; }
 .day    { font-size: 13px; }
-.today  { color: #ffffff; font-weight: bold; }
+.today  { color: $fg-strong; font-weight: bold; }
 .foot   { color: $dim; font-size: 11px; }
 .foot link { color: @accent_text; }
 .foot link:hover { color: @accent_hover_text; }
 button.refresh { background: transparent; border: none; box-shadow: none; color: $dim; padding: 0 4px; min-height: 0; }
-button.refresh:hover { color: #ffffff; }
+button.refresh:hover { color: $fg-strong; }
 "#;
 
 /// O dia da semana abreviado, de segunda (1) a domingo (7), na língua da interface.
