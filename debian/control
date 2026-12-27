@@ -405,8 +405,12 @@ Description: Sway desktop - login screen for greetd
  .
  It runs in its own Sway, opened by greetd through a drop-in for
  greetd.service; /etc/greetd/config.toml is left untouched. greetd turns
- itself on when no other display manager is set; otherwise
- "systemctl enable greetd" after disabling the current one switches to it.
+ itself on when no other display manager is set; otherwise nothing
+ changes until you switch to it. With GDM, "systemctl" alone isn't enough
+ to switch or to go back: the commands are at
+ https://swaydesk.org/en-us/guide/first-steps/#gdm
+ With SDDM or LightDM, it's better to keep that login screen: the switch
+ isn't tested.
  A greeter already set in /etc/greetd/config.toml is replaced; to keep it
  without removing this package, mask the drop-in:
  "sudo mkdir -p /etc/systemd/system/greetd.service.d && sudo ln -s

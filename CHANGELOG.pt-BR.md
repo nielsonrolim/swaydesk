@@ -43,13 +43,15 @@ Uma barra própria no topo da tela, no lugar da Waybar.
   echo /usr/sbin/greetd | sudo tee /etc/X11/default-display-manager
   ```
 
-  Para voltar ao GDM depois no Ubuntu, rode estes e reinicie. No Debian 13 eles não funcionam, porque ali o `systemctl enable gdm3` não faz nada: use os comandos do Debian que estão no README, em "A tela de login do Swaydesk".
+  Para voltar ao GDM depois no Ubuntu (não no Debian 13, veja abaixo), rode estes e reinicie:
 
   ```
   sudo systemctl disable greetd
   echo /usr/sbin/gdm3 | sudo tee /etc/X11/default-display-manager
   sudo systemctl enable gdm3
   ```
+
+  No Debian 13 estes comandos não funcionam, porque ali o `systemctl enable gdm3` não faz nada: use os comandos do Debian que estão no README, em "A tela de login do Swaydesk".
 
 ## 0.2.3 — 2026-12-25
 
