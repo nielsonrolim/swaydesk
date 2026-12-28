@@ -6,7 +6,7 @@ O Swaydesk é uma sessão de desktop sobre o [Sway](https://swaywm.org), o compo
 
 A documentação completa, com capturas de tela e os atalhos de teclado, está em **https://swaydesk.org** ([Português](https://swaydesk.org/pt-br/) · [English](https://swaydesk.org/en-us/)).
 
-**Versão atual: 0.2.4.** O que muda em cada versão está nas [Novidades](CHANGELOG.pt-BR.md) (desde a 0.1.4; as anteriores, no [CHANGELOG.md](CHANGELOG.md), em inglês) e na [página de lançamentos](https://github.com/nielsonrolim/swaydesk/releases). Depois de instalado, as atualizações chegam com o `apt upgrade` ou o `pacman -Syu` de sempre.
+**Versão atual: 0.2.5.** O que muda em cada versão está nas [Novidades](CHANGELOG.pt-BR.md) (desde a 0.1.4; as anteriores, no [CHANGELOG.md](CHANGELOG.md), em inglês) e na [página de lançamentos](https://github.com/nielsonrolim/swaydesk/releases). Depois de instalado, as atualizações chegam com o `apt upgrade` ou o `pacman -Syu` de sempre.
 
 O Swaydesk é um projeto independente, construído sobre o [Sway](https://swaywm.org). Ele não é afiliado ao projeto Sway nem aos seus desenvolvedores, nem endossado por eles.
 
@@ -27,7 +27,7 @@ O Swaydesk é um projeto independente, construído sobre o [Sway](https://swaywm
 | Notificações | `swaydesk-notifd` | O serviço de notificações, com os avisos na tela, o histórico e o não perturbe |
 | Área de transferência | `swaydesk-clipboard` | O histórico (cliphist), com um popup |
 | Captura e gravação | `swaydesk-capture` | Os painéis de captura de tela (área, janela, tela) e de gravação |
-| Tema | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | O app Tema: cor de destaque, claro ou escuro e ícones, aplicados ao GTK, ao Qt, ao Sway, à barra e ao rofi; as ferramentas de linha de comando que ele usa e o portal que dá a cor de destaque aos apps libadwaita |
+| Tema | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | O app Tema: cor de destaque, Claro, Misto ou Escuro, e ícones, aplicados ao GTK, ao Qt, ao Sway, à barra e ao rofi; as ferramentas de linha de comando que ele usa e o portal que dá a cor de destaque aos apps libadwaita |
 | Telas | `swaydesk-displays` | O app Telas: arruma as telas num mapa, com resolução, taxa de atualização, escala e rotação, e um perfil por conjunto de monitores, aplicado ao conectá-los ou ao fechar a tampa |
 | Áreas de trabalho por monitor | `swaydesk-workspaces` | Áreas de trabalho de 1 a 9 em cada monitor. Quando um é desconectado, as janelas dele vão para as áreas do que ficou, e voltam quando ele volta |
 | Configurações | `swaydesk-settings` | Uma janela com um painel para cada parte do desktop: aparência, telas, teclado, mouse e touchpad, energia e bloqueio, componentes do desktop, apps padrão, região e sobre. Os apps Tema e Telas continuam separados, e os painéis deles aparecem quando estão instalados |

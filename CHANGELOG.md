@@ -2,6 +2,44 @@
 
 Each release is published as packages and, shortly after, as install images. Updates arrive through `apt upgrade` or `pacman -Syu`.
 
+## 0.2.5 — 2026-12-28
+
+Light components for a light theme, and a main-and-stack arrangement that keeps up with you.
+
+### Upgrading
+
+- **From any 0.2 version:** `sudo apt upgrade` or `pacman -Syu`. From 0.2.3 or older, read the notes of the versions in between too.
+- **Log out and back in after the upgrade.** Light, and the changes to notifications and to the main-and-stack arrangement, start at that login.
+- **If you already use a light theme, nothing changes by itself.** You start in Mixed, which looks as before.
+
+### New
+
+- **Light, Mixed and Dark in the Theme app.** With Light, the bar, tray, popups, menus, dock and app grid are light too. After that first login, switching doesn't restart the session. Mixed keeps them dark with light windows, as light themes looked until now. The lock and login screens stay dark in all three.
+- **A new layout for the Theme app.** A drawing of the desktop shows the theme, the style and the color before you apply them, with cards for Light, Mixed and Dark and a small picture of each theme. The main accent colors are in one row; "More colors" has the rest and a field to type your own. The cursor size, the Components switches, the apps from outside and the SwayFX effects still apply at once. The app also fits a narrow window.
+- **A new folder color reaches the dock and the open apps without a new login.** On Debian 13, a Files window that is already open can keep the old color until you open another or switch workspaces.
+
+### Fixed
+
+- **One click closes a notification that appears under a resting pointer.** Until now the first click went to the window underneath.
+- **A notification on the screen comes back when a monitor goes off and on.** One case is left, in the known limits below.
+- **Main and stack: a window you send away right after it opens stays where you sent it.** Sent to another monitor or workspace, hidden in the scratchpad or made floating just as the windows were being rearranged, it could come back. The others are still arranged, a stack in tabs stays in tabs, and it works with icons and signs in the workspace name too.
+- **Main and stack: a key pressed while the windows are being rearranged no longer stops the arranging.**
+- **Main and stack: the focus and the pointer stay where they should.** If the window in use leaves or closes during a rearrangement, the focus goes to the one used before it, even with a floating window around. The pointer doesn't move, even with `mouse_warping container`.
+- **Main and stack: an app that enters fullscreen just as the windows are being rearranged stays in fullscreen**, and the other windows keep their widths. A split in the main area is also kept when a tab leaves the stack.
+
+### Known limitations
+
+- **If all monitors are turned off or unplugged at the same time while a notification is on the screen, the first time after logging in it doesn't come back to the screen.** It stays in the notification center. A screen that only goes dark when idle isn't affected.
+- **With one notification already on screen, the first click on another that arrives under a resting pointer can still go to the window underneath.** Moving the pointer a little first avoids it.
+- **After a monitor goes off and on with a menu, popup or the window switcher open, sometimes no window has the keyboard.** Click a window to go on typing; if that isn't enough, switch to another workspace and back. This isn't new.
+- **If a window closes by itself with the screen locked, just after the monitor in use goes off, the keyboard can be on the other monitor when you come back.** Only with main and stack. Click the window you were using. This isn't new.
+- **Main and stack: in a workspace that Sway keeps in rows, closing the window in use can give the keyboard to a tiled window even if you were in a floating one before.** Click the floating window to go back to it. This isn't new.
+- **Only Swaydesk's own windows, its launcher and its region selection close when the screen locks.** Menus of other programs, other launchers and a lock command of your own aren't covered.
+- **The tray doesn't draw XPM, TIFF, TGA or PNM icons.**
+- **With Light, a nearly white icon from a theme other than Papirus, or sent as an image file, can be hard to see in the bar or in a notification.**
+- **With a light GTK theme whose background color can't be read from its files, the components stay dark in Light.**
+- **On Ubuntu 26.04 and Debian 13, GDM can come back as the login screen.** If you replaced GDM with Swaydesk's login screen, an update of the `gdm3` package can put GDM back at the next restart. You can still log in: choose "Sway Desktop" in GDM's session list. The commands to get Swaydesk's login screen back, or to go back to GDM for good, are in the README, under "The Swaydesk login screen".
+
 ## 0.2.4 — 2026-12-26
 
 A bar of our own at the top of the screen, in place of Waybar.

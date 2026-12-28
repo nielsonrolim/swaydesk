@@ -6,7 +6,7 @@ Swaydesk is a desktop session built on [Sway](https://swaywm.org): the tiling Wa
 
 Full documentation, with screenshots and the keyboard shortcuts: **https://swaydesk.org** ([English](https://swaydesk.org/en-us/) · [Português](https://swaydesk.org/pt-br/)).
 
-**Current release: 0.2.4.** What changes in each release is in [CHANGELOG.md](CHANGELOG.md) and on the [releases page](https://github.com/nielsonrolim/swaydesk/releases). Once installed, updates arrive with your usual `apt upgrade` or `pacman -Syu`.
+**Current release: 0.2.5.** What changes in each release is in [CHANGELOG.md](CHANGELOG.md) and on the [releases page](https://github.com/nielsonrolim/swaydesk/releases). Once installed, updates arrive with your usual `apt upgrade` or `pacman -Syu`.
 
 Swaydesk is an independent project built on top of [Sway](https://swaywm.org). It is not affiliated with, or endorsed by, the Sway project or its developers.
 
@@ -27,7 +27,7 @@ Swaydesk is an independent project built on top of [Sway](https://swaywm.org). I
 | Notifications | `swaydesk-notifd` | Notification daemon with toasts, history and do-not-disturb |
 | Clipboard | `swaydesk-clipboard` | History (cliphist) with a popup |
 | Screenshot and recording | `swaydesk-capture` | Panels for screenshots (area, window, screen) and screen recording |
-| Theme | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | The Theme app: accent color, light/dark and icons, applied to GTK, Qt, Sway, the bar and rofi; the command-line tools it uses, and the portal that gives the accent color to libadwaita apps |
+| Theme | `swaydesk-theme-app`, `swaydesk-theme-tool`, `swaydesk-portal` | The Theme app: accent color, Light, Mixed or Dark, and icons, applied to GTK, Qt, Sway, the bar and rofi; the command-line tools it uses, and the portal that gives the accent color to libadwaita apps |
 | Displays | `swaydesk-displays` | The Displays app: arrange the screens on a map, with resolution, refresh rate, scale and rotation, and a profile per set of monitors, applied when they're plugged in or the lid closes |
 | Workspaces per monitor | `swaydesk-workspaces` | Workspaces 1 to 9 on each monitor. When one is unplugged, its windows join the workspaces of the one that stays, and go back when it returns |
 | Settings | `swaydesk-settings` | One window with a panel for each part of the desktop: appearance, displays, keyboard, mouse and touchpad, power and lock, desktop components, default apps, region and about. The Theme and Displays apps stay separate apps, and their panels appear when they're installed |

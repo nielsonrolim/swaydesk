@@ -2,6 +2,44 @@
 
 O que muda em cada versão do Swaydesk, em português a partir da 0.1.4. As versões anteriores estão no [CHANGELOG.md](CHANGELOG.md), em inglês. Cada versão sai primeiro em pacotes e, logo depois, em imagens de instalação. As atualizações chegam pelo `apt upgrade` ou pelo `pacman -Syu`.
 
+## 0.2.5 — 2026-12-28
+
+Componentes claros para um tema claro, e um arranjo principal e pilha que acompanha você.
+
+### Ao atualizar
+
+- **De qualquer versão 0.2:** `sudo apt upgrade` ou `pacman -Syu`. Da 0.2.3 ou anterior, leia também as notas das versões no meio.
+- **Saia da sessão e entre de novo depois de atualizar.** O Claro e as mudanças nas notificações e no arranjo principal e pilha começam nesse login.
+- **Se você já usa um tema claro, nada muda sozinho.** Você começa no Misto, com a aparência de antes.
+
+### Novidades
+
+- **Claro, Misto e Escuro no app Tema.** No Claro, a barra, a bandeja, os popups, os menus, a dock e a grade de apps também ficam claros. Depois desse primeiro login, a troca não reinicia a sessão. O Misto os mantém escuros com janelas claras, como os temas claros eram até agora. O bloqueio e a tela de login continuam escuros nos três.
+- **O app Tema está de cara nova.** Um desenho da área de trabalho mostra o tema, o estilo e a cor antes de aplicar, com cartões para Claro, Misto e Escuro e uma miniatura de cada tema. As principais cores de destaque ficam numa linha só; "Mais cores" tem as outras e um campo para digitar a sua. O tamanho do cursor, os interruptores dos componentes, os apps externos e os efeitos do SwayFX continuam valendo na hora. O app também cabe numa janela estreita.
+- **Uma nova cor das pastas chega à dock e aos apps abertos sem um novo login.** No Debian 13, uma janela do Arquivos que já está aberta pode ficar com a cor antiga até você abrir outra ou trocar de área de trabalho.
+
+### Correções
+
+- **Um clique fecha a notificação que aparece debaixo do ponteiro parado.** Até agora o primeiro clique ia para a janela de baixo.
+- **Uma notificação na tela volta quando um monitor desliga e liga.** Falta um caso, nas limitações abaixo.
+- **Principal e pilha: uma janela que você manda embora logo depois de abrir fica onde você a pôs.** Enviada a outro monitor ou a outra área, guardada no scratchpad ou posta a flutuar bem na hora em que as janelas se rearrumavam, ela podia voltar. As outras continuam arrumadas, uma pilha em abas continua em abas, e vale também com ícones e sinais no nome da área.
+- **Principal e pilha: uma tecla apertada enquanto as janelas se rearrumam não para mais a arrumação.**
+- **Principal e pilha: o foco e o ponteiro ficam onde devem.** Se a janela em uso sai ou fecha durante a arrumação, o foco vai para a usada antes dela, mesmo com uma flutuante por perto. O ponteiro não se mexe, mesmo com `mouse_warping container`.
+- **Principal e pilha: um app que entra em tela cheia bem na hora em que as janelas se rearrumam continua em tela cheia**, e as outras mantêm a largura. Uma divisão na área principal também continua quando uma aba sai da pilha.
+
+### Limitações conhecidas
+
+- **Se todos os monitores forem desligados ou desconectados ao mesmo tempo com uma notificação na tela, na primeira vez depois do login ela não volta para a tela.** Ela continua na central de notificações. A tela que só apaga por inatividade não é afetada.
+- **Com uma notificação já na tela, o primeiro clique em outra que chega debaixo do ponteiro parado ainda pode ir para a janela de baixo.** Mexer um pouco o ponteiro antes evita.
+- **Depois que um monitor desliga e liga com um menu, um popup ou a troca de janelas aberta, às vezes nenhuma janela fica com o teclado.** Clique numa janela para continuar digitando; se não bastar, vá para outra área de trabalho e volte. Não é novo.
+- **Se uma janela fecha sozinha com a tela bloqueada, logo depois de o monitor em uso desligar, o teclado pode estar no outro monitor quando você volta.** Só com o arranjo principal e pilha. Clique na janela que estava usando. Não é novo.
+- **Principal e pilha: numa área de trabalho que o Sway mantém em linhas, fechar a janela em uso pode passar o teclado para uma janela lado a lado, mesmo que antes você estivesse numa flutuante.** Clique na flutuante para voltar a ela. Não é novo.
+- **Só as janelas do Swaydesk, o lançador dele e a seleção de região se fecham quando a tela bloqueia.** Menus de outros programas, outros lançadores e um comando de bloqueio seu não estão cobertos.
+- **A bandeja não desenha ícones XPM, TIFF, TGA nem PNM.**
+- **No Claro, um ícone quase branco de um tema que não é o Papirus, ou enviado como arquivo de imagem, pode ficar difícil de ver na barra ou numa notificação.**
+- **Com um tema GTK claro cujo fundo não dá para ler dos arquivos, os componentes continuam escuros no Claro.**
+- **No Ubuntu 26.04 e no Debian 13, o GDM pode voltar a ser a tela de login.** Se você trocou o GDM pela tela de login do Swaydesk, uma atualização do pacote `gdm3` pode trazer o GDM de volta na próxima reinicialização. Ainda dá para entrar: escolha "Sway Desktop" na lista de sessões do GDM. Os comandos para ter de volta a tela de login do Swaydesk, ou para voltar de vez ao GDM, estão no README, em "A tela de login do Swaydesk".
+
 ## 0.2.4 — 2026-12-26
 
 Uma barra própria no topo da tela, no lugar da Waybar.
