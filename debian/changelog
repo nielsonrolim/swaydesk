@@ -1,8 +1,22 @@
-swaydesk (0.2.5-1) UNRELEASED; urgency=medium
+swaydesk (0.2.5-1) unstable; urgency=medium
 
-  * Development after 0.2.4.
+  * Release 0.2.5.
+  * Light, Mixed and Dark in the Theme app: with Light, the bar, the tray,
+    the popups, the menus, the dock and the app grid follow a light theme.
+    Mixed keeps them dark, as before.
+  * swaydesk-theme-app: a new layout, with a drawing of the desktop, cards for
+    Light, Mixed and Dark, and small pictures of the themes.
+  * swaydesk-notifications: one click closes a notification that appears
+    under a resting pointer, and one on the screen stays there when a monitor
+    goes off and on.
+  * swaydesk-main-stack: a window sent away, hidden, made floating or closed
+    just as the windows are rearranged isn't pulled back, a key pressed then
+    no longer stops the arranging, and the focus, the pointer, a fullscreen
+    window and the widths are kept.
+  * swaydesk-greeter: the description no longer gives an incomplete way to
+    switch from GDM.
 
- -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Sun, 27 Dec 2026 01:00:00 -0300
+ -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Sun, 27 Dec 2026 23:52:17 -0300
 
 swaydesk (0.2.4-1) unstable; urgency=medium
 
