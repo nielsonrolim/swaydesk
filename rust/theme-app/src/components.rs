@@ -25,6 +25,7 @@ pub struct ComponentsSection {
     opacity: gtk4::Scale,
     opacity_row: gtk4::Box,
     note: gtk4::Label,
+    hint: gtk4::Label,
     queue: RefCell<EffectQueue>,
     timer: RefCell<Option<glib::SourceId>>,
     /// Enchendo os controles (o load): a mudança não é do usuário
@@ -32,13 +33,15 @@ pub struct ComponentsSection {
 }
 
 impl ComponentsSection {
+    /// Ao lado dos apps de fora, os textos pedem pouca largura; sozinho, o cartão usa a linha toda.
+    pub fn set_beside(&self, beside: bool) {
+        for label in [&self.hint, &self.note] {
+            label.set_max_width_chars(if beside { 40 } else { -1 });
+        }
+    }
+
     pub fn new() -> Rc<ComponentsSection> {
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-        root.set_margin_top(8);
-        let title = gtk4::Label::new(Some(&tr("Components")));
-        title.set_xalign(0.0);
-        title.add_css_class("theme-section");
-        root.append(&title);
         // Os interruptores dos efeitos: o row() os liga ao rótulo (o nome para o leitor de tela)
         let (square, opacity_on) = (crate::effects::switch(), crate::effects::switch());
         let opacity = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, *COMPONENT_OPACITIES.start() as f64, *COMPONENT_OPACITIES.end() as f64, 1.0);
@@ -66,6 +69,7 @@ impl ComponentsSection {
             opacity,
             opacity_row,
             note,
+            hint,
             queue: RefCell::new(EffectQueue::default()),
             timer: RefCell::new(None),
             updating: Cell::new(false),

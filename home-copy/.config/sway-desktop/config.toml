@@ -78,7 +78,8 @@ power_profiles_in_system = "auto"
 # component_opacity = 90
 
 # Com um tema claro, a barra, a dock e os popups também claros (o modo Claro do app Tema do Desktop). Sem a chave, eles
-# ficam escuros e só as janelas claras (o modo Misto). Com um tema escuro, não muda nada
+# ficam escuros e só as janelas claras (o modo Misto). Com um tema escuro, não muda nada. Escrita à mão, os componentes
+# mudam na hora; os ícones, no próximo login ou ao aplicar um tema
 # light_components = true
 
 # O tamanho do cursor, em pixels (16 a 96). O app Tema do Desktop só oferece os tamanhos que o tema do cursor tem.

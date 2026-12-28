@@ -3944,10 +3944,6 @@ msgid "A country code such as BR, or none. Empty: the language's country"
 msgstr ""
 
 #: rust/theme-app/src/components.rs
-msgid "Components"
-msgstr ""
-
-#: rust/theme-app/src/components.rs
 msgid "Square corners"
 msgstr ""
 
@@ -3963,8 +3959,8 @@ msgstr ""
 msgid "On SwayFX, with the blur behind the bar, dock and popups on, what is behind shows blurred. The login and lock screens keep their opacity."
 msgstr ""
 
-#: rust/theme-app/src/effects.rs
-msgid "SwayFX effects"
+#: rust/theme-app/src/components.rs rust/theme-app/src/page.rs
+msgid "Components"
 msgstr ""
 
 #: rust/theme-app/src/effects.rs
@@ -3999,12 +3995,68 @@ msgstr ""
 msgid "With square corners, the default %s counts as 0"
 msgstr ""
 
+#: rust/theme-app/src/effects.rs rust/theme-app/src/page.rs
+msgid "SwayFX effects"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Light and dark"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Light only"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Dark only"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "All light"
+msgstr ""
+
 #: rust/theme-app/src/page.rs
 msgid "Mixed"
 msgstr ""
 
 #: rust/theme-app/src/page.rs
 msgid "Light windows; dark bar, dock and popups"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "All dark"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "More colors"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Custom color"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Type the six digits of the color: #rrggbb"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Cursor"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "See all (%s)"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Fewer colors"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "accent %s"
+msgstr ""
+
+#: rust/theme-app/src/preview.rs
+msgid "Speakers"
 msgstr ""
 
 #: rust/theme/src/local_conf.rs

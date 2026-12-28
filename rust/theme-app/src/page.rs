@@ -7,11 +7,12 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use crate::choice::{Choice, Custom};
-use crate::{choice, components, cursor, effects, outside, preview};
+use crate::{choice, components, cursor, effects, layout, outside, preview};
 use gtk4::prelude::*;
 use gtk4::{gdk, gio, glib, pango};
 use swaydesk_common::config::{self, load_config, papirus_color, Config, PAPIRUS_COLORS};
 use swaydesk_common::i18n::tr;
+use swaydesk_common::tokens;
 use swaydesk_theme::families::{self as sf, Family, Style};
 use swaydesk_theme::themes::{self as st, Theme};
 use swaydesk_theme::icon_themes::{self as it, IconTheme};
@@ -22,28 +23,36 @@ const INFO_SECONDS: u32 = 8;
 /// A faixa de ícones de cada tema na lista: os mais diferentes entre os temas, a pasta primeiro
 const ICON_STRIP: [&str; 5] = ["folder", "user-home", "text-x-generic", "utilities-terminal", "preferences-system"];
 const CSS: &str = r#"
-.theme-sidebar { border-right: 1px solid alpha(currentColor, 0.15); }
-.theme-sidebar list { background: transparent; }
-.theme-sidebar row { padding: 8px 12px; }
-.theme-group { font-weight: bold; font-size: smaller; opacity: 0.7; padding: 14px 12px 4px 12px; }
-.theme-section { font-weight: bold; }
+.theme-page .theme-section { font-weight: bold; margin-top: 10px; }
+.theme-card, .theme-cards > flowboxchild, .theme-modes > button { background-color: alpha(white, 0.05); border: 1px solid alpha(currentColor, 0.10); border-radius: $r-panel; }
+.theme-light .theme-card, .theme-light .theme-cards > flowboxchild, .theme-light .theme-modes > button { background-color: white; }
+.theme-card { padding: 10px 14px; }
+.theme-cards > flowboxchild { padding: 7px; }
+.theme-modes > button { padding: 8px; background-image: none; }
+.theme-columns > flowboxchild, .theme-cards { padding: 0; margin: 0; }
 .theme-swatches flowboxchild { padding: 2px; border-radius: 999px; }
-.theme-swatches flowboxchild:selected { background: transparent; }
+.theme-swatches > flowboxchild:selected:selected { background: transparent; }
 .theme-swatches.theme-auto { opacity: 0.45; }
+.theme-summary { padding: 8px 20px; border-top: 1px solid alpha(currentColor, 0.12); }
 "#;
-/// O botão marcado do Estilo na cor de destaque: no Adwaita-dark (o do GTK, e o que fica no lugar do adw-gtk3 antes do
-/// 4.20), o marcado é só um cinza mais escuro que o vizinho, e o Escuro em uso parecia desmarcado. Depois do
-/// config::accent_css, que define o @accent (o mesmo provider). O da versão em Python é o STYLE_TOGGLE_CSS dele.
-const STYLE_TOGGLE_CSS: &str = "
-.theme-style > button:checked:not(:disabled) { background-image: none; background-color: @accent; color: @on_accent; }
-.theme-style > button:checked:hover:not(:disabled) { background-color: @accent_hover; }
+/// O modo marcado e o tema escolhido com um contorno no destaque: a miniatura fica como é. Depois do
+/// config::accent_css, que define o @accent (o mesmo provider).
+const CHOSEN_CSS: &str = "
+button.theme-link, button.theme-link label { color: @accent; }
+.theme-cursor button:checked { background: transparent; box-shadow: 0 0 0 2px @accent; }
+.theme-modes > button:checked:not(:disabled) { box-shadow: 0 0 0 3px @accent; border-color: transparent; }
+.theme-cards > flowboxchild:selected { box-shadow: 0 0 0 3px @accent; border-color: transparent; background-color: alpha(white, 0.05); color: inherit; }
+.theme-light .theme-cards > flowboxchild:selected { background-color: white; }
 ";
 
 /// O círculo da cor, com uma marca quando é a escolhida.
 fn swatch(name: &str) -> (gtk4::FlowBoxChild, gtk4::DrawingArea) {
     let color = papirus_color(name).unwrap_or(config::DEFAULT_ACCENT).to_string();
     let (child, area) = swatch_of(Rc::new(RefCell::new(color)));
-    child.set_tooltip_text(Some(&format!("{name} · {}", papirus_color(name).unwrap_or_default())));
+    let text = format!("{name} · {}", papirus_color(name).unwrap_or_default());
+    child.set_tooltip_text(Some(&text));
+    // A dica é só a descrição; o nome para o leitor de tela vai à parte
+    child.update_property(&[gtk4::accessible::Property::Label(&text)]);
     (child, area)
 }
 
@@ -83,68 +92,62 @@ fn swatch_of(color: Rc<RefCell<String>>) -> (gtk4::FlowBoxChild, gtk4::DrawingAr
     (child, area)
 }
 
-/// Uma linha da lateral: uma família, com as cores das variantes, ou um tema de fora delas.
-struct Row {
-    row: gtk4::ListBoxRow,
+/// Um cartão de tema: uma família ou um tema de fora delas, com a miniatura nas cores dele.
+struct Card {
+    child: gtk4::FlowBoxChild,
     family: Option<Family>,
     theme: Option<Theme>,
     label: String,
-    /// Os nomes que a busca procura: o da linha e os das variantes
+    /// Os nomes que a busca procura: o do cartão e os das variantes
     names: Vec<String>,
-    name: gtk4::Label,
-    mark: gtk4::Image,
+    preview: Rc<preview::Preview>,
+    caption: gtk4::Label,
+    /// A posição na lista sem o tema em uso na frente
+    at: usize,
 }
 
-impl Row {
-    fn new(family: Option<Family>, theme: Option<Theme>) -> Row {
+impl Card {
+    fn new(art: &Rc<preview::Art>, family: Option<Family>, theme: Option<Theme>) -> Card {
         let label = family.as_ref().map(|f| f.name.clone()).or_else(|| theme.as_ref().map(|t| t.name.clone())).unwrap_or_default();
         let mut names = vec![label.clone()];
         if let Some(f) = &family {
             names.extend(f.variants.iter().map(|v| v.theme.clone()));
         }
-        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-        let top = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+        let content = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        let preview = preview::Preview::new(art, 176, 104, false);
+        content.append(&preview.area);
         let name = gtk4::Label::new(Some(&label));
         name.set_xalign(0.0);
-        name.set_hexpand(true);
         name.set_ellipsize(pango::EllipsizeMode::End);
-        top.append(&name);
-        let mark = gtk4::Image::from_icon_name("object-select-symbolic");
-        mark.set_visible(false);
-        top.append(&mark);
-        content.append(&top);
-        let accents = match (&family, &theme) {
-            (Some(f), _) => f.accents(),
-            (None, Some(t)) => t.accent.iter().cloned().collect(),
-            _ => Vec::new(),
-        };
-        if !accents.is_empty() {
-            let dots = gtk4::DrawingArea::new();
-            dots.set_content_height(10);
-            let accents: Vec<String> = accents.into_iter().take(12).collect();
-            dots.set_draw_func(move |_, cr, _, _| {
-                for (index, color) in accents.iter().enumerate() {
-                    cr.arc(5.0 + index as f64 * 12.0, 5.0, 4.0, 0.0, std::f64::consts::TAU);
-                    preview::set_rgb(cr, color);
-                    let _ = cr.fill();
-                }
-            });
-            content.append(&dots);
-        }
-        let row = gtk4::ListBoxRow::new();
-        row.set_child(Some(&content));
-        Row { row, family, theme, label, names, name, mark }
+        name.set_max_width_chars(20);
+        name.add_css_class("heading");
+        content.append(&name);
+        let caption = gtk4::Label::new(None);
+        caption.set_xalign(0.0);
+        caption.set_ellipsize(pango::EllipsizeMode::End);
+        caption.set_max_width_chars(20);
+        caption.add_css_class("dim-label");
+        content.append(&caption);
+        let child = gtk4::FlowBoxChild::new();
+        child.set_child(Some(&content));
+        Card { child, family, theme, label, names, preview, caption, at: 0 }
+    }
+
+    fn has_style(&self, style: Style) -> bool {
+        self.family.as_ref().map_or_else(|| self.theme.as_ref().is_some_and(|t| sf::style_of(t) == style), |f| f.has_style(style))
     }
 
     fn set_current(&self, current: bool) {
-        let attributes = pango::AttrList::new();
-        if current {
-            attributes.insert(pango::AttrInt::new_weight(pango::Weight::Bold));
-        }
-        self.name.set_attributes(Some(&attributes));
-        self.mark.set_visible(current);
-        let tip = tr("In use");
-        self.row.set_tooltip_text(if current { Some(tip.as_str()) } else { None });
+        let styles = match (self.has_style(Style::Light), self.has_style(Style::Dark)) {
+            (true, true) => tr("Light and dark"),
+            (true, false) => tr("Light only"),
+            _ => tr("Dark only"),
+        };
+        let caption = if current { format!("✓ {}", tr("In use")) } else { styles.clone() };
+        self.caption.set_text(&caption);
+        // O nome do cartão para o leitor de tela: a miniatura não diz nada
+        let name = if current { format!("{}, {styles}, {}", self.label, tr("In use")) } else { format!("{}, {styles}", self.label) };
+        self.child.update_property(&[gtk4::accessible::Property::Label(&name)]);
     }
 }
 
@@ -186,11 +189,28 @@ pub(crate) struct Page {
     revert_button: gtk4::Button,
     spinner: gtk4::Spinner,
     entry: gtk4::SearchEntry,
-    listbox: gtk4::ListBox,
+    themes_box: gtk4::FlowBox,
+    /// "Ver todos (N)": sem ele, só a primeira linha de cartões (layout::shown)
+    see_all: gtk4::ToggleButton,
+    visible: RefCell<Vec<usize>>,
     /// O texto da lista vazia: nenhum tema instalado, ou só a busca sem resultado (empty_text)
     empty: gtk4::Label,
     scroller: gtk4::ScrolledWindow,
-    rows: RefCell<Vec<Row>>,
+    content: gtk4::Box,
+    cards: RefCell<Vec<Card>>,
+    /// O que as miniaturas dividem (papel, cores e ícones lidos)
+    art: Rc<preview::Art>,
+    /// As miniaturas dos três modos, na ordem dos style_buttons
+    mode_previews: Vec<Rc<preview::Preview>>,
+    more_colors: gtk4::ToggleButton,
+    /// A última cor vista pelo refresh (layout::opens_more)
+    last_color: RefCell<String>,
+    custom_row: gtk4::Box,
+    hex: gtk4::Entry,
+    hex_note: gtk4::Label,
+    picker: gtk4::ColorDialogButton,
+    /// As amostras de ícones do tema de ícones escolhido
+    icon_samples: gtk4::Box,
     #[allow(deprecated)] // sem substituto pronto no GTK 4.18; o do Python é o GtkInfoBar
     info: gtk4::InfoBar,
     info_label: gtk4::Label,
@@ -202,7 +222,8 @@ pub(crate) struct Page {
     snap_note: gtk4::Label,
     snaps: Cell<bool>,
     color_name: gtk4::Label,
-    auto_switch: gtk4::Switch,
+    /// "Do papel de parede": o accent_auto
+    auto_switch: gtk4::ToggleButton,
     auto_dot: gtk4::DrawingArea,
     auto_note: gtk4::Label,
     flowbox: gtk4::FlowBox,
@@ -249,6 +270,48 @@ fn margins(widget: &impl IsA<gtk4::Widget>, size: i32) {
     widget.set_margin_end(size);
 }
 
+fn section(text: &str) -> gtk4::Label {
+    let label = gtk4::Label::new(Some(text));
+    label.set_xalign(0.0);
+    label.add_css_class("theme-section");
+    label
+}
+
+fn card() -> gtk4::Box {
+    let card = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    card.add_css_class("theme-card");
+    card
+}
+
+/// Duas colunas lado a lado que viram uma numa janela estreita.
+fn columns() -> gtk4::FlowBox {
+    let flow = gtk4::FlowBox::new();
+    flow.set_selection_mode(gtk4::SelectionMode::None);
+    flow.set_min_children_per_line(1);
+    flow.set_max_children_per_line(2);
+    flow.set_column_spacing(12);
+    flow.set_row_spacing(12);
+    flow.add_css_class("theme-columns");
+    flow
+}
+
+/// Uma coluna: o título em cima do cartão.
+fn titled(title: &str, card: &gtk4::Box) -> gtk4::Box {
+    let column = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    column.set_hexpand(true);
+    column.set_valign(gtk4::Align::Start);
+    column.append(&section(title));
+    column.append(card);
+    column
+}
+
+fn column(flow: &gtk4::FlowBox, widget: &impl IsA<gtk4::Widget>) {
+    flow.insert(widget, -1);
+    if let Some(child) = widget.parent() {
+        child.set_focusable(false);
+    }
+}
+
 fn dim(label: &gtk4::Label) {
     label.add_css_class("dim-label");
 }
@@ -259,7 +322,8 @@ impl Page {
     #[allow(deprecated)]
     pub(crate) fn new(window: Option<&gtk4::ApplicationWindow>) -> Rc<Page> {
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(CSS);
+        // Janela de app: os cantos não seguem a chave corners
+        provider.load_from_string(&tokens::expand(CSS));
         let accent_provider = gtk4::CssProvider::new();
         if let Some(display) = gdk::Display::default() {
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -274,7 +338,7 @@ impl Page {
         let apply_button = gtk4::Button::with_label(&tr("Apply"));
         apply_button.add_css_class("suggested-action");
         let spinner = gtk4::Spinner::new();
-        let revert_button = swaydesk_ui::icon_button("edit-undo-symbolic", &tr("Back to the theme in use"));
+        let revert_button = gtk4::Button::with_label(&tr("Back to the theme in use"));
         // No painel, a linha dos botões fica acima do conteúdo, à direita da lateral
         let actions = gtk4::CenterBox::new();
         if let Some(window) = window {
@@ -292,30 +356,25 @@ impl Page {
             actions.set_end_widget(Some(&end));
         }
 
-        // A lateral
-        let sidebar = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        sidebar.set_size_request(230, -1);
-        sidebar.set_hexpand(false); // sem isso, o hexpand dos nomes sobe e a lateral divide a sobra com o resto
-        sidebar.add_css_class("theme-sidebar");
+        let art = Rc::new(preview::Art::default());
+        // A busca fica ao lado do título dos temas
         let entry = swaydesk_ui::search_entry(false, swaydesk_ui::SearchSize::Regular);
-        margins(&entry, 8);
-        sidebar.append(&entry);
         // Um clique só escolhe, para ver a prévia; aplicar reinicia a barra: duplo clique ou Enter
-        let listbox = gtk4::ListBox::new();
-        listbox.set_activate_on_single_click(false);
-        listbox.set_selection_mode(gtk4::SelectionMode::Browse);
+        let themes_box = gtk4::FlowBox::new();
+        themes_box.set_activate_on_single_click(false);
+        themes_box.set_selection_mode(gtk4::SelectionMode::Browse);
+        themes_box.set_homogeneous(true);
+        themes_box.set_min_children_per_line(1);
+        themes_box.set_max_children_per_line(layout::FIRST_THEMES as u32);
+        themes_box.set_column_spacing(12);
+        themes_box.set_row_spacing(12);
+        themes_box.add_css_class("theme-cards");
         let empty = gtk4::Label::new(Some(&tr("No theme found")));
-        // A dica de instalar um tema é mais larga que a lateral
         empty.set_wrap(true);
         empty.set_justify(gtk4::Justification::Center);
         margins(&empty, 24);
         dim(&empty);
-        listbox.set_placeholder(Some(&empty));
-        let scroller = gtk4::ScrolledWindow::new();
-        scroller.set_vexpand(true);
-        scroller.set_policy(gtk4::PolicyType::Never, gtk4::PolicyType::Automatic);
-        scroller.set_child(Some(&listbox));
-        sidebar.append(&scroller);
+        empty.set_visible(false);
 
         // O conteúdo
         let outer = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -339,45 +398,55 @@ impl Page {
         outer.append(&content_scroller);
         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
         margins(&content, 20);
+        content.add_css_class("theme-page");
         content_scroller.set_child(Some(&content));
 
-        let preview = preview::Preview::new();
-        content.append(&preview.area);
-
-        let style_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
-        style_row.set_margin_top(8);
-        let style_label = gtk4::Label::new(Some(&tr("Style")));
-        style_label.set_xalign(0.0);
-        style_label.add_css_class("theme-section");
-        style_row.append(&style_label);
-        let toggles = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        toggles.add_css_class("linked");
-        toggles.add_css_class("theme-style");
+        // A prévia grande e, ao lado (ou embaixo, numa janela estreita), os três modos
+        let top = columns();
+        let preview = preview::Preview::new(&art, 440, 320, true);
+        preview.area.set_hexpand(true);
+        column(&top, &preview.area);
+        let modes = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        modes.add_css_class("theme-modes");
         let mut style_buttons = Vec::new();
-        for (style, light, text, icon) in [
-            (Style::Light, true, tr("Light"), "weather-clear-symbolic"),
-            (Style::Light, false, tr("Mixed"), "weather-few-clouds-symbolic"),
-            (Style::Dark, false, tr("Dark"), "weather-clear-night-symbolic"),
+        let mut mode_previews = Vec::new();
+        for (style, light, text, detail) in [
+            (Style::Light, true, tr("Light"), tr("All light")),
+            (Style::Light, false, tr("Mixed"), tr("Light windows; dark bar, dock and popups")),
+            (Style::Dark, false, tr("Dark"), tr("All dark")),
         ] {
             let button = gtk4::ToggleButton::new();
-            let inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-            inner.append(&gtk4::Image::from_icon_name(icon));
-            inner.append(&gtk4::Label::new(Some(&text)));
+            let inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+            let thumb = preview::Preview::new(&art, 150, 92, false);
+            inner.append(&thumb.area);
+            let words = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+            words.set_valign(gtk4::Align::Center);
+            let title = gtk4::Label::new(Some(&text));
+            title.set_xalign(0.0);
+            title.add_css_class("heading");
+            let about = gtk4::Label::new(Some(&detail));
+            about.set_xalign(0.0);
+            about.set_wrap(true);
+            about.set_width_chars(14);
+            about.set_max_width_chars(18);
+            dim(&about);
+            words.append(&title);
+            words.append(&about);
+            inner.append(&words);
             button.set_child(Some(&inner));
-            // O nome acessível: o texto fica num rótulo dentro do botão, ao lado do ícone, e um leitor de tela
-            // anunciaria um botão sem nome
+            // O nome acessível: o texto fica em rótulos dentro do botão, ao lado da miniatura
             button.update_property(&[gtk4::accessible::Property::Label(&text)]);
-            toggles.append(&button);
+            modes.append(&button);
             style_buttons.push((style, light, button));
+            mode_previews.push(thumb);
         }
-        style_row.append(&toggles);
+        column(&top, &modes);
+        content.append(&top);
         let style_note = gtk4::Label::new(None);
         style_note.set_xalign(0.0);
         style_note.set_wrap(true);
-        style_note.set_hexpand(true);
         dim(&style_note);
-        style_row.append(&style_note);
-        content.append(&style_row);
+        content.append(&style_note);
         let snap_note = gtk4::Label::new(None);
         snap_note.set_xalign(0.0);
         snap_note.set_wrap(true);
@@ -385,75 +454,112 @@ impl Page {
         dim(&snap_note);
         content.append(&snap_note);
 
-        // Os ícones: a lista dos temas de ícones, cada um com o nome e uma faixa de ícones dele
-        let icons_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
-        let icons_label = gtk4::Label::new(Some(&tr("Icons")));
-        icons_label.set_xalign(0.0);
-        icons_label.add_css_class("theme-section");
-        icons_row.append(&icons_label);
-        let icons_model = gtk4::StringList::new(&[]);
-        let icons_dropdown = gtk4::DropDown::new(Some(icons_model.clone()), None::<gtk4::Expression>);
-        icons_label.set_mnemonic_widget(Some(&icons_dropdown));
-        icons_row.append(&icons_dropdown);
-        content.append(&icons_row);
-        let cursor_size = cursor::CursorSize::new();
-        content.append(&cursor_size.row);
-        content.append(&cursor_size.note);
-        let effects = effects::EffectsSection::new();
-        content.append(&effects.root);
+        // Os temas
+        let themes_title = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+        let themes_label = section(&tr("Themes"));
+        themes_label.set_hexpand(true);
+        themes_title.append(&themes_label);
+        // Numa janela estreita a busca encolhe, em vez de empurrar a página para fora
+        entry.set_width_chars(8);
+        entry.set_max_width_chars(22);
+        themes_title.append(&entry);
+        let see_all = gtk4::ToggleButton::new();
+        see_all.add_css_class("flat");
+        see_all.add_css_class("theme-link");
+        themes_title.append(&see_all);
+        content.append(&themes_title);
+        content.append(&themes_box);
+        content.append(&empty);
 
         let color_title = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        color_title.set_margin_top(8);
-        let color_label = gtk4::Label::new(Some(&tr("Accent color")));
-        color_label.set_xalign(0.0);
-        color_label.add_css_class("theme-section");
-        color_title.append(&color_label);
+        color_title.append(&section(&tr("Accent color")));
         let color_name = gtk4::Label::new(None);
         color_name.set_xalign(0.0);
+        color_name.set_valign(gtk4::Align::End);
         dim(&color_name);
         color_title.append(&color_name);
         content.append(&color_title);
-        // A cor do papel de parede: o interruptor, a amostra da cor que ele daria agora e o nome dela
+        let color_card = card();
+        // A cor do papel de parede primeiro: a amostra da cor que ela daria agora e o porquê, quando não há
         let auto_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
-        let auto_switch = gtk4::Switch::new();
-        auto_switch.set_valign(gtk4::Align::Center);
-        let auto_label = gtk4::Label::new(Some(&tr("Use the wallpaper's color")));
-        auto_label.set_xalign(0.0);
-        auto_label.set_mnemonic_widget(Some(&auto_switch));
+        let auto_switch = gtk4::ToggleButton::new();
+        let chip = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let auto_dot = gtk4::DrawingArea::new();
         auto_dot.set_content_width(18);
         auto_dot.set_content_height(18);
         auto_dot.set_valign(gtk4::Align::Center);
+        chip.append(&auto_dot);
+        // Em até duas linhas: numa linha só, o rótulo alargava a página inteira
+        let chip_label = gtk4::Label::new(Some(&tr("Use the wallpaper's color")));
+        chip_label.set_wrap(true);
+        chip_label.set_max_width_chars(28);
+        chip_label.set_width_chars(14);
+        chip_label.set_xalign(0.0);
+        chip.append(&chip_label);
+        auto_switch.set_child(Some(&chip));
+        auto_switch.update_property(&[gtk4::accessible::Property::Label(&tr("Use the wallpaper's color"))]);
         let auto_note = gtk4::Label::new(None);
         auto_note.set_xalign(0.0);
         auto_note.set_wrap(true);
-        auto_note.set_hexpand(true);
         dim(&auto_note);
-        for widget in [auto_switch.upcast_ref::<gtk4::Widget>(), auto_label.upcast_ref(), auto_dot.upcast_ref(), auto_note.upcast_ref()] {
-            auto_row.append(widget);
-        }
-        content.append(&auto_row);
+        auto_switch.set_valign(gtk4::Align::Start);
+        auto_row.append(&auto_switch);
+        auto_row.append(&gtk4::Separator::new(gtk4::Orientation::Vertical));
+        let more_colors = gtk4::ToggleButton::with_label(&tr("More colors"));
+        more_colors.add_css_class("flat");
+        more_colors.add_css_class("theme-link");
+        more_colors.set_valign(gtk4::Align::Start);
         let flowbox = gtk4::FlowBox::new();
         flowbox.set_selection_mode(gtk4::SelectionMode::Single);
         flowbox.set_homogeneous(true);
         flowbox.set_activate_on_single_click(true);
-        flowbox.set_max_children_per_line(13);
-        flowbox.set_min_children_per_line(6);
+        flowbox.set_max_children_per_line(14);
+        flowbox.set_min_children_per_line(4);
         flowbox.set_column_spacing(4);
         flowbox.set_row_spacing(4);
         flowbox.add_css_class("theme-swatches");
-        flowbox.set_halign(gtk4::Align::Start);
+        flowbox.set_hexpand(true);
+        flowbox.set_valign(gtk4::Align::Center);
         let custom_color = Rc::new(RefCell::new(config::DEFAULT_ACCENT.to_string()));
         let custom_swatch = swatch_of(custom_color.clone());
         custom_swatch.0.set_visible(false);
+        custom_swatch.0.set_halign(gtk4::Align::Center);
         flowbox.insert(&custom_swatch.0, -1);
         let mut swatches = Vec::new();
-        for name in &colors {
+        // As da primeira linha, na ordem dela, e depois as outras
+        let mut ordered: Vec<&String> = layout::MAIN_COLORS.iter().filter_map(|m| colors.iter().find(|c| c == m)).collect();
+        ordered.extend(colors.iter().filter(|c| !layout::MAIN_COLORS.contains(&c.as_str())));
+        for name in ordered {
             let (child, area) = swatch(name);
             flowbox.insert(&child, -1);
+            child.set_halign(gtk4::Align::Center);
             swatches.push((name.clone(), child, area));
         }
-        content.append(&flowbox);
+        auto_row.append(&flowbox);
+        auto_row.append(&more_colors);
+        color_card.append(&auto_row);
+        // Por que não há cor do papel
+        color_card.append(&auto_note);
+        let custom_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let custom_label = gtk4::Label::new(Some(&tr("Custom color")));
+        let hex = gtk4::Entry::new();
+        hex.set_placeholder_text(Some("#rrggbb"));
+        hex.set_width_chars(9);
+        custom_label.set_mnemonic_widget(Some(&hex));
+        let picker = gtk4::ColorDialogButton::new(Some(gtk4::ColorDialog::builder().with_alpha(false).build()));
+        picker.update_property(&[gtk4::accessible::Property::Label(&tr("Custom color"))]);
+        custom_row.append(&custom_label);
+        custom_row.append(&hex);
+        custom_row.append(&picker);
+        color_card.append(&custom_row);
+        // Com o hex pela metade, o porquê de o Aplicar estar desligado
+        let hex_note = gtk4::Label::new(Some(&tr("Type the six digits of the color: #rrggbb")));
+        hex_note.set_xalign(0.0);
+        hex_note.set_wrap(true);
+        hex_note.set_visible(false);
+        dim(&hex_note);
+        color_card.append(&hex_note);
+        content.append(&color_card);
         // Com outros ícones, a cor muda só o destaque
         let folders_note = gtk4::Label::new(None);
         folders_note.set_xalign(0.0);
@@ -476,16 +582,71 @@ impl Page {
             dim(&note);
             content.append(&note);
         }
+        // Os ícones e o cursor lado a lado
+        let two = columns();
+        let icons_column = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        icons_column.set_hexpand(true);
+        let icons_label = section(&tr("Icons"));
+        icons_column.append(&icons_label);
+        let icons_card = card();
+        let icon_samples = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        icons_card.append(&icon_samples);
+        let icons_model = gtk4::StringList::new(&[]);
+        let icons_dropdown = gtk4::DropDown::new(Some(icons_model.clone()), None::<gtk4::Expression>);
+        icons_label.set_mnemonic_widget(Some(&icons_dropdown));
+        icons_card.append(&icons_dropdown);
+        icons_column.append(&icons_card);
+        column(&two, &icons_column);
+        let cursor_size = cursor::CursorSize::new();
+        let cursor_column = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+        cursor_column.set_hexpand(true);
+        let cursor_card = card();
+        cursor_card.append(&cursor_size.row);
+        cursor_card.append(&cursor_size.note);
+        cursor_column.append(&section(&tr("Cursor")));
+        cursor_column.append(&cursor_card);
+        column(&two, &cursor_column);
+        content.append(&two);
+        // Os componentes e os apps de fora lado a lado; os efeitos embaixo, só no SwayFX
+        let two = columns();
         let components = components::ComponentsSection::new();
-        content.append(&components.root);
+        components.root.add_css_class("theme-card");
+        column(&two, &titled(&tr("Components"), &components.root));
         let outside = outside::OutsideApps::new();
-        content.append(&outside.section);
+        outside.section.add_css_class("theme-card");
+        let apps = titled(&tr("Outside apps"), &outside.section);
+        column(&two, &apps);
+        // Sem apps de fora, a coluna deles some, e os componentes ficam com a largura toda
+        outside.section.bind_property("visible", &apps, "visible").sync_create().build();
+        // A largura natural curta dos textos deixa os dois lado a lado; sozinhos, os componentes usam a largura
+        components.set_beside(outside.section.is_visible());
+        let (columns_two, beside) = (two.downgrade(), Rc::downgrade(&components));
+        outside.section.connect_visible_notify(move |section| {
+            if let Some(components) = beside.upgrade() {
+                components.set_beside(section.is_visible());
+            }
+            if let Some(two) = columns_two.upgrade() {
+                two.set_max_children_per_line(if section.is_visible() { 2 } else { 1 });
+            }
+        });
+        if !outside.section.is_visible() {
+            two.set_max_children_per_line(1);
+        }
+        if let Some(child) = apps.parent() {
+            apps.bind_property("visible", &child, "visible").sync_create().build();
+        }
+        content.append(&two);
+        let effects = effects::EffectsSection::new();
+        effects.root.add_css_class("theme-card");
+        let effects_column = titled(&tr("SwayFX effects"), &effects.root);
+        effects.root.bind_property("visible", &effects_column, "visible").sync_create().build();
+        content.append(&effects_column);
         let summary = gtk4::Label::new(None);
         summary.set_xalign(0.0);
         summary.set_wrap(true);
         summary.set_selectable(true);
-        summary.set_margin_top(10);
-        content.append(&summary);
+        summary.add_css_class("theme-summary");
+        outer.append(&summary);
         let hint = gtk4::Label::new(None);
         hint.set_xalign(0.0);
         hint.set_wrap(true);
@@ -493,7 +654,6 @@ impl Page {
         content.append(&hint);
 
         let paned = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
-        paned.append(&sidebar);
         paned.append(&outer);
 
         let this = Rc::new_cyclic(|me| Page {
@@ -525,10 +685,22 @@ impl Page {
             revert_button,
             spinner,
             entry,
-            listbox,
+            themes_box,
+            see_all,
+            visible: RefCell::new(Vec::new()),
             empty,
-            scroller,
-            rows: RefCell::new(Vec::new()),
+            scroller: content_scroller,
+            content,
+            cards: RefCell::new(Vec::new()),
+            art,
+            mode_previews,
+            more_colors,
+            last_color: RefCell::new(String::new()),
+            custom_row,
+            hex,
+            hex_note,
+            picker,
+            icon_samples,
             info,
             info_label,
             preview,
@@ -579,7 +751,7 @@ impl Page {
             cr.set_line_width(1.0);
             let _ = cr.stroke();
         });
-        this.fill_rows(&families, &others);
+        this.fill_cards(&families, &others);
         this.connect();
         this
     }
@@ -604,33 +776,39 @@ impl Page {
         self.revert_button.connect_clicked(move |_| revert(()));
 
         let me = self.me.clone();
-        self.listbox.set_filter_func(move |row| {
+        self.themes_box.set_filter_func(move |child| {
             let Some(w) = me.upgrade() else { return true };
-            let text = w.entry.text();
-            let rows = w.rows.borrow();
-            rows.get(row.index() as usize).is_none_or(|r| choice::matches(&r.names, &text))
+            let visible = w.visible.borrow();
+            let cards = w.cards.borrow();
+            cards.iter().position(|c| c.child == *child).is_none_or(|i| visible.contains(&i))
         });
-        let me = self.me.clone();
-        self.listbox.set_header_func(move |row, before| {
-            let Some(w) = me.upgrade() else { return };
-            let rows = w.rows.borrow();
-            let is_family = |r: &gtk4::ListBoxRow| rows.get(r.index() as usize).is_some_and(|r| r.family.is_some());
-            let family = is_family(row);
-            let first_family = family && before.is_none();
-            let first_other = !family && before.is_none_or(|b| is_family(b));
-            if first_family || first_other {
-                let label = gtk4::Label::new(Some(&tr(if first_family { "Themes" } else { "Other themes" })));
-                label.set_xalign(0.0);
-                label.add_css_class("theme-group");
-                row.set_header(Some(&label));
-            } else {
-                row.set_header(None::<&gtk4::Widget>);
-            }
-        });
-        let selected = self.with(|w, row: Option<gtk4::ListBoxRow>| w.on_row_selected(row));
-        self.listbox.connect_row_selected(move |_, row| selected(row.cloned()));
+        let selected = self.with(|w, ()| w.on_card_selected());
+        self.themes_box.connect_selected_children_changed(move |_| selected(()));
         let activated = self.with(|w, ()| w.apply_selected());
-        self.listbox.connect_row_activated(move |_, _| activated(()));
+        self.themes_box.connect_child_activated(move |_, _| activated(()));
+        let all = self.with(|w, ()| w.update_cards());
+        self.see_all.connect_toggled(move |_| all(()));
+        let more = self.with(|w, ()| w.update_colors());
+        self.more_colors.connect_toggled(move |_| more(()));
+        // A cor vale assim que fica inteira (o Aplicar não precisa do Enter); o Enter ou a saída do campo com uma
+        // cor pela metade o marca
+        let typed = self.with(|w, ()| w.on_custom_typed());
+        self.hex.connect_changed(move |_| typed(()));
+        let done = self.with(|w, ()| w.check_typed());
+        self.hex.connect_activate(move |_| done(()));
+        let left = self.with(|w, ()| w.check_typed());
+        let focus = gtk4::EventControllerFocus::new();
+        focus.connect_leave(move |_| left(()));
+        self.hex.add_controller(focus);
+        let picked = self.with(|w, ()| w.on_custom_picked());
+        self.picker.connect_rgba_notify(move |_| picked(()));
+        let me = self.me.clone();
+        self.flowbox.set_filter_func(move |child| {
+            let Some(w) = me.upgrade() else { return true };
+            w.swatches.iter().find(|(_, c, _)| c == child).is_none_or(|(name, _, _)| {
+                layout::MAIN_COLORS.contains(&name.as_str()) || w.more_colors.is_active()
+            })
+        });
 
         let search = self.with(|w, ()| w.on_search());
         self.entry.connect_search_changed(move |_| search(()));
@@ -733,19 +911,141 @@ impl Page {
         }
     }
 
-    fn fill_rows(&self, families: &[Family], others: &[Theme]) {
-        // Fora da lista antes de tirar: tirar uma linha refaz os títulos, que leem a lista
-        let old = std::mem::take(&mut *self.rows.borrow_mut());
-        for row in old {
-            self.listbox.remove(&row.row);
+    fn fill_cards(&self, families: &[Family], others: &[Theme]) {
+        let old = std::mem::take(&mut *self.cards.borrow_mut());
+        for card in old {
+            self.themes_box.remove(&card.child);
         }
-        let rows: Vec<Row> = families.iter().map(|f| Row::new(Some(f.clone()), None)).chain(others.iter().map(|t| Row::new(None, Some(t.clone())))).collect();
-        self.empty.set_text(&empty_text(!rows.is_empty()));
-        // A lista antes das linhas: o filtro e os títulos leem a lista quando a linha entra
-        let widgets: Vec<gtk4::ListBoxRow> = rows.iter().map(|r| r.row.clone()).collect();
-        *self.rows.borrow_mut() = rows;
-        for row in widgets {
-            self.listbox.append(&row);
+        let mut cards: Vec<Card> = families
+            .iter()
+            .map(|f| Card::new(&self.art, Some(f.clone()), None))
+            .chain(others.iter().map(|t| Card::new(&self.art, None, Some(t.clone()))))
+            .collect();
+        for (at, card) in cards.iter_mut().enumerate() {
+            card.at = at;
+        }
+        self.empty.set_text(&empty_text(!cards.is_empty()));
+        self.see_all.set_label(&fill_one(&tr("See all (%s)"), &cards.len().to_string()));
+        self.see_all.set_visible(cards.len() > layout::FIRST_THEMES);
+        // A lista antes das crianças: o filtro a lê quando o cartão entra
+        let widgets: Vec<gtk4::FlowBoxChild> = cards.iter().map(|c| c.child.clone()).collect();
+        *self.visible.borrow_mut() = (0..cards.len()).collect();
+        *self.cards.borrow_mut() = cards;
+        for child in widgets {
+            self.themes_box.insert(&child, -1);
+        }
+    }
+
+    /// O cartão do tema em uso na frente; os outros, na ordem deles.
+    fn order_cards(&self, in_use: &str) {
+        let (mut cards, moved) = {
+            let mut cards = std::mem::take(&mut *self.cards.borrow_mut());
+            cards.sort_by_key(|c| c.at);
+            let order = layout::order(cards.len(), cards.iter().position(|c| c.label == in_use));
+            let shown: Vec<gtk4::FlowBoxChild> = order.iter().map(|&i| cards[i].child.clone()).collect();
+            let moved = shown.iter().enumerate().any(|(i, c)| self.themes_box.child_at_index(i as i32).as_ref() != Some(c));
+            let mut slots: Vec<Option<Card>> = cards.into_iter().map(Some).collect();
+            let cards: Vec<Card> = order.into_iter().filter_map(|i| slots[i].take()).collect();
+            (cards, moved)
+        };
+        if !moved {
+            *self.cards.borrow_mut() = std::mem::take(&mut cards);
+            return;
+        }
+        let focused = cards.iter().find(|c| c.child.has_focus()).map(|c| c.child.clone());
+        for card in &cards {
+            self.themes_box.remove(&card.child);
+        }
+        let widgets: Vec<gtk4::FlowBoxChild> = cards.iter().map(|c| c.child.clone()).collect();
+        *self.visible.borrow_mut() = (0..cards.len()).collect();
+        *self.cards.borrow_mut() = cards;
+        for child in widgets {
+            self.themes_box.insert(&child, -1);
+        }
+        if let Some(child) = focused {
+            child.grab_focus();
+        }
+    }
+
+    fn selected_card(&self) -> Option<usize> {
+        let child = self.themes_box.selected_children().into_iter().next()?;
+        self.cards.borrow().iter().position(|c| c.child == child)
+    }
+
+    /// Quais cartões aparecem (layout::shown).
+    fn update_cards(&self) {
+        let text = self.entry.text();
+        let matched: Vec<bool> = self.cards.borrow().iter().map(|c| choice::matches(&c.names, &text)).collect();
+        let list = layout::shown(&matched, self.selected_card(), self.see_all.is_active(), !text.trim().is_empty());
+        self.empty.set_visible(list.is_empty());
+        if *self.visible.borrow() != list {
+            *self.visible.borrow_mut() = list;
+            self.themes_box.invalidate_filter();
+        }
+    }
+
+    /// O "Mais cores", com a cor digitada; aberto, o botão fecha.
+    fn update_colors(&self) {
+        let open = self.more_colors.is_active();
+        self.more_colors.set_label(&if open { tr("Fewer colors") } else { tr("More colors") });
+        self.custom_row.set_visible(open);
+        self.flowbox.invalidate_filter();
+        // Com o campo escondido, um hex pela metade não segura o Aplicar
+        self.update_buttons();
+    }
+
+    fn on_custom_typed(&self) {
+        if self.updating.get() {
+            return;
+        }
+        self.hex.remove_css_class("error");
+        if let Some(hex) = layout::typed_hex(&self.hex.text()) {
+            self.pick_custom(&hex);
+        }
+        self.update_buttons();
+    }
+
+    /// O campo à vista com uma cor pela metade: o Aplicar espera.
+    fn partial_hex(&self) -> bool {
+        let text = self.hex.text();
+        self.more_colors.is_active() && !text.trim().is_empty() && layout::typed_hex(&text).is_none()
+    }
+
+    fn on_custom_picked(&self) {
+        if !self.updating.get() {
+            self.clear_partial_hex();
+        }
+        let rgba = self.picker.rgba();
+        let byte = |v: f32| (v * 255.0).round() as u8;
+        let hex = format!("#{:02x}{:02x}{:02x}", byte(rgba.red()), byte(rgba.green()), byte(rgba.blue()));
+        self.pick_custom(&hex);
+    }
+
+    fn check_typed(&self) {
+        let text = self.hex.text();
+        if !text.is_empty() && layout::typed_hex(&text).is_none() {
+            self.hex.add_css_class("error");
+        }
+    }
+
+    fn pick_custom(&self, hex: &str) {
+        if self.updating.get() || self.applying.get() || !config::is_accent(hex) {
+            return;
+        }
+        self.choice.borrow_mut().pick_custom(hex, &sp::nearest_color(hex, &self.colors));
+        self.refresh(false);
+    }
+
+    /// As cinco amostras dos ícones que vão valer, com a pasta na cor.
+    fn show_icon_samples(&self, look: &preview::Look) {
+        while let Some(child) = self.icon_samples.first_child() {
+            self.icon_samples.remove(&child);
+        }
+        for name in preview::APPS {
+            let Some(pixbuf) = self.art.icon(&self.preview.area, look, name) else { continue };
+            let image = gtk4::Image::from_paintable(Some(&gdk::Texture::for_pixbuf(&pixbuf)));
+            image.set_pixel_size(36);
+            self.icon_samples.append(&image);
         }
     }
 
@@ -754,6 +1054,7 @@ impl Page {
     fn reload_themes(&self) {
         let (themes, families, others) = load_themes();
         *self.themes.borrow_mut() = themes.into_iter().map(|t| (t.name.clone(), t)).collect();
+        self.art.forget();
         self.fill_icon_themes();
         self.papirus.set(sp::theme_dir("Papirus").is_some());
         {
@@ -768,7 +1069,7 @@ impl Page {
             }
         }
         self.updating.set(true);
-        self.fill_rows(&families, &others);
+        self.fill_cards(&families, &others);
         self.updating.set(false);
     }
 
@@ -795,7 +1096,7 @@ impl Page {
             folders,
         });
         *self.current_icons.borrow_mut() = it::entry_of(&dc::installed_icon_theme(&config)).to_string();
-        self.accent_provider.load_from_string(&format!("{}{STYLE_TOGGLE_CSS}", config::accent_css(&config::palette(&config))));
+        self.accent_provider.load_from_string(&format!("{}{CHOSEN_CSS}", config::accent_css(&config::palette(&config))));
         self.cursor_size.load(&config);
         self.outside.load(&config);
         self.components.load(&config);
@@ -862,6 +1163,13 @@ impl Page {
     /// Com o fundo da janela trocado (outro tema GTK aplicado), as linhas já desenhadas refazem a faixa do Papirus.
     fn sync_strips(&self) {
         let name = self.papirus_for_window();
+        // Os cartões brancos numa janela clara
+        let fg = self.root.color();
+        if 0.299 * fg.red() + 0.587 * fg.green() + 0.114 * fg.blue() > 0.5 {
+            self.root.remove_css_class("theme-light");
+        } else {
+            self.root.add_css_class("theme-light");
+        }
         if *self.strip_papirus.borrow() == name {
             return;
         }
@@ -937,7 +1245,25 @@ impl Page {
                 strip.append(&image);
             }
         });
-        self.icons_dropdown.set_factory(Some(&factory));
+        self.icons_dropdown.set_list_factory(Some(&factory));
+        // No botão, só o nome: as amostras grandes já estão em cima
+        let name = gtk4::SignalListItemFactory::new();
+        name.connect_setup(|_, item| {
+            let Some(item) = item.downcast_ref::<gtk4::ListItem>() else { return };
+            let label = gtk4::Label::new(None);
+            label.set_xalign(0.0);
+            label.set_ellipsize(pango::EllipsizeMode::End);
+            item.set_child(Some(&label));
+        });
+        let me = self.me.clone();
+        name.connect_bind(move |_, item| {
+            let Some(w) = me.upgrade() else { return };
+            let Some(item) = item.downcast_ref::<gtk4::ListItem>() else { return };
+            let Some(id) = item.item().and_downcast::<gtk4::StringObject>().map(|o| o.string().to_string()) else { return };
+            let Some(label) = item.child().and_downcast::<gtk4::Label>() else { return };
+            label.set_text(&w.icon_label(&id));
+        });
+        self.icons_dropdown.set_factory(Some(&name));
     }
 
     fn on_icons_selected(&self) {
@@ -985,9 +1311,7 @@ impl Page {
             // Com uma escolha em andamento, os campos que a pessoa não mexeu acompanham a mudança de fora
             let (current, color, icons) = (self.current.borrow().clone(), self.current_color.borrow().clone(), self.current_icons.borrow().clone());
             let mut choice = self.choice.borrow_mut();
-            // A amostra da cor própria escolhida fica, até a pessoa escolher outra
-            let picked = choice.is_custom().then(|| choice.custom.clone()).flatten();
-            choice.custom = self.current_custom.borrow().clone().or(picked);
+            choice.follow_custom(self.current_custom.borrow().clone());
             choice.follow(&current, &color, self.current_auto.get());
             choice.follow_icons(&icons);
             choice.follow_light(self.config.borrow().light_components);
@@ -1013,6 +1337,7 @@ impl Page {
     #[allow(deprecated)]
     fn revert(&self) {
         self.load_choice();
+        self.clear_partial_hex();
         self.info.set_visible(false);
         self.refresh(true);
     }
@@ -1046,26 +1371,28 @@ impl Page {
                 default_accent,
             )
         };
-        for row in self.rows.borrow().iter() {
-            row.set_current(row.label == current_name);
-            let chosen = (row.family.is_some() && family_name.as_deref() == Some(row.label.as_str()))
-                || (row.theme.is_some() && other.as_deref() == Some(row.label.as_str()));
+        self.order_cards(&current_name);
+        let mut chosen_card = None;
+        for card in self.cards.borrow().iter() {
+            card.set_current(card.label == current_name);
+            let chosen = (card.family.is_some() && family_name.as_deref() == Some(card.label.as_str()))
+                || (card.theme.is_some() && other.as_deref() == Some(card.label.as_str()));
             if chosen {
-                self.listbox.select_row(Some(&row.row));
-                if scroll {
-                    let me = self.me.clone();
-                    let target = row.row.clone();
-                    glib::idle_add_local_once(move || {
-                        if let Some(w) = me.upgrade() {
-                            w.scroll_to(&target);
-                        }
-                    });
-                }
+                self.themes_box.select_child(&card.child);
+                chosen_card = Some(card.child.clone());
             }
+        }
+        self.update_cards();
+        if let Some(target) = chosen_card.filter(|_| scroll) {
+            let me = self.me.clone();
+            glib::idle_add_local_once(move || {
+                if let Some(w) = me.upgrade() {
+                    w.scroll_to(&target);
+                }
+            });
         }
         let name = family_name.clone().or_else(|| other.clone()).unwrap_or_default();
         let light = self.choice.borrow().light;
-        let mixed = style == Style::Light && !light;
         for (s, l, button) in &self.style_buttons {
             let available = self.choice.borrow().offers(*s);
             button.set_active(*s == style && (*s == Style::Dark || *l == light));
@@ -1073,14 +1400,8 @@ impl Page {
             let tip = (!available).then(|| fill(&tr("%(theme)s has no %(style)s version"), &[("theme", &name), ("style", &s.label())]));
             button.set_tooltip_text(tip.as_deref());
         }
-        let mut notes = Vec::new();
-        if !has_family {
-            notes.push(tr("This theme has a fixed style"));
-        }
-        if mixed {
-            notes.push(tr("Light windows; dark bar, dock and popups"));
-        }
-        self.style_note.set_text(&notes.join(" · "));
+        self.style_note.set_text(&if has_family { String::new() } else { tr("This theme has a fixed style") });
+        self.style_note.set_visible(!has_family);
         // Com o interruptor ligado, as amostras ficam esmaecidas, com a cor do papel marcada (se ela está entre
         // elas); continuam clicáveis: escolher uma desliga o modo
         self.auto_switch.set_active(auto);
@@ -1095,6 +1416,7 @@ impl Page {
         if let Some(custom) = &custom {
             *self.custom_color.borrow_mut() = custom.accent.clone();
             self.custom_swatch.0.set_tooltip_text(Some(&custom.caption()));
+            self.custom_swatch.0.update_property(&[gtk4::accessible::Property::Label(&custom.caption())]);
         }
         // O destaque padrão exato não é uma das amostras: nenhuma marcada (a mais perto só dá a cor das pastas)
         if is_custom {
@@ -1111,6 +1433,15 @@ impl Page {
         self.icons_dropdown.set_selected(position.map_or(gtk4::INVALID_LIST_POSITION, |p| p as u32));
         self.icons_dropdown.set_sensitive(!self.applying.get() && self.icons_model.n_items() > 0);
         self.sync_strips();
+        // Uma cor que passou a ser uma das escondidas abre o resto; fechar depois é com a pessoa
+        let chosen_color = self.choice.borrow().color.clone();
+        if *self.last_color.borrow() != chosen_color {
+            if layout::opens_more(&chosen_color) {
+                self.more_colors.set_active(true);
+            }
+            *self.last_color.borrow_mut() = chosen_color;
+        }
+        self.update_colors();
         for (_, _, area) in &self.swatches {
             area.queue_draw();
         }
@@ -1120,6 +1451,8 @@ impl Page {
         self.css_note.set_visible(!css_notes.is_empty());
         self.auto_dot.queue_draw();
         self.auto_note.set_text(&auto_note(wallpaper));
+        self.auto_note.set_visible(!matches!(wallpaper, Some(Some(_))));
+        self.auto_switch.set_tooltip_text(Some(&auto_note(wallpaper)));
         self.updating.set(false);
         // O padrão não é uma cor do Papirus: só o hex
         self.color_name.set_text(&if default_accent {
@@ -1134,14 +1467,37 @@ impl Page {
         self.snap_note.set_visible(snap.is_some());
         let chosen = theme.as_ref().and_then(|t| self.themes.borrow().get(t).cloned());
         let icons = chosen.as_ref().map_or_else(|| "?".to_string(), |t| self.icons_for(t));
+        // A barra da prévia só fica clara se os componentes ficam: um tema sem a cor do fundo legível os deixa escuros
         let light_bar = style == Style::Light && swaydesk_common::gtk_theme::lit(theme.as_deref().unwrap_or_default(), light);
-        self.preview.set_choice(theme.clone(), style, light_bar, &accent, &color, &icons);
+        let look = preview::Look { theme: theme.clone(), style, light: light_bar, accent: accent.clone(), color: color.clone(), icons: icons.clone() };
+        self.preview.set(look.clone());
+        self.update_thumbnails(&look);
+        self.show_icon_samples(&look);
+        // O foco de um GtkEntry é o do GtkText dentro dele: o has_focus() é sempre falso. Uma cor pela metade
+        // também fica: a janela pode perder o teclado no meio da digitação
+        let text = self.hex.text();
+        let partial = !text.is_empty() && layout::typed_hex(&text).is_none();
+        if !partial && !self.hex.state_flags().contains(gtk4::StateFlags::FOCUS_WITHIN) {
+            let was = self.updating.replace(true);
+            self.hex.set_text(if is_custom { &accent } else { "" });
+            self.hex.remove_css_class("error");
+            self.updating.set(was);
+        }
+        // O seletor começa na cor em uso, sem contar como escolha
+        if let Ok(rgba) = gdk::RGBA::parse(&accent) {
+            let was = self.updating.replace(true);
+            self.picker.set_rgba(&rgba);
+            self.updating.set(was);
+        }
         // A cor das pastas só com o Papirus: com outros ícones, a nota diz que a cor muda só o destaque
         let papirus_icons = sp::is_papirus(&icons);
         let icons_label = self.icons_display(&icons);
         // O "?" (nenhum tema escolhido, ou nenhum tema de ícones) é só interno: o resumo diz "(none)"
         let folders = (self.papirus.get() && papirus_icons).then_some(color.as_str());
-        let parts = st::summary_parts(theme.as_deref(), Some(icons_label.as_str()).filter(|_| icons != "?"), folders);
+        let mut parts = st::summary_parts(theme.as_deref(), Some(icons_label.as_str()).filter(|_| icons != "?"), folders);
+        if let Some(new) = layout::new_accent(&self.config.borrow().accent, &accent, self.applied()) {
+            parts.push(fill_one(&tr("accent %s"), new));
+        }
         let folders_note = (self.papirus.get() && !papirus_icons && icons != "?")
             .then(|| fill_one(&tr("The folders of %s don't change color: the color changes the accent only."), &icons_label));
         self.folders_note.set_visible(folders_note.is_some());
@@ -1155,6 +1511,21 @@ impl Page {
         let folders = self.papirus.get() && papirus_icons && !is_custom;
         self.hint.set_text(&self.hint_text(theme.as_deref().unwrap_or(""), &family_name, &hint_color, exact, family_accents, other.is_some(), folders));
         self.update_buttons();
+    }
+
+    /// Os modos com o tema escolhido (cada um na variante do estilo dele) e os cartões nas cores de cada tema.
+    fn update_thumbnails(&self, look: &preview::Look) {
+        let choice = self.choice.borrow();
+        for ((style, light, _), thumb) in self.style_buttons.iter().zip(&self.mode_previews) {
+            let theme = choice.family.as_ref().and_then(|f| sf::resolve(f, *style, &look.accent, &look.color)).or_else(|| look.theme.clone());
+            thumb.set(preview::Look { theme, style: *style, light: *light, ..look.clone() });
+        }
+        for card in self.cards.borrow().iter() {
+            let style = if card.has_style(look.style) { look.style } else if card.has_style(Style::Dark) { Style::Dark } else { Style::Light };
+            let theme = card.family.as_ref().and_then(|f| sf::resolve(f, style, &look.accent, &look.color)).or_else(|| card.theme.as_ref().map(|t| t.name.clone()));
+            let own = theme.as_ref().and_then(|t| self.themes.borrow().get(t).and_then(|t| t.accent.clone()));
+            card.preview.set(preview::Look { theme, style, light: style == Style::Light && look.light, accent: own.unwrap_or_else(|| look.accent.clone()), ..look.clone() });
+        }
     }
 
     /// Os ícones que o apply vai gravar: os escolhidos na lista ou, sem mudança nela, os que a troca de tema dá.
@@ -1218,21 +1589,25 @@ impl Page {
 
     fn update_buttons(&self) {
         let applied = self.applied();
-        let ready = !self.applying.get() && self.choice.borrow().theme().is_some() && !applied;
+        let partial = self.partial_hex();
+        self.hex_note.set_visible(partial);
+        let invalid = if partial { gtk4::AccessibleInvalidState::True } else { gtk4::AccessibleInvalidState::False };
+        self.hex.update_state(&[gtk4::accessible::State::Invalid(invalid)]);
+        let ready = !partial && !self.applying.get() && self.choice.borrow().theme().is_some() && !applied;
         self.apply_button.set_sensitive(ready);
         self.revert_button.set_sensitive(!self.applying.get() && !applied);
     }
 
-    fn on_row_selected(&self, row: Option<gtk4::ListBoxRow>) {
-        let Some(row) = row else { return };
+    fn on_card_selected(&self) {
         if self.updating.get() {
             return;
         }
+        let Some(index) = self.selected_card() else { return };
         if self.applying.get() {
-            self.refresh(false); // a escolha é a que está sendo aplicada: a lista volta para ela
+            self.refresh(false); // a escolha é a que está sendo aplicada: os cartões voltam para ela
             return;
         }
-        let picked = self.rows.borrow().get(row.index() as usize).map(|r| (r.family.clone(), r.theme.clone()));
+        let picked = self.cards.borrow().get(index).map(|c| (c.family.clone(), c.theme.clone()));
         match picked {
             Some((Some(family), _)) => self.choice.borrow_mut().pick_family(&family),
             Some((None, Some(theme))) => self.choice.borrow_mut().pick_other(&theme),
@@ -1269,13 +1644,25 @@ impl Page {
             let hex = self.choice.borrow().custom.as_ref().map(|c| c.accent.clone());
             if let Some(hex) = hex {
                 self.choice.borrow_mut().pick_color(&hex);
+                self.clear_partial_hex();
                 self.refresh(false);
             }
             return;
         }
         if let Some((name, _, _)) = self.swatches.iter().find(|(_, c, _)| c == child) {
             self.choice.borrow_mut().pick_color(name); // uma cor escolhida à mão desliga o modo
+            self.clear_partial_hex();
             self.refresh(false);
+        }
+    }
+
+    fn clear_partial_hex(&self) {
+        let text = self.hex.text();
+        if !text.is_empty() && layout::typed_hex(&text).is_none() {
+            let was = self.updating.replace(true);
+            self.hex.set_text("");
+            self.hex.remove_css_class("error");
+            self.updating.set(was);
         }
     }
 
@@ -1283,52 +1670,52 @@ impl Page {
         if self.updating.get() {
             return;
         }
+        self.clear_partial_hex();
         if !self.applying.get() {
             self.choice.borrow_mut().set_auto(active);
         }
         self.refresh(false);
     }
 
-    fn visible_rows(&self) -> Vec<gtk4::ListBoxRow> {
-        let text = self.entry.text();
-        self.rows.borrow().iter().filter(|r| choice::matches(&r.names, &text)).map(|r| r.row.clone()).collect()
+    fn visible_cards(&self) -> Vec<gtk4::FlowBoxChild> {
+        let cards = self.cards.borrow();
+        self.visible.borrow().iter().filter_map(|&i| cards.get(i).map(|c| c.child.clone())).collect()
     }
 
     fn selection_visible(&self) -> bool {
-        self.listbox.selected_row().is_some_and(|s| self.visible_rows().contains(&s))
+        self.themes_box.selected_children().first().is_some_and(|s| self.visible_cards().contains(s))
     }
 
     /// O primeiro resultado vira a escolha, se a de antes sumiu: a prévia e o Enter vão com a busca.
-    /// Limpar a busca só mostra todas as linhas: a escolha fica.
+    /// Limpar a busca só muda o que aparece: a escolha fica.
     fn on_search(&self) {
-        self.listbox.invalidate_filter();
-        if self.applying.get() {
+        self.update_cards();
+        if self.applying.get() || self.entry.text().trim().is_empty() {
             return;
         }
-        let visible = self.visible_rows();
-        if let Some(first) = visible.first() {
+        if let Some(first) = self.visible_cards().first() {
             if !self.selection_visible() {
-                self.listbox.select_row(Some(first));
+                self.themes_box.select_child(first);
             }
         }
     }
 
-    /// As setas na busca andam pelas linhas que ela mostra.
+    /// As setas na busca andam pelos cartões que ela mostra.
     fn move_selection(&self, down: bool) {
-        let visible = self.visible_rows();
+        let visible = self.visible_cards();
         if visible.is_empty() {
             return;
         }
-        let selected = self.listbox.selected_row();
-        let at = selected.and_then(|s| visible.iter().position(|r| *r == s)).map_or(-1, |i| i as i64);
+        let selected = self.themes_box.selected_children().into_iter().next();
+        let at = selected.and_then(|s| visible.iter().position(|c| *c == s)).map_or(-1, |i| i as i64);
         let at = (at + if down { 1 } else { -1 }).clamp(0, visible.len() as i64 - 1) as usize;
-        self.listbox.select_row(Some(&visible[at]));
+        self.themes_box.select_child(&visible[at]);
         self.scroll_to(&visible[at]);
     }
 
-    fn scroll_to(&self, row: &gtk4::ListBoxRow) {
+    fn scroll_to(&self, card: &gtk4::FlowBoxChild) {
         let adjustment = self.scroller.vadjustment();
-        let Some(bounds) = row.compute_bounds(&self.listbox) else { return };
+        let Some(bounds) = card.compute_bounds(&self.content) else { return };
         let (y, height) = (bounds.y() as f64, bounds.height() as f64);
         let (top, page) = (adjustment.value(), adjustment.page_size());
         if y < top || y + height > top + page {
@@ -1340,7 +1727,7 @@ impl Page {
         let action = self.choice.borrow().action();
         let theme = self.choice.borrow().theme();
         let (Some(action), Some(name)) = (action, theme) else { return };
-        if self.applying.get() || self.applied() {
+        if self.applying.get() || self.applied() || self.partial_hex() {
             return;
         }
         self.applying.set(true);

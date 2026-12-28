@@ -12,6 +12,7 @@ mod choice;
 mod cursor;
 mod components;
 mod effects;
+mod layout;
 mod outside;
 mod page;
 mod preview;

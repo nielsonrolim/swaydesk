@@ -124,7 +124,10 @@ PY
   fi
 }
 
+# Os interruptores do app Tema ficam no fim da página: a tela alta o bastante para ela inteira
+swaymsg -q output HEADLESS-1 resolution 1280x1400
 check theme sway-theme-app org.swaydesktop.Theme SWAY_THEME_APP_IMPL
+swaymsg -q output HEADLESS-1 resolution 1280x720
 check displays sway-displays org.swaydesktop.Displays SWAY_DISPLAYS_IMPL
 
 grep -q "CRITICAL\|Traceback\|panicked" /tmp/app.log && { fail "avisos no log"; cat /tmp/app.log; }

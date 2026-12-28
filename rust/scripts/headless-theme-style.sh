@@ -65,7 +65,8 @@ shot() {
   for _ in $(seq $ticks); do [ "$(windows)" = 0 ] && break; sleep 0.1; done
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 }
-# measure A B: os pixels na cor de destaque só em A, só em B; e a tinta clara (o texto) de cada um
+# measure A B: os pixels na cor de destaque só em A, só em B; e a tinta do botão de voltar (o primeiro da barra de
+# título, apagado sem mudança) em cada um
 measure() {
   python3 - "$accent" "/tmp/$1.ppm" "/tmp/$2.ppm" <<'PY'
 import re, sys
@@ -76,14 +77,16 @@ def load(path):
 a = tuple(int(sys.argv[1][i:i + 2], 16) for i in (1, 3, 5))
 (w, h, p), (_, _, q) = load(sys.argv[2]), load(sys.argv[3])
 near = lambda px, i: all(abs(px[i + k] - a[k]) <= 12 for k in range(3))
-bright = lambda px, i: px[i] > 200 and px[i + 1] > 200 and px[i + 2] > 200
+# O texto apagado é cinza sobre o fundo escuro da barra e do botão
+bright = lambda px, i: px[i] > 100 and px[i + 1] > 100 and px[i + 2] > 100
+button = lambda i: (i // 3) % w < 300 and 28 <= (i // 3) // w < 68
 only_a = only_b = ink_a = ink_b = 0
 for i in range(0, w * h * 3, 3):
     na, nb = near(p, i), near(q, i)
     only_a += na and not nb
     only_b += nb and not na
-    ink_a += bright(p, i)
-    ink_b += bright(q, i)
+    ink_a += button(i) and bright(p, i)
+    ink_b += button(i) and bright(q, i)
 print(only_a, only_b, ink_a, ink_b)
 PY
 }
@@ -101,10 +104,10 @@ fi
 if [ "$impl" = rust ]; then
   shot adwaita adw-gtk3-dark Adwaita-dark
   read -r _ _ ink_stand_in ink_adwaita <<< "$(measure dark adwaita)"
-  echo "tinta clara com a troca: $ink_stand_in; com o Adwaita-dark de verdade: $ink_adwaita"
-  # O print é o mesmo a cada rodada (sem a regra, deu igual, pixel a pixel): os rótulos dos botões em negrito dão
-  # umas centenas de pixels a mais
-  if [ "${ink_stand_in:-0}" -gt $(( ${ink_adwaita:-0} + 100 )) ]; then
+  echo "tinta do botão de voltar com a troca: $ink_stand_in; com o Adwaita-dark de verdade: $ink_adwaita"
+  # O print é o mesmo a cada rodada (sem a regra, deu igual, pixel a pixel): em negrito, o rótulo do botão tem mais
+  # tinta, um décimo ou mais
+  if [ "${ink_stand_in:-0}" -gt $(( ${ink_adwaita:-0} * 11 / 10 )) ]; then
     ok "com a troca pelo Adwaita-dark, os botões têm o negrito do adw-gtk3"
   else
     fail "com a troca pelo Adwaita-dark, os botões não têm o negrito do adw-gtk3"

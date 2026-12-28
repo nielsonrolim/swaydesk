@@ -24,14 +24,10 @@ pub struct OutsideApps {
 impl OutsideApps {
     pub fn new() -> Rc<OutsideApps> {
         let section = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-        section.set_margin_top(8);
-        let title = gtk4::Label::new(Some(&tr("Outside apps")));
-        title.set_xalign(0.0);
-        title.add_css_class("theme-section");
-        section.append(&title);
         let about = gtk4::Label::new(Some(&tr("Give these apps the theme's colors. An app is only changed while its switch is on.")));
         about.set_xalign(0.0);
         about.set_wrap(true);
+        about.set_max_width_chars(40);
         about.add_css_class("dim-label");
         section.append(&about);
         let list = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
@@ -39,6 +35,7 @@ impl OutsideApps {
         let note = gtk4::Label::new(None);
         note.set_xalign(0.0);
         note.set_wrap(true);
+        note.set_max_width_chars(40);
         note.set_selectable(true);
         note.set_visible(false);
         note.add_css_class("dim-label");

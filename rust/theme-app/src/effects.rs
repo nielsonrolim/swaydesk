@@ -62,12 +62,7 @@ pub(crate) fn switch() -> gtk4::Switch {
 impl EffectsSection {
     pub fn new() -> Rc<EffectsSection> {
         let root = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-        root.set_margin_top(8);
         root.set_visible(false);
-        let title = gtk4::Label::new(Some(&tr("SwayFX effects")));
-        title.set_xalign(0.0);
-        title.add_css_class("theme-section");
-        root.append(&title);
         let corner_radius = gtk4::SpinButton::with_range(0.0, MAX_CORNER_RADIUS as f64, 1.0);
         let blur = switch();
         let shadows = switch();

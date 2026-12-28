@@ -12,12 +12,12 @@
 #
 # Temas falsos em ~/.themes: a família Mint-Y (escuro teal e azul, claro teal) e o Arc-Dark, de fora. Os
 # casos: o app sobe com a versão pedida e o app_id certo; abrir de novo não abre outra janela; escolher o
-# Arc-Dark na lateral e Aplicar grava o tema no config.toml, e a janela continua aberta. A cor do papel de parede
+# cartão do Arc-Dark e Aplicar grava o tema no config.toml, e a janela continua aberta. A cor do papel de parede
 # (um vermelho liso, só na versão em Rust): o interruptor abre ligado (o padrão, sem a chave), e o Aplicar grava o vermelho com
 # accent_auto = true; uma amostra (o azul) desliga o interruptor, e o Aplicar grava a cor com accent_auto = false;
-# ligar de novo volta ao vermelho; a lista do tamanho do cursor aplica ao escolher (só na versão em Rust). Sem o arquivo
+# ligar de novo volta ao vermelho; o botão do tamanho do cursor aplica ao escolher (só na versão em Rust). Sem o arquivo
 # do papel e sem a chave, o interruptor abre desligado. Os efeitos do SwayFX (só na versão em Rust): até aqui o app
-# roda com SWAYDESK_SWAYFX=0 (o Sway puro), e os cliques abaixo da linha do cursor só acertam sem a seção; com o SwayFX
+# roda com SWAYDESK_SWAYFX=0 (o Sway puro); com o SwayFX
 # 0.6 de mentira (e um swaymsg que conta os reloads), a seção aparece, e uma rajada de passos no campo dos cantos dá uma
 # gravação e um reload só; no SwayFX 0.5, a linha das animações some (as capturas). Com o kitty e o btop falsos no
 # PATH, a seção dos apps de fora mostra os dois, e o interruptor do kitty grava enabled.theme_apps.kitty (só na versão
@@ -53,7 +53,7 @@ python3 -c "import sys; sys.stdout.buffer.write(b'P6\n64 64\n255\n' + bytes([0xe
   > "$HOME/.local/share/wallpaper/current.jpg"
 
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_HEADLESS_OUTPUTS=1 LANG=C.UTF-8
-printf 'output HEADLESS-1 resolution 1280x720\n' > /tmp/sway.conf
+printf 'output HEADLESS-1 resolution 1280x1700\n' > /tmp/sway.conf
 sway -c /tmp/sway.conf > /tmp/sway.log 2>&1 &
 wait_sway
 export WAYLAND_DISPLAY=wayland-1 SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock)
@@ -66,7 +66,7 @@ sleep 0.5
 failed=0
 ok() { printf 'ok      %s\n' "$1"; }
 fail() { printf 'FALHOU  %s\n' "$1"; failed=1; }
-pointer() { /bin/swaydesk-vpointer --size 1280x720 "$@"; }
+pointer() { /bin/swaydesk-vpointer --size 1280x1700 "$@"; }
 shot() { grim "/out/theme-app-$impl-$1.png" 2>/dev/null; }
 windows() { swaymsg -t get_tree | grep -c '"app_id": "org.swaydesktop.Theme"'; }
 # Os modelos do sway-desktop-config: o binário copiado não está ao lado de um share/ (o install.sh liga)
@@ -94,7 +94,7 @@ shot 1-aberto
 app; sleep 2
 [ "$(windows)" = 1 ] && ok "abrir de novo não abre outra janela" || fail "abriu $(windows) janelas"
 
-# A janela ocupa a tela (o Sway lado a lado): o Arc-Dark é a última linha da lateral
+# A janela ocupa a tela (o Sway lado a lado), alta o bastante para a página inteira: os cliques são posições nela
 swaymsg -t get_tree > /tmp/tree.json
 python3 - > /tmp/rect <<'PY'
 import json
@@ -110,9 +110,11 @@ print(r["x"], r["y"], r["width"], r["height"])
 PY
 read -r wx wy ww wh < /tmp/rect
 echo "janela: $wx $wy $ww $wh"
-# O Arc-Dark é a segunda linha da lateral, depois do título "Other themes" (a família Mint-Y vem antes,
-# com o título "Themes")
-pointer move $((wx + 100)) $((wy + 235)) sleep 100 click sleep 500
+# O Arc-Dark é o terceiro cartão de tema, depois da família Mint-Y (a em uso) e do Adwaita
+# No app em Python (GTK 3, congelado) ele é uma linha da lateral
+if [ "$impl" = python ]; then arc="100 235"; else arc="640 560"; fi
+read -r ax ay <<< "$arc"
+pointer move $((wx + ax)) $((wy + ay)) sleep 100 click sleep 500
 shot 2-arc
 pointer move $((wx + ww - 171)) $((wy + 22)) sleep 100 click sleep 100  # o Aplicar, à esquerda dos botões da janela
 for _ in $(seq $ticks); do grep -q 'gtk_theme = "Arc-Dark"' "$HOME/.config/swaydesk/config.toml" && break; sleep 0.1; done
@@ -144,17 +146,29 @@ apply_and_wait() {  # o Aplicar; espera a linha no config.toml
   close_info
 }
 close_info
-# O azul é a terceira amostra da primeira linha (abaixo da linha do tamanho do cursor)
-pointer move $((wx + 345)) $((wy + 516)) sleep 100 click sleep 500
+# O azul do Adwaita é a segunda amostra, na linha do interruptor da cor do papel
+pointer move $((wx + 353)) $((wy + 753)) sleep 100 click sleep 500
 shot 4-azul
 apply_and_wait 'accent_auto = false'
 shot 5-azul-aplicado
-if config | grep -qx 'accent = "#5294e2"' && config | grep -qx 'accent_auto = false'; then
+if config | grep -qx 'accent = "#3584e4"' && config | grep -qx 'accent_auto = false'; then
   ok "escolher uma cor desliga o interruptor, e o Aplicar grava accent_auto = false"
 else
   fail "a cor à mão não desligou o modo: $(config)"
 fi
-pointer move $((wx + 277)) $((wy + 476)) sleep 100 click sleep 500  # o interruptor
+# Pelo teclado, a partir da amostra clicada: a seta leva o foco à seguinte (o indigo), e o espaço a escolhe
+pointer move $((wx + 353)) $((wy + 753)) sleep 100 click sleep 300
+# O teclado virtual nasce com o comando: a espera dá tempo de o app o ver
+wtype -s 500 -k Right -s 200 -k space
+shot 5b-teclado
+sleep 0.5
+apply_and_wait 'accent = "#5c6bc0"'
+if config | grep -qx 'accent = "#5c6bc0"'; then
+  ok "pelo teclado, a seta e o espaço escolhem a amostra seguinte"
+else
+  fail "o teclado não escolheu a amostra: $(config)"
+fi
+pointer move $((wx + 138)) $((wy + 753)) sleep 100 click sleep 500  # o interruptor
 shot 6-auto-ligado
 apply_and_wait 'accent_auto = true'
 shot 7-auto-aplicado
@@ -173,7 +187,7 @@ for _ in $(seq $ticks); do [ "$(windows)" = 1 ] && break; sleep 0.1; done
 sleep 1.5
 pid=$(pgrep -n -f "swaydesk-theme-app|sway-theme-app")
 shot 8-padrao
-pointer move $((wx + 100)) $((wy + 235)) sleep 100 click sleep 500  # o Arc-Dark
+pointer move $((wx + 640)) $((wy + 560)) sleep 100 click sleep 500  # o Arc-Dark
 apply_and_wait 'gtk_theme = "Arc-Dark"'
 shot 9-padrao-aplicado
 if config | grep -qx 'accent = "#199ca8"' && config | grep -qx 'folder_color = ""' && config | grep -qx 'accent_auto = false'; then
@@ -183,9 +197,9 @@ else
 fi
 # A lista de ícones (Adwaita e Yaru, os dois falsos; o em uso é o Yaru, que a troca de tema achou na reserva):
 # abrir, escolher o Adwaita (a primeira linha) e Aplicar grava só os ícones
-pointer move $((wx + 340)) $((wy + 355)) sleep 100 click sleep 600
+pointer move $((wx + 291)) $((wy + 929)) sleep 100 click sleep 600
 shot 10-icones-lista
-pointer move $((wx + 342)) $((wy + 405)) sleep 100 click sleep 500
+pointer move $((wx + 100)) $((wy + 979)) sleep 100 click sleep 500
 apply_and_wait 'icon_theme = "Adwaita"'
 shot 11-icones-aplicado
 if config | grep -qx 'icon_theme = "Adwaita"' && config | grep -qx 'gtk_theme = "Arc-Dark"' && config | grep -qx 'accent = "#199ca8"' \
@@ -194,17 +208,15 @@ if config | grep -qx 'icon_theme = "Adwaita"' && config | grep -qx 'gtk_theme = 
 else
   fail "os ícones não foram gravados: $(config)"
 fi
-# O tamanho do cursor (sem tema de cursor no contêiner: os de reserva, 24/32/48/64): abrir a lista, escolher o 48 (a
-# terceira linha) aplica sem o Aplicar, no config.toml e no seat gerado
-pointer move $((wx + 374)) $((wy + 399)) sleep 100 click sleep 600
-shot 12-cursor-lista
-pointer move $((wx + 371)) $((wy + 519)) sleep 100 click sleep 500
+# O tamanho do cursor (sem tema de cursor no contêiner: os de reserva, 24/32/48/64): o botão do 48 (o terceiro)
+# aplica sem o Aplicar, no config.toml e no seat gerado
+pointer move $((wx + 1140)) $((wy + 901)) sleep 100 click sleep 500
 for _ in $(seq $ticks); do config | grep -qx 'cursor_size = 48' && break; sleep 0.1; done
 sleep 0.5
 shot 13-cursor-aplicado
 if config | grep -qx 'cursor_size = 48' && config | grep -qx 'icon_theme = "Adwaita"' \
   && grep -qx 'seat seat0 xcursor_theme default 48' "$HOME/.config/sway/config.d/00-cursor.conf"; then
-  ok "a lista do cursor aplica o tamanho ao escolher, sem o Aplicar"
+  ok "o botão do cursor aplica o tamanho ao escolher, sem o Aplicar"
 else
   fail "o tamanho do cursor não foi aplicado: $(config) / $(cat "$HOME/.config/sway/config.d/00-cursor.conf" 2>&1)"
 fi
@@ -219,7 +231,7 @@ for _ in $(seq $ticks); do [ "$(windows)" = 1 ] && break; sleep 0.1; done
 sleep 1.5
 pid=$(pgrep -n -f "swaydesk-theme-app|sway-theme-app")
 shot 14-sem-papel
-pointer move $((wx + 100)) $((wy + 235)) sleep 100 click sleep 500  # o Arc-Dark
+pointer move $((wx + 640)) $((wy + 560)) sleep 100 click sleep 500  # o Arc-Dark
 apply_and_wait 'gtk_theme = "Arc-Dark"'
 shot 15-sem-papel-aplicado
 if config | grep -qx 'gtk_theme = "Arc-Dark"' && ! config | grep -q '^accent_auto' && ! config | grep -q '#e25252'; then
@@ -240,7 +252,7 @@ sleep 1.5
 pid=$(pgrep -n -f "swaydesk-theme-app|sway-theme-app")
 pointer move $((wx + 600)) $((wy + 400)) sleep 100 scroll 20 sleep 500
 shot 16-apps-de-fora
-pointer move $((wx + 288)) $((wy + 559)) sleep 100 click sleep 500  # o interruptor do kitty (a seção no fim, depois de rolar)
+pointer move $((wx + 686)) $((wy + 1138)) sleep 100 click sleep 500  # o interruptor do kitty (a seção no fim, depois de rolar)
 for _ in $(seq $ticks); do config | grep -qx 'kitty = true' && break; sleep 0.1; done
 shot 17-kitty-ligado
 if config | grep -qx '\[enabled.theme_apps\]' && config | grep -qx 'kitty = true' && ! config | grep -q '^btop'; then
@@ -258,10 +270,10 @@ else
 fi
 # Os componentes, sem o Aplicar: os cantos e a opacidade gravam a chave; desligar a opacidade a tira
 rm -f /tmp/reloads
-pointer move $((wx + 1232)) $((wy + 409)) sleep 100 click sleep 100
+pointer move $((wx + 594)) $((wy + 1113)) sleep 100 click sleep 100
 for _ in $(seq $ticks); do [ -s /tmp/reloads ] && break; sleep 0.1; done
 sleep 1
-pointer move $((wx + 1232)) $((wy + 441)) sleep 100 click sleep 100
+pointer move $((wx + 594)) $((wy + 1145)) sleep 100 click sleep 100
 for _ in $(seq $ticks); do config | grep -qx 'component_opacity = 90' && break; sleep 0.1; done
 sleep 2
 shot 17-componentes
@@ -271,10 +283,10 @@ if config | grep -qx 'corners = "square"' && config | grep -qx 'component_opacit
 else
   fail "os componentes: $(config) / reloads: $(cat /tmp/reloads 2>/dev/null | wc -l)"
 fi
-pointer move $((wx + 1232)) $((wy + 441)) sleep 100 click sleep 100
+pointer move $((wx + 594)) $((wy + 1145)) sleep 100 click sleep 100
 for _ in $(seq $ticks); do config | grep -q '^component_opacity' || break; sleep 0.1; done
 sleep 1
-pointer move $((wx + 1232)) $((wy + 409)) sleep 100 click sleep 100
+pointer move $((wx + 594)) $((wy + 1113)) sleep 100 click sleep 100
 for _ in $(seq $ticks); do config | grep -qx 'corners = "round"' && break; sleep 0.1; done
 sleep 1
 # Com o Arc-Dark a barra segue com o fundo do tema, mesmo sem o component_opacity
@@ -287,12 +299,12 @@ fi
 pointer move $((wx + 600)) $((wy + 400)) sleep 100 scroll 20 sleep 500  # a nota dos componentes cresceu a página
 # Um config.toml que não se lê (sem permissão): o clique no btop não grava, e o interruptor volta a desligado
 chmod 000 "$HOME/.config/swaydesk/config.toml"
-pointer move $((wx + 288)) $((wy + 591)) sleep 100 click sleep 800  # o interruptor do btop
+pointer move $((wx + 686)) $((wy + 1170)) sleep 100 click sleep 800  # o interruptor do btop
 shot 18-btop-sem-leitura
 grim -t ppm /tmp/btop.ppm 2>/dev/null
 chmod 644 "$HOME/.config/swaydesk/config.toml"
 # Ligado, a metade esquerda do interruptor tem o destaque; desligado, é cinza (os três canais perto)
-if ! config | grep -q '^btop' && python3 - /tmp/btop.ppm $((wx + 276)) $((wy + 591)) <<'PY'
+if ! config | grep -q '^btop' && python3 - /tmp/btop.ppm $((wx + 674)) $((wy + 1170)) <<'PY'
 import sys
 data = open(sys.argv[1], "rb").read()
 parts = data.split(maxsplit=4)
@@ -316,21 +328,37 @@ reopen() {  # fecha o app e o abre de novo
   sleep 1.5
   pid=$(pgrep -n -f "swaydesk-theme-app|sway-theme-app")
 }
+# A barra desenhada na prévia grande (um ponto dela sem texto): clara ou escura
+preview_bar() {
+  sleep 0.5
+  grim -t ppm /tmp/bar.ppm 2>/dev/null
+  python3 - /tmp/bar.ppm 450 105 "$1" <<'PY'
+import re, sys
+data = open(sys.argv[1], "rb").read()
+m = re.match(rb"P6\s+(\d+)\s+(\d+)\s+(\d+)\s", data)
+i = m.end() + 3 * (int(sys.argv[3]) * int(m[1]) + int(sys.argv[2]))
+light = sum(data[i:i + 3]) > 3 * 128
+print(tuple(data[i:i + 3]))
+sys.exit(0 if light == (sys.argv[4] == "clara") else 1)
+PY
+}
 if [ "$impl" = rust ]; then
 # Claro e Misto pelos botões do Estilo, com o Aplicar
 printf 'gtk_theme = "Mint-Y-Dark-Teal"\n' > "$HOME/.config/swaydesk/config.toml"
 reopen
-pointer move $((wx + 355)) $((wy + 311)) sleep 100 click sleep 500  # o Claro
+pointer move $((wx + 983)) $((wy + 122)) sleep 100 click sleep 500  # o Claro (o primeiro cartão do Estilo)
 apply_and_wait 'light_components = true'
 shot 19-claro
+preview_bar clara && ok "no Claro, a barra da prévia fica clara" || fail "no Claro, a barra da prévia não ficou clara"
 if config | grep -qx 'light_components = true' && config | grep -qx 'gtk_theme = "Mint-Y-Teal"'; then
   ok "o Claro e o Aplicar gravam o tema claro com os componentes claros"
 else
   fail "o Claro não foi gravado: $(config)"
 fi
-pointer move $((wx + 430)) $((wy + 311)) sleep 100 click sleep 500  # o Misto
+pointer move $((wx + 983)) $((wy + 242)) sleep 100 click sleep 500  # o Misto
 apply_and_wait 'light_components = false'
 shot 20-misto
+preview_bar escura && ok "no Misto, a barra da prévia fica escura" || fail "no Misto, a barra da prévia não ficou escura"
 if config | grep -qx 'light_components = false' && config | grep -qx 'gtk_theme = "Mint-Y-Teal"'; then
   ok "o Misto e o Aplicar deixam o tema claro e os componentes escuros"
 else
@@ -342,7 +370,7 @@ reopen
 shot 16-efeitos
 rm -f /tmp/reloads
 # Cinco passos da roda sobre o campo dos cantos, de uma vez: a espera de 300 ms junta tudo numa aplicação
-pointer move $((wx + 1165)) $((wy + 476)) sleep 100 scroll -5 sleep 100
+pointer move $((wx + 1150)) $((wy + 1269)) sleep 100 scroll -5 sleep 100
 for _ in $(seq $ticks); do config | grep -q '^corner_radius = 15' && break; sleep 0.1; done
 sleep 1
 shot 17-efeitos-aplicado
@@ -355,6 +383,50 @@ fi
 swayfx_version=0.5
 reopen
 shot 18-efeitos-swayfx-05
+fi
+# Com uma cor própria o "Mais cores" abre com o campo do hex
+if [ "$impl" = rust ]; then
+wallpaper() { python3 -c "import sys; sys.stdout.buffer.write(b'P6\n64 64\n255\n' + bytes([$1, $2, $3]) * 4096)" > "$HOME/.local/share/wallpaper/current.jpg"; }
+wallpaper 226 82 82
+swayfx=0
+printf 'gtk_theme = "Arc-Dark"\naccent = "#7a3b8f"\naccent_auto = false\n' > "$HOME/.config/swaydesk/config.toml"
+reopen
+shot 19-cor-propria
+# Um hex digitado pela metade fica quando o config muda por fora; completo, vale sem o Enter
+pointer move $((wx + 212)) $((wy + 833)) sleep 100 click sleep 300
+wtype -s 500 -M ctrl -k a -m ctrl -s 100 '#1a2b'
+sleep 0.3
+echo '# mudou por fora' >> "$HOME/.config/swaydesk/config.toml"
+sleep 1
+wtype -s 500 '3c'
+sleep 0.5
+shot 20-hex
+apply_and_wait 'accent = "#1a2b3c"'
+if config | grep -qx 'accent = "#1a2b3c"'; then
+  ok "o hex digitado não se perde com o config mudando, e o Aplicar o usa sem o Enter"
+else
+  fail "o hex digitado se perdeu: $(config)"
+fi
+# O papel trocado com a janela aberta chega à prévia
+wallpaper 82 226 82
+echo '# outro papel' >> "$HOME/.config/swaydesk/config.toml"
+sleep 1.5
+shot 21-papel-trocado
+grim -t ppm /tmp/papel.ppm 2>/dev/null
+if python3 - /tmp/papel.ppm 600 420 <<'PY'
+import sys
+data = open(sys.argv[1], "rb").read()
+parts = data.split(maxsplit=4)
+w, pixels = int(parts[1]), parts[4]
+x, y = int(sys.argv[2]), int(sys.argv[3])
+r, g, b = pixels[(y * w + x) * 3:(y * w + x) * 3 + 3]
+raise SystemExit(0 if g > 150 and r < 130 else 1)
+PY
+then
+  ok "a prévia segue o papel trocado com a janela aberta"
+else
+  fail "a prévia ficou com o papel antigo"
+fi
 fi
 grep -q "CRITICAL\|Traceback\|panicked" /tmp/app.log && { fail "avisos no log"; cat /tmp/app.log; }
 kill "$pid" 2>/dev/null

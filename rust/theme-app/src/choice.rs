@@ -297,6 +297,24 @@ impl Choice {
         self.kept_default = false;
     }
 
+    /// A cor própria do config mudou por fora (ou foi gravada de novo): a escolhida e ainda não aplicada fica; senão
+    /// vale a do config e, sem ela, a amostra escolhida fica até a pessoa escolher outra. Antes do follow.
+    pub fn follow_custom(&mut self, current: Option<Custom>) {
+        let picked = self.is_custom().then(|| self.custom.clone()).flatten();
+        let pending = picked.is_some() && self.color != self.loaded.color;
+        self.custom = if pending { picked } else { current.or(picked) };
+    }
+
+    /// Uma cor digitada ou tirada do seletor: a própria, com as pastas na `folders` (a do Papirus mais perto dela).
+    pub fn pick_custom(&mut self, hex: &str, folders: &str) {
+        let accent = hex.to_lowercase();
+        if !is_accent(&accent) {
+            return;
+        }
+        self.custom = Some(Custom { accent: accent.clone(), folders: folders.to_string(), theme: None });
+        self.pick_color(&accent);
+    }
+
     /// Fica no estilo de antes, se a família o tiver; senão, o primeiro em ordem alfabética (o escuro).
     pub fn pick_family(&mut self, family: &Family) {
         self.family = Some(family.clone());
@@ -373,7 +391,9 @@ impl Choice {
     fn resolved(&self) -> Option<String> {
         match &self.family {
             Some(family) if self.is_custom() => {
-                let untouched = self.loaded.family.as_deref() == Some(family.name.as_str()) && self.loaded.style == self.style;
+                let untouched = self.loaded.family.as_deref() == Some(family.name.as_str())
+                    && self.loaded.style == self.style
+                    && self.loaded.color == self.color;
                 if untouched && !self.loaded_theme.is_empty() {
                     return Some(self.loaded_theme.clone());
                 }
@@ -514,6 +534,45 @@ mod tests {
         c.light = false;
         c.follow_light(true);
         assert_eq!((c.light, c.wanted_light()), (false, Some(false)));
+    }
+
+    #[test]
+    fn a_typed_color_is_the_custom_one_with_the_nearest_folders() {
+        let mut c = choice();
+        c.load("Mint-Y-Dark-Teal", "teal", true);
+        c.pick_custom("#0C75DE", "blue");
+        assert!(!c.auto && c.is_custom());
+        assert_eq!((c.accent().as_str(), c.color_name().as_str()), ("#0c75de", "blue"));
+        c.pick_custom("azul", "blue");
+        assert_eq!(c.accent(), "#0c75de");
+        // A cor é outra que a carregada: a variante sai dela, e não a aplicada
+        assert_eq!(c.theme().as_deref(), Some("Mint-Y-Dark-Blue"));
+    }
+
+    #[test]
+    fn a_pending_custom_color_survives_an_outside_write_of_the_old_one() {
+        let old = Custom { accent: "#7a3b8f".into(), folders: "magenta".into(), theme: None };
+        let mut c = choice();
+        c.custom = Some(old.clone());
+        c.load("Mint-Y-Dark-Teal", "#7a3b8f", false);
+        c.pick_custom("#e2a012", "yellow");
+        c.follow_custom(Some(old.clone()));
+        assert_eq!((c.accent().as_str(), c.color_name().as_str()), ("#e2a012", "yellow"));
+        // Sem escolha pendente, a amostra acompanha o config
+        c.load("Mint-Y-Dark-Teal", "#7a3b8f", false);
+        c.custom = None;
+        c.follow_custom(Some(old.clone()));
+        assert_eq!(c.custom, Some(old));
+    }
+
+    #[test]
+    fn a_picked_purple_takes_the_nearest_folders_whatever_the_old_ones_were() {
+        let mut c = choice();
+        c.load("Mint-Y-Dark-Teal", "teal", false);
+        let colors: Vec<String> = ["teal", "darkcyan", "violet", "indigo", "magenta"].map(String::from).to_vec();
+        c.pick_custom("#7a3b8f", &swaydesk_theme::papirus::nearest_color("#7a3b8f", &colors));
+        // Pelo matiz, o magenta do Papirus (#ca71df) é mais perto deste roxo que o violet (#7e57c2)
+        assert_eq!(c.color_name(), "magenta");
     }
 
     #[test]

@@ -58,7 +58,7 @@ pub fn effective_gtk_theme(config: &Config) -> String {
 
 /// Se o tema escolhido vale, ou se entra o de reserva. O Adwaita vem dentro da libgtk e nem todo sistema tem a
 /// pasta dele: escolhido, é ele mesmo, para os apps e para os componentes.
-fn usable(theme: &str, installed: impl Fn(&str) -> bool) -> bool {
+pub fn usable(theme: &str, installed: impl Fn(&str) -> bool) -> bool {
     theme == "Adwaita" || installed(theme)
 }
 

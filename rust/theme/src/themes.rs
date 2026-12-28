@@ -145,6 +145,7 @@ pub fn discover() -> Vec<Theme> {
             }
         }
     }
+    with_built_in(&mut found);
     let mut themes: Vec<Theme> = found.into_values().collect();
     themes.sort_by_key(|t| fold(&t.name)); // estável: no empate do casefold, a ordem do nome
     themes
@@ -152,7 +153,7 @@ pub fn discover() -> Vec<Theme> {
 
 /// O aviso para quem pediu um tema que não existe. None: está instalado.
 pub fn missing_note(config: &Config) -> Option<String> {
-    if dc::theme_installed(&config.gtk_theme) {
+    if swaydesk_common::gtk_theme::usable(&config.gtk_theme, dc::theme_installed) {
         return None;
     }
     Some(fill(&tr("%(wanted)s is not installed: using %(used)s"), &[("wanted", &config.gtk_theme), ("used", &dc::effective_gtk_theme(config))]))
@@ -1458,6 +1459,11 @@ fn components_icons(current: &str, dark: bool, lit: bool, installed: impl Fn(&st
     (!dark && sp::is_papirus(current) && current != wanted && installed(wanted)).then_some(wanted)
 }
 
+/// O Adwaita vem dentro da libgtk: existe mesmo sem a pasta dele.
+fn with_built_in(found: &mut BTreeMap<String, Theme>) {
+    found.entry("Adwaita".to_string()).or_insert_with(|| Theme { name: "Adwaita".to_string(), accent: None, icons: None, dark: false });
+}
+
 /// Trocado o light_components sozinho (sem trocar o tema), os ícones do Papirus acompanham. O tema gerado é refeito também
 /// com outros ícones: o Papirus que ele herda, para os que faltam, é o do modo.
 fn follow_components_mode(file: &std::path::Path) -> Result<Vec<String>, Error> {
@@ -1655,6 +1661,17 @@ pub fn accent_auto() -> Result<Auto, Error> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_built_in_adwaita_is_listed_without_a_folder() {
+        let mut found = BTreeMap::new();
+        with_built_in(&mut found);
+        assert_eq!(found["Adwaita"].accent, None);
+        // O instalado, com o CSS dele, fica
+        found.insert("Adwaita".to_string(), Theme { name: "Adwaita".to_string(), accent: Some("#123456".to_string()), icons: None, dark: false });
+        with_built_in(&mut found);
+        assert_eq!(found["Adwaita"].accent.as_deref(), Some("#123456"));
+    }
+
     #[test]
     fn the_component_choices_become_config_edits() {
         let written = |text: &str, changes: &[(&str, &str)]| {

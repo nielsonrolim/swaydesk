@@ -3967,10 +3967,6 @@ msgid "A country code such as BR, or none. Empty: the language's country"
 msgstr "Un código de país, como BR, o none. Vacío: el país del idioma"
 
 #: rust/theme-app/src/components.rs
-msgid "Components"
-msgstr "Componentes"
-
-#: rust/theme-app/src/components.rs
 msgid "Square corners"
 msgstr "Esquinas rectas"
 
@@ -3986,9 +3982,9 @@ msgstr "Opacidad (%)"
 msgid "On SwayFX, with the blur behind the bar, dock and popups on, what is behind shows blurred. The login and lock screens keep their opacity."
 msgstr "En SwayFX, con el desenfoque detrás de la barra, la dock y los popups activado, lo que hay detrás se ve desenfocado. Las pantallas de inicio de sesión y de bloqueo mantienen su opacidad."
 
-#: rust/theme-app/src/effects.rs
-msgid "SwayFX effects"
-msgstr "Efectos de SwayFX"
+#: rust/theme-app/src/components.rs rust/theme-app/src/page.rs
+msgid "Components"
+msgstr "Componentes"
 
 #: rust/theme-app/src/effects.rs
 msgid "Rounded corners (px)"
@@ -4022,6 +4018,26 @@ msgstr "Las animaciones necesitan SwayFX 0.6 o más reciente"
 msgid "With square corners, the default %s counts as 0"
 msgstr "Con las esquinas rectas, el valor predeterminado %s cuenta como 0"
 
+#: rust/theme-app/src/effects.rs rust/theme-app/src/page.rs
+msgid "SwayFX effects"
+msgstr "Efectos de SwayFX"
+
+#: rust/theme-app/src/page.rs
+msgid "Light and dark"
+msgstr "Claro y oscuro"
+
+#: rust/theme-app/src/page.rs
+msgid "Light only"
+msgstr "Solo claro"
+
+#: rust/theme-app/src/page.rs
+msgid "Dark only"
+msgstr "Solo oscuro"
+
+#: rust/theme-app/src/page.rs
+msgid "All light"
+msgstr "Todo claro"
+
 #: rust/theme-app/src/page.rs
 msgid "Mixed"
 msgstr "Mixto"
@@ -4029,6 +4045,42 @@ msgstr "Mixto"
 #: rust/theme-app/src/page.rs
 msgid "Light windows; dark bar, dock and popups"
 msgstr "Ventanas claras; barra, dock y ventanas emergentes oscuras"
+
+#: rust/theme-app/src/page.rs
+msgid "All dark"
+msgstr "Todo oscuro"
+
+#: rust/theme-app/src/page.rs
+msgid "More colors"
+msgstr "Más colores"
+
+#: rust/theme-app/src/page.rs
+msgid "Custom color"
+msgstr "Color personalizado"
+
+#: rust/theme-app/src/page.rs
+msgid "Type the six digits of the color: #rrggbb"
+msgstr "Escriba los seis dígitos del color: #rrggbb"
+
+#: rust/theme-app/src/page.rs
+msgid "Cursor"
+msgstr "Cursor"
+
+#: rust/theme-app/src/page.rs
+msgid "See all (%s)"
+msgstr "Ver todos (%s)"
+
+#: rust/theme-app/src/page.rs
+msgid "Fewer colors"
+msgstr "Menos colores"
+
+#: rust/theme-app/src/page.rs
+msgid "accent %s"
+msgstr "acento %s"
+
+#: rust/theme-app/src/preview.rs
+msgid "Speakers"
+msgstr "Altavoces"
 
 #: rust/theme/src/local_conf.rs
 msgid ""

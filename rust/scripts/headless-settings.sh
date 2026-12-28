@@ -652,10 +652,10 @@ PY
 rm -f "$HOME/.config/sway/config.d/70-mine.conf"
 
 # 12. O painel Aparência: a página do app Tema (a biblioteca dele), montada na primeira vez que aparece. Os
-# temas instalados e o tema do config antes de abrir o painel; o Arc-Dark (a 2ª linha, embaixo de "Other themes") e
+# temas instalados e o tema do config antes de abrir o painel; o Arc-Dark (o 3º cartão, depois do tema em uso e do Adwaita) e
 # o Aplicar da linha de cima (no painel não há barra de título) gravam o tema. As posições valem para a janela na
 # tela toda (1280x800) e a barra lateral de 220 px
-ARC_DARK="262 212" APPLY="1234 50"
+ARC_DARK="750 590" APPLY="1234 50"
 theme() {  # nome, fundo, texto, destaque
   mkdir -p "$HOME/.themes/$1/gtk-3.0"
   printf '@define-color theme_bg_color %s;\n@define-color theme_fg_color %s;\n@define-color theme_selected_bg_color %s;\n' \
