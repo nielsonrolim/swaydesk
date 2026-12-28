@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use swaydesk_common::config::{data_home, linear_rgb, papirus_color, PAPIRUS_COLORS};
 
-use crate::desktop::{icon_dirs, ini_value, ICONS_BASE_KEY, ICONS_WRAPPER};
+use crate::desktop::{current_wrapper, icon_dirs, ini_value, wrapper_made, ICONS_BASE_KEY, ICONS_WRAPPER, ICONS_WRAPPER_ALT};
 
 pub const THEMES: &[&str] = &["Papirus", "Papirus-Dark", "Papirus-Light"];
 /// Os tamanhos que o papirus-folders troca. Os @2x do Papirus são links para estes
@@ -267,8 +267,9 @@ pub fn wrapper_files(base: &str, inherits: &[String], color: Option<&str>) -> Wr
     WrapperFiles { index, links, scaled }
 }
 
+/// A pasta (o link) do tema gerado em uso.
 pub fn root() -> PathBuf {
-    data_home().join("icons").join(ICONS_WRAPPER)
+    data_home().join("icons").join(current_wrapper())
 }
 
 fn current_source() -> Option<String> {
@@ -277,10 +278,11 @@ fn current_source() -> Option<String> {
     text.lines().find_map(|line| line.strip_prefix(SOURCE_KEY)?.strip_prefix('=').map(str::to_string))
 }
 
-/// As pastas reais do tema gerado: o nome dele é um link para uma delas.
+/// Tudo o que o tema gerado deixa com ponto na frente, dos dois nomes: as pastas reais (cada nome é um link para uma)
+/// e o que um processo morto no meio largou.
 fn versions() -> Vec<PathBuf> {
     let Some(parent) = root().parent().map(Path::to_path_buf) else { return Vec::new() };
-    let prefix = format!(".{ICONS_WRAPPER}-");
+    let prefix = format!(".{ICONS_WRAPPER}");
     let mut found: Vec<PathBuf> =
         sorted_entries(&parent).into_iter().filter(|n| n.starts_with(&prefix)).map(|n| parent.join(n)).collect();
     found.sort();
@@ -295,23 +297,33 @@ fn remove_tree(path: &Path) {
     }
 }
 
-/// Gera o tema, se mudou. O nome é um link para uma pasta completa, trocado com um rename. Quem chama
-/// segura a trava do sway-theme.
-pub fn build(base: &str, inherits: &[String], color: Option<&str>) -> std::io::Result<()> {
+/// Gera o tema, se mudou, e devolve o nome a usar. O conteúdo novo vai no nome que o dconf não tem (in_use), para
+/// quem está aberto reler. O nome é um link para uma pasta completa, trocado com um rename. Quem chama segura a
+/// trava do sway-theme.
+pub fn build(base: &str, inherits: &[String], color: Option<&str>, in_use: Option<&str>) -> std::io::Result<&'static str> {
+    let current = current_wrapper();
     if current_source().as_deref() == Some(source(base, inherits, color).as_str()) {
-        return Ok(());
+        return Ok(current);
     }
+    let name = match in_use {
+        Some(ICONS_WRAPPER) => ICONS_WRAPPER_ALT,
+        Some(ICONS_WRAPPER_ALT) => ICONS_WRAPPER,
+        // Sem saber o nome anunciado, fica o mesmo
+        _ => current,
+    };
     let files = wrapper_files(base, inherits, color);
-    let link = root();
+    let index = files.index.replacen(&format!("Name={ICONS_WRAPPER}\n"), &format!("Name={name}\n"), 1);
+    let link = data_home().join("icons").join(name);
     let parent = link.parent().map(Path::to_path_buf).unwrap_or_default();
     std::fs::create_dir_all(&parent)?;
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    // Depois do gerado em uso mesmo com o relógio atrasado: é pela data que se sabe qual é o atual
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0).max(wrapper_made(current));
     let pid = std::process::id();
-    let folder = parent.join(format!(".{ICONS_WRAPPER}-{nanos}-{pid}"));
-    let tmp = parent.join(format!(".{ICONS_WRAPPER}.link.{pid}"));
+    let folder = parent.join(format!(".{name}-{nanos}-{pid}"));
+    let tmp = parent.join(format!(".{name}.link.{pid}"));
     let made = (|| -> std::io::Result<()> {
         std::fs::create_dir(&folder)?;
-        std::fs::write(folder.join("index.theme"), &files.index)?;
+        std::fs::write(folder.join("index.theme"), &index)?;
         for (rel, target) in &files.links {
             let path = folder.join(rel);
             if let Some(dir) = path.parent() {
@@ -325,7 +337,7 @@ pub fn build(base: &str, inherits: &[String], color: Option<&str>) -> std::io::R
         let _ = std::fs::remove_file(&tmp);
         std::os::unix::fs::symlink(folder.file_name().unwrap_or_default(), &tmp)?;
         if link.is_dir() && !is_symlink(&link) {
-            std::fs::rename(&link, parent.join(format!(".{ICONS_WRAPPER}-antigo-{pid}")))?;
+            std::fs::rename(&link, parent.join(format!(".{name}-antigo-{pid}")))?;
         }
         std::fs::rename(&tmp, &link)
     })();
@@ -334,20 +346,28 @@ pub fn build(base: &str, inherits: &[String], color: Option<&str>) -> std::io::R
         let _ = std::fs::remove_dir_all(&folder);
         return Err(err);
     }
+    // Ficam as pastas dos dois nomes; o resto é de antes ou de um processo que morreu no meio
+    let kept: Vec<PathBuf> = [ICONS_WRAPPER, ICONS_WRAPPER_ALT]
+        .iter()
+        .filter_map(|n| std::fs::read_link(parent.join(n)).ok())
+        .map(|target| parent.join(target))
+        .collect();
     for old in versions() {
-        if old != folder {
+        if !kept.contains(&old) {
             remove_tree(&old);
         }
     }
-    Ok(())
+    Ok(name)
 }
 
 pub fn remove() {
-    let link = root();
-    if is_symlink(&link) {
-        let _ = std::fs::remove_file(&link);
-    } else if link.is_dir() {
-        let _ = std::fs::remove_dir_all(&link);
+    for name in [ICONS_WRAPPER, ICONS_WRAPPER_ALT] {
+        let link = data_home().join("icons").join(name);
+        if is_symlink(&link) {
+            let _ = std::fs::remove_file(&link);
+        } else if link.is_dir() {
+            let _ = std::fs::remove_dir_all(&link);
+        }
     }
     for old in versions() {
         remove_tree(&old);

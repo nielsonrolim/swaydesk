@@ -12,7 +12,7 @@ use swaydesk_common::config_edit::{self, Edit};
 use swaydesk_common::i18n::tr;
 use swaydesk_common::resident::own_uid;
 
-use crate::desktop::{self as dc, ICONS_WRAPPER};
+use crate::desktop::{self as dc, ICONS_WRAPPER, ICONS_WRAPPER_ALT};
 use crate::families::{self as sf, Style};
 use crate::papirus as sp;
 use crate::terminal_palette::TerminalPalette;
@@ -401,7 +401,7 @@ pub fn folder_color(config: &Config) -> Option<String> {
 /// instalado, ele herda o escolhido e o Breeze Dark. Com outro tema, o gerado herda o escolhido e, para os ícones
 /// que faltam nele (os da Ajuda, da dock, dos popups), o Papirus do estilo (papirus), o Adwaita e o Breeze Dark.
 pub fn gtk_icon_theme(name: &str, folders: Option<&str>, papirus: &str, remove: bool) -> String {
-    if ["breeze", FALLBACK_ICONS, ICONS_WRAPPER].contains(&name) {
+    if ["breeze", FALLBACK_ICONS].contains(&name) || dc::is_wrapper(name) {
         return name.to_string();
     }
     let inherits = icon_inherits(name, papirus, dc::icons_installed);
@@ -413,8 +413,9 @@ pub fn gtk_icon_theme(name: &str, folders: Option<&str>, papirus: &str, remove: 
         }
         return name.to_string();
     }
-    match sp::build(name, &inherits, colored) {
-        Ok(()) => ICONS_WRAPPER.to_string(),
+    let in_use = announced_icons();
+    match sp::build(name, &inherits, colored, in_use.as_deref().map(|v| v.trim_matches('\''))) {
+        Ok(wrapper) => wrapper.to_string(),
         Err(_) => name.to_string(),
     }
 }
@@ -664,6 +665,21 @@ fn dconf_read(key: &str) -> Option<String> {
     (code == 0).then(|| out.trim().to_string())
 }
 
+/// O icon-theme que os apps estão vendo, como o dconf o mostra ('Papirus'). Sem o dconf (o dconf-cli é só
+/// recomendado), pelo gsettings, que é quem grava; None se nenhum dos dois diz.
+fn announced_icons() -> Option<String> {
+    dconf_read("icon-theme").or_else(|| {
+        let gsettings = std::env::var("SWAY_THEME_GSETTINGS").unwrap_or_else(|_| FALLBACK_GSETTINGS.into());
+        let mut command = std::process::Command::new(gsettings);
+        command.args(["get", INTERFACE, "icon-theme"]);
+        if let Some(profile) = dconf_profile("sway") {
+            command.env("DCONF_PROFILE", profile);
+        }
+        let (code, out) = run_timeout(&mut command, Duration::from_secs(10))?;
+        (code == 0 && !out.trim().is_empty()).then(|| out.trim().to_string())
+    })
+}
+
 /// Só se a leitura funcionou e veio vazia: na dúvida, o valor é de alguém.
 fn dconf_is_unset(key: &str) -> bool {
     dconf_read(key).as_deref() == Some("")
@@ -682,8 +698,16 @@ pub fn init_dconf(config: &Config) -> bool {
     // O cursor_theme escolhido no config (e instalado) também, na base própria. Sem a chave, o automático só preenche
     // uma base vazia, abaixo
     size_ok = chosen_cursor_dconf(config) && size_ok;
-    if !dconf_is_unset("gtk-theme") {
+    let stored = dconf_read("gtk-theme");
+    if stored.as_deref().is_some_and(|theme| !theme.is_empty()) {
         return refresh_icons(config) && size_ok;
+    }
+    // Sem tema gravado (ou sem como ler), um icon-theme com o nome de um gerado é nosso e segue o atual; outro pode
+    // ser de alguém
+    let generated = announced_icons().is_some_and(|name| dc::is_wrapper(name.trim_matches('\'')));
+    let icons_ok = !generated || refresh_icons(config);
+    if stored.is_none() {
+        return icons_ok && size_ok;
     }
     let mut values = dconf_values(config, None);
     // O mesmo do seat do Sway (00-cursor.conf): sem isso, o cursor mudaria ao passar por cima dos apps GTK
@@ -691,7 +715,7 @@ pub fn init_dconf(config: &Config) -> bool {
         values.push(("cursor-theme", cursor));
     }
     let unset: Vec<(&str, String)> = values.into_iter().filter(|(key, _)| dconf_is_unset(key)).collect();
-    write_dconf(&unset) && size_ok
+    write_dconf(&unset) && icons_ok && size_ok
 }
 
 fn written_cursor_file() -> PathBuf {
@@ -751,12 +775,13 @@ pub fn refresh_cursor(config: &Config) -> (bool, bool) {
 /// Com um tema já gravado, só o ícone, e só se ainda é o da config. Outro valor é do usuário.
 pub fn refresh_icons(config: &Config) -> bool {
     let wanted = config_icon_theme(config, true);
-    let current = dconf_read("icon-theme");
+    let current = announced_icons();
     let written = written_icons();
     let names = [
         config.icon_theme.clone(),
         dc::installed_icon_theme(config),
         ICONS_WRAPPER.to_string(),
+        ICONS_WRAPPER_ALT.to_string(),
         if written.is_empty() { ICONS_WRAPPER.to_string() } else { written },
     ];
     let ours = |value: &str| names.iter().any(|n| value == format!("'{n}'"));
@@ -1433,19 +1458,6 @@ fn components_icons(current: &str, dark: bool, lit: bool, installed: impl Fn(&st
     (!dark && sp::is_papirus(current) && current != wanted && installed(wanted)).then_some(wanted)
 }
 
-/// O index.theme do tema gerado, para saber se o config_icon_theme o refez.
-fn wrapper_index() -> Option<String> {
-    std::fs::read_to_string(sp::root().join("index.theme")).ok()
-}
-
-/// Refeito, o tema gerado muda o que herda sem mudar de nome, e quem já está aberto (a bandeja) não o relê: o nome vai
-/// ao hicolor e volta, antes de o set_dconf_error o gravar de novo. before: o wrapper_index de antes.
-fn announce_icon_wrapper(icons: &str, before: Option<String>) {
-    if icons == ICONS_WRAPPER && wrapper_index() != before {
-        write_dconf(&[("icon-theme", "hicolor".to_string())]);
-    }
-}
-
 /// Trocado o light_components sozinho (sem trocar o tema), os ícones do Papirus acompanham. O tema gerado é refeito também
 /// com outros ícones: o Papirus que ele herda, para os que faltam, é o do modo.
 fn follow_components_mode(file: &std::path::Path) -> Result<Vec<String>, Error> {
@@ -1455,9 +1467,7 @@ fn follow_components_mode(file: &std::path::Path) -> Result<Vec<String>, Error> 
         set_config_values(file, &[("icon_theme", icons.into())])?;
     }
     let config = load_config(file).0;
-    let before = wrapper_index();
     let icon_name = config_icon_theme(&config, true);
-    announce_icon_wrapper(&icon_name, before);
     Ok(set_dconf_error(&config, Some(icon_name)).map(|error| format!("{}: {error}", tr("theme in dconf (gsettings)"))).into_iter().collect())
 }
 
@@ -1562,7 +1572,6 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
     let config = load_config(&file).0;
     let colors = config::palette(&config);
     // Antes de gerar os settings.ini e o qt5ct: eles usam o tema gerado, se ele existir
-    let before = wrapper_index();
     let icon_name = config_icon_theme(&config, true);
     let kept = dc::generate(&config)?;
     if kept.iter().any(|name| name.ends_with("settings.ini")) {
@@ -1575,7 +1584,6 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
     if let Some(note) = snap_note(theme) {
         notes.push(note);
     }
-    announce_icon_wrapper(&icon_name, before);
     if let Some(error) = set_dconf_error(&config, Some(icon_name)) {
         failures.push(format!("{}: {error}", tr("theme in dconf (gsettings)")));
     }

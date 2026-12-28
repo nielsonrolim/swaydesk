@@ -50,6 +50,8 @@ PAPIRUS_COLORS = {
 FALLBACK_ICON_THEMES = ("Papirus-Dark", "Papirus", "Mint-Y", "Yaru", "breeze-dark", "breeze", "Adwaita")
 # O tema de ícones gerado para o Sway: herda o da config e tem as pastas na cor escolhida (sway_papirus)
 ICONS_WRAPPER = "sway-desktop-icons"
+# O segundo nome: a versão em Rust alterna entre os dois para os apps abertos relerem os ícones
+ICONS_WRAPPER_ALT = "sway-desktop-icons-alt"
 ICONS_BASE_KEY = "X-SwayDesktop-Base"
 
 
@@ -987,10 +989,23 @@ def theme_base(config):
     return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
 
 
+def current_icons_wrapper():
+    """O tema gerado em uso: dos dois nomes, o da pasta mais nova (.NOME-nanossegundos-pid); sem nenhum, o primeiro."""
+    def made(name):
+        link = data_home() / "icons" / name
+        if not link.is_dir():  # sem ele, ou um link sem a pasta
+            return -1
+        try:
+            return int(os.readlink(link).rsplit("-", 2)[-2])
+        except (OSError, ValueError, IndexError):
+            return 0
+    return max((ICONS_WRAPPER, ICONS_WRAPPER_ALT), key=made)
+
+
 def icons_wrapper_base():
     """O tema que o sway-desktop-icons herda primeiro; None se ele não existe."""
     try:
-        text = (data_home() / "icons" / ICONS_WRAPPER / "index.theme").read_text(encoding="utf-8")
+        text = (data_home() / "icons" / current_icons_wrapper() / "index.theme").read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
     match = re.search(rf"^{ICONS_BASE_KEY}=(.*)$", text, flags=re.M)
@@ -1012,7 +1027,7 @@ def installed_icon_theme(config):
 def effective_icon_theme(config):
     """O gerado, quando ele é o dos ícones em uso: tem as pastas na cor e o Breeze Dark de reserva."""
     name = installed_icon_theme(config)
-    return ICONS_WRAPPER if icons_wrapper_base() == name else name
+    return current_icons_wrapper() if icons_wrapper_base() == name else name
 
 
 def gtk_settings(config, prefer_dark=False):

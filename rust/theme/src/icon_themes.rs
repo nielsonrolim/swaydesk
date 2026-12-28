@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use crate::desktop::{self as dc, ICONS_WRAPPER};
+use crate::desktop::{self as dc};
 use crate::papirus as sp;
 
 /// A entrada única dos três Papirus.
@@ -84,7 +84,7 @@ pub fn list(dirs: &[PathBuf], lang: &str) -> Vec<IconTheme> {
             if !seen.insert(name.clone()) {
                 continue; // a primeira pasta com o tema vence, mesmo oculto
             }
-            if name.starts_with('.') || name == ICONS_WRAPPER || BASES.contains(&name.as_str()) {
+            if name.starts_with('.') || dc::is_wrapper(&name) || BASES.contains(&name.as_str()) {
                 continue;
             }
             let keys = section(&text);

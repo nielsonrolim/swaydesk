@@ -1443,6 +1443,16 @@ impl App {
             }
         });
         if let Some(display) = gdk::Display::default() {
+            // Outro tema de ícones (ou o gerado com outra cor de pasta): os ícones são lidos de novo
+            let weak = Rc::downgrade(&app);
+            gtk4::IconTheme::for_display(&display).connect_changed(move |_| {
+                if let Some(app) = weak.upgrade() {
+                    for bar in app.bars.borrow().iter() {
+                        bar.needs_reset.set(true);
+                    }
+                    app.apply();
+                }
+            });
             let weak = Rc::downgrade(&app);
             display.monitors().connect_items_changed(move |_, _, _, _| {
                 if let Some(app) = weak.upgrade() {
