@@ -1050,6 +1050,12 @@ fn main() -> ExitCode {
     // O foco nunca seleciona a senha: selecionada, a próxima tecla a trocaria inteira
     if let Some(settings) = gtk4::Settings::default() {
         settings.set_gtk_entry_select_on_focus(false);
+        settings.set_gtk_application_prefer_dark_theme(true);
+        // A tela é sempre escura: um tema claro venceria a cor herdada dos textos (gtk_theme::keeps_for_dark)
+        let theme = settings.gtk_theme_name().unwrap_or_default();
+        if !swaydesk_common::gtk_theme::keeps_for_dark(&theme, gtk4::minor_version(), &swaydesk_common::config::gtk_theme_dirs()) {
+            settings.set_gtk_theme_name(Some("Adwaita"));
+        }
     }
     let provider = gtk4::CssProvider::new();
     provider.load_from_string(&lock_css(&palette));

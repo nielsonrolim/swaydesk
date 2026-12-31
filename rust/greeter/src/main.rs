@@ -1017,6 +1017,11 @@ fn main() -> ExitCode {
     gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
     if let Some(settings) = gtk4::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(true);
+        // A tela é sempre escura: um tema claro venceria a cor herdada dos textos (gtk_theme::keeps_for_dark)
+        let theme = settings.gtk_theme_name().unwrap_or_default();
+        if !swaydesk_common::gtk_theme::keeps_for_dark(&theme, gtk4::minor_version(), &swaydesk_common::config::gtk_theme_dirs()) {
+            settings.set_gtk_theme_name(Some("Adwaita"));
+        }
     }
 
     let data_dirs = std::env::var("XDG_DATA_DIRS").ok();

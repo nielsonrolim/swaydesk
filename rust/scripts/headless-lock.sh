@@ -17,6 +17,7 @@
 # Digitar a senha fica para as VMs: o Sway headless não tem teclado virtual. Sai com 1 se algum falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
+. /repo/rust/scripts/lib-theme.sh
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/xdg
 mkdir -p "$HOME/.local/bin" "$HOME/.config/swaydesk" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 for f in /repo/home/.local/bin/*; do ln -sf "$f" "$HOME/.local/bin/"; done
@@ -45,6 +46,8 @@ png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 
 open(sys.argv[1], "wb").write(png)
 PY
 
+# Um tema claro na sessão: o bloqueio, que é escuro, não o usa
+session_light_marked
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_HEADLESS_OUTPUTS=2 LANG=C.UTF-8
 printf 'output HEADLESS-1 resolution 1280x720 position 0 0\noutput HEADLESS-2 resolution 1024x768 position 1280 0\n' > /tmp/sway.conf
 sway -c /tmp/sway.conf > /tmp/sway.log 2>&1 &
@@ -71,6 +74,8 @@ pgrep -f sway-lock-gtk >/dev/null && fail "o sway-lock-gtk abriu" || ok "o Pytho
 sleep 2.5  # o desfoque (sem papel de parede: o fundo liso) e o estado do canto
 grim -o HEADLESS-1 /out/lock-1.png 2>/dev/null
 grim -o HEADLESS-2 /out/lock-2.png 2>/dev/null
+grim -o HEADLESS-1 -t ppm /tmp/lock.ppm
+unmarked_screen /tmp/lock.ppm && ok "um tema claro da sessão não chega ao bloqueio" || fail "o tema claro da sessão chegou ao bloqueio"
 [ -s /out/lock-1.png ] && [ -s /out/lock-2.png ] && ok "capturas dos dois monitores em /out" || fail "sem captura"
 
 echo "$(date +%T.%N) segundo sway-lock" >> "$XDG_RUNTIME_DIR/sway-lock.log"

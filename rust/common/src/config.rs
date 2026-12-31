@@ -950,7 +950,7 @@ pub fn css_draws_switch_image(css: &str) -> bool {
 
 /// As pastas de temas do GTK, na ordem em que ele procura (o _gtk_css_find_theme): $XDG_DATA_HOME/themes, ~/.themes e
 /// as de $XDG_DATA_DIRS.
-fn gtk_theme_dirs() -> Vec<PathBuf> {
+pub fn gtk_theme_dirs() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
     let data_home = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -1021,11 +1021,25 @@ entry.swaydesk-search.search-compact > image:first-child { -gtk-icon-size: 14px;
 entry.swaydesk-search.search-compact > image:last-child:not(:first-child) { -gtk-icon-size: 14px; }
 ";
 
+/// Os campos com texto de exemplo nos componentes escuros: o tema do GTK não decide como ele aparece. O Adwaita, o do
+/// Misto com um tema claro na sessão, o apaga pela metade e o afasta 6 px da lupa. No Claro, fica como o tema faz.
+const DARK_FIELD_CSS: &str = "\
+entry.swaydesk-search.search-dark { border-spacing: 0; }
+entry.swaydesk-search.search-dark > text > placeholder { opacity: 1; }
+entry.lock-password > text > placeholder { color: $dim-card; opacity: 1; }
+entry.field > text > placeholder { color: $dim-card; opacity: 1; }
+";
+
 /// As cores com nome, as do GTK 4, os widgets e os campos de busca: o CSS do destaque dos apps do Swaydesk.
 pub fn accent_css(colors: &Palette) -> String {
     let switch = if colors.image_switch { "" } else { SWITCH_CSS };
-    let css =
-        format!("{}{}{}{switch}{WIDGET_CSS}{SEARCH_CSS}", css_colors(colors), accent_text_css(colors), gtk4_accent_css(colors));
+    let fields = if colors.look.light() { "" } else { DARK_FIELD_CSS };
+    let css = format!(
+        "{}{}{}{switch}{WIDGET_CSS}{fields}{SEARCH_CSS}",
+        css_colors(colors),
+        accent_text_css(colors),
+        gtk4_accent_css(colors)
+    );
     tokens::expand_for(&css, colors.look)
 }
 
@@ -1105,6 +1119,17 @@ mod tests {
             let (config, warnings) = parse_config(&format!("terminal = \"{bad}\"\n"));
             assert_eq!((config.terminal.as_str(), warnings.len()), ("", 1), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_dark_fields_show_the_placeholder_the_same_with_any_theme() {
+        // O Adwaita (o do Misto) apaga o texto de exemplo e o afasta da lupa; um tema como o Mint-Y escuro não
+        let at = |look| accent_css(&Palette { look, ..palette(&Config::default()) });
+        let dark = at(Look::default());
+        assert!(dark.contains("entry.swaydesk-search.search-dark { border-spacing: 0; }"));
+        assert!(dark.contains("entry.field > text > placeholder { color: #8a8a8f; opacity: 1; }"));
+        // No Claro, nada muda
+        assert!(!at(Look { base: [246, 245, 244], ..Look::default() }).contains("border-spacing: 0; }"));
     }
 
     #[test]

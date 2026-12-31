@@ -16,6 +16,7 @@
 # Sai com 1 se algo falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
+. /repo/rust/scripts/lib-theme.sh
 export XDG_RUNTIME_DIR=/tmp/xdg HOME=/root
 mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 mkdir -p /usr/share/fonts/truetype/swaydesk && cp /fonts/*.ttf /usr/share/fonts/truetype/swaydesk/ && fc-cache -f >/dev/null
@@ -129,5 +130,13 @@ rm -f /tmp/greeter.toml
 start 3
 expect "sem ela, a cor padrão, com a conta de outra cor" "True" "$(pixels /out/greeter-6-ana.ppm '#199ca8')"
 kill "$greeter"
-expect "nenhum python3 é filho da tela" "" "$(ps -o comm= --ppid "$greeter" 2>/dev/null | grep python || true)"
+# Um tema claro de terceiros na conta da tela: ela é escura e não o usa
+session_light_marked
+start 3; grim -t ppm /tmp/themed.ppm
+children=$(ps -o comm= --ppid "$greeter" 2>/dev/null | grep python || true)
+kill "$greeter"; gone
+unmarked_screen /tmp/themed.ppm && seen=não || seen=sim
+expect "um tema claro da conta não chega à tela de login" "não" "$seen"
+
+expect "nenhum python3 é filho da tela" "" "$children"
 exit $failed

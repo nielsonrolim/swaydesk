@@ -54,6 +54,7 @@ fn main() -> glib::ExitCode {
     let style = format!("window.tray-bar {{ background: $bg-dock; color: $fg; }}\n{}", swaydesk_tray::CSS);
     css.load_from_string(&swaydesk_common::tokens::expand_for(&format!("{accent}{style}"), config.look()));
     gtk4::style_context_add_provider_for_display(&display, &css, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
+    swaydesk_ui::follow_look();
 
     let host = swaydesk_tray::Host::new(bus);
     // As faixas são reaproveitadas, não destruídas (ver `Menu::close`)

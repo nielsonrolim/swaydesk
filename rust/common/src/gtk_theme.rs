@@ -78,19 +78,82 @@ pub fn base_in(theme: &str, dirs: &[PathBuf]) -> Option<[u8; 3]> {
     })
 }
 
+/// Se os componentes escuros podem ficar com o tema GTK da sessão: um escuro (pela cor do fundo, não pelo nome), o
+/// adw-gtk3 e os de dentro da libgtk, que seguem o prefer-dark. Com outro (um claro como o Mint-Y, ou um que não se
+/// sabe se é escuro) eles usam o Adwaita: a cor do texto de um tema claro vence a herdada do CSS dos componentes, e o
+/// GTK lê o gtk.css claro dele mesmo com o prefer-dark.
+pub fn keeps_for_dark(theme: &str, gtk_minor: u32, dirs: &[PathBuf]) -> bool {
+    // Antes do 4.20, o escuro do adw-gtk3 fica num @media que o GTK não entende
+    if gtk_minor < 20 && theme.starts_with("adw-gtk3") {
+        return false;
+    }
+    const FOLLOW: &[&str] =
+        &["adw-gtk3", "adw-gtk3-dark", "Adwaita", "Adwaita-dark", "Default", "HighContrast", "HighContrastInverse"];
+    FOLLOW.contains(&theme) || declared_base(theme, dirs).is_some_and(dark)
+}
+
+/// O theme_bg_color do tema em qualquer das formas comuns de escrever uma cor, para saber se ele é escuro. A paleta
+/// (base_in) continua só com o #rrggbb.
+fn declared_base(theme: &str, dirs: &[PathBuf]) -> Option<[u8; 3]> {
+    let path = theme_gtk_css(theme, dirs)?;
+    rgb(&defined_value(&theme_css(&path, &mut Vec::new())?, "theme_bg_color")?)
+}
+
+/// `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`/`rgba()` com números inteiros, `black` e `white`. None se quase transparente
+/// ou nem isso: a cor não diz o fundo.
+fn rgb(value: &str) -> Option<[u8; 3]> {
+    match value {
+        "black" => return Some([0; 3]),
+        "white" => return Some([255; 3]),
+        _ => {}
+    }
+    if let Some(hex) = value.strip_prefix('#') {
+        if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        return match hex.len() {
+            3 => Some(channels(&format!("#{}", hex.chars().flat_map(|c| [c, c]).collect::<String>()))),
+            6 => Some(channels(value)),
+            8 => u8::from_str_radix(&hex[6..], 16).is_ok_and(|alpha| alpha >= 230).then(|| channels(&value[..7])),
+            _ => None,
+        };
+    }
+    let inside = value.strip_prefix("rgba(").or_else(|| value.strip_prefix("rgb("))?.strip_suffix(')')?;
+    let mut parts = inside.split(',').map(str::trim);
+    let color = [parts.next()?.parse().ok()?, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?];
+    let opaque = match parts.next() {
+        None => true,
+        Some(alpha) => match alpha.strip_suffix('%') {
+            Some(percent) => percent.parse::<f32>().ok()? >= 90.0,
+            None => alpha.parse::<f32>().ok()? >= 0.9,
+        },
+    };
+    opaque.then_some(color)
+}
+
+fn theme_gtk_css(theme: &str, dirs: &[PathBuf]) -> Option<PathBuf> {
+    dirs.iter().map(|dir| dir.join(theme).join("gtk-3.0/gtk.css")).find(|path| path.is_file())
+}
+
+/// O CSS do tema com os @import no lugar, e os arquivos lidos em `read`.
+fn theme_css(path: &Path, read: &mut Read) -> Option<String> {
+    let dir = path.parent()?;
+    let gresource = dir.join("gtk.gresource");
+    let resource = gio::Resource::load(&gresource).ok();
+    read.extend([(path.to_path_buf(), modified(path)), (gresource.clone(), modified(&gresource))]);
+    let css = text(&std::fs::read(path).ok()?);
+    Some(expanded(&css, &Source::File(dir.to_path_buf()), resource.as_ref(), 0, read))
+}
+
 fn read_base(theme: &str, dirs: &[PathBuf]) -> Option<[u8; 3]> {
-    let path = dirs.iter().map(|dir| dir.join(theme).join("gtk-3.0/gtk.css")).find(|path| path.is_file())?;
+    let path = theme_gtk_css(theme, dirs)?;
     // A paleta é montada a cada redesenho (o preview do app Tema): os arquivos só são lidos de novo se um mudar
     CACHE.with(|cache| {
         if let Some((_, _, base)) = cache.borrow().as_ref().filter(|(p, read, _)| *p == path && unchanged(read)) {
             return *base;
         }
-        let dir = path.parent()?;
-        let gresource = dir.join("gtk.gresource");
-        let resource = gio::Resource::load(&gresource).ok();
-        let mut read = vec![(path.clone(), modified(&path)), (gresource.clone(), modified(&gresource))];
-        let css = text(&std::fs::read(&path).ok()?);
-        let css = expanded(&css, &Source::File(dir.to_path_buf()), resource.as_ref(), 0, &mut read);
+        let mut read = Vec::new();
+        let css = theme_css(&path, &mut read)?;
         let base = defined(&css, "theme_bg_color")
             .map(|color| channels(&color))
             .filter(|&base| dark(base) || light(base));
@@ -201,6 +264,13 @@ fn expanded(css: &str, source: &Source, resource: Option<&gio::Resource>, depth:
 
 /// Um `@define-color nome #rrggbb` do CSS, seguindo até alguns aliases (um ciclo dá None). Vale a última definição.
 fn defined(css: &str, name: &str) -> Option<String> {
+    let value = defined_value(css, name)?;
+    let hex = value.strip_prefix('#')?;
+    (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| value.clone())
+}
+
+/// O valor como está escrito, seguindo os aliases.
+fn defined_value(css: &str, name: &str) -> Option<String> {
     let mut name = name.to_string();
     for _ in 0..8 {
         let value = css.lines().rev().find_map(|line| {
@@ -211,8 +281,7 @@ fn defined(css: &str, name: &str) -> Option<String> {
             name = alias.to_string();
             continue;
         }
-        let hex = value.strip_prefix('#')?;
-        return (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| value.to_string());
+        return Some(value.to_string());
     }
     None
 }
@@ -293,6 +362,56 @@ mod tests {
         let base = base_in(name, std::slice::from_ref(&dir));
         std::fs::remove_dir_all(dir).unwrap();
         base
+    }
+
+    #[test]
+    fn the_dark_components_keep_only_a_theme_that_serves_them() {
+        let dir = std::env::temp_dir().join(format!("gtk-theme-dark-{}", std::process::id()));
+        let theme = |name: &str, color: &str| {
+            std::fs::create_dir_all(dir.join(name).join("gtk-3.0")).unwrap();
+            std::fs::write(dir.join(name).join("gtk-3.0/gtk.css"), format!("@define-color theme_bg_color {color};\n")).unwrap();
+        };
+        theme("Mint-Y-Orange", "#f5f5f5");
+        theme("Noite", "#222226"); // escuro, sem "Dark" no nome
+        theme("Falso-Dark", "#f5f5f5"); // claro, com "Dark" no nome
+        theme("Meio", "#808080");
+        theme("adw-gtk3", "#fafafb");
+        // O fundo escrito de outro jeito
+        theme("Curta", "#222");
+        theme("Funcao", "rgb(34, 34, 38)");
+        theme("Nome", "black");
+        theme("Curta-clara", "#eee");
+        theme("Funcao-clara", "rgba(250, 250, 250, 1)");
+        // Uma cor transparente não diz o fundo
+        theme("Vidro", "rgba(0,0,0,0.05)");
+        theme("Vidro-por-cento", "rgba(0, 0, 0, 5%)");
+        theme("Vidro-hex", "#00000000");
+        theme("Quase-opaca", "rgba(34, 34, 38, 0.97)");
+        theme("Opaca-hex", "#222226ff");
+        let keeps = |name: &str| keeps_for_dark(name, 24, std::slice::from_ref(&dir));
+        // Antes do 4.20, o GTK não entende o @media em que o adw-gtk3 guarda o escuro
+        assert!(!keeps_for_dark("adw-gtk3", 18, &[]));
+        assert!(!keeps_for_dark("adw-gtk3-dark", 18, &[]));
+        assert!(keeps("Noite"), "um tema escuro fica");
+        assert!(!keeps("Mint-Y-Orange"));
+        assert!(!keeps("Falso-Dark"), "o nome não vale: a cor do fundo, sim");
+        assert!(!keeps("Meio"), "sem saber se é escuro, o Adwaita");
+        assert!(!keeps("Nao-existe"));
+        for name in ["Curta", "Funcao", "Nome"] {
+            assert!(keeps(name), "{name}");
+        }
+        assert!(!keeps("Curta-clara"));
+        assert!(!keeps("Funcao-clara"));
+        for name in ["Vidro", "Vidro-por-cento", "Vidro-hex"] {
+            assert!(!keeps(name), "{name}");
+        }
+        assert!(keeps("Quase-opaca") && keeps("Opaca-hex"));
+        // Os que seguem o prefer-dark: o adw-gtk3 (claro) e os de dentro da libgtk
+        for name in ["adw-gtk3", "adw-gtk3-dark", "Adwaita", "Adwaita-dark", "Default", "HighContrast", "HighContrastInverse"] {
+            assert!(keeps(name), "{name}");
+        }
+        assert!(!keeps("Adwaita-Meu"), "um tema de terceiros com o começo do nome não é o Adwaita");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

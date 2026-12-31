@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 use gtk4::prelude::*;
 use gtk4::{gdk, gio, glib, pango};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+use swaydesk_common::config::gtk_theme_dirs;
+use swaydesk_common::gtk_theme::keeps_for_dark;
 use swaydesk_common::{config, i18n, resident};
 
 pub mod cmd;
@@ -901,12 +903,15 @@ pub fn follow_session_theme(settings: &gtk4::Settings) {
     watch_session(settings, true);
 }
 
+const SCHEMA: &str = "org.gnome.desktop.interface";
+
+fn session_schema() -> Option<gtk4::gio::SettingsSchema> {
+    gtk4::gio::SettingsSchemaSource::default()?.lookup(SCHEMA, true)
+}
+
 /// O follow_session_theme, com ou sem o color-scheme (as superfícies dos componentes, escuras ou claras pelo tema da config, não o seguem)
 fn watch_session(settings: &gtk4::Settings, follow_scheme: bool) {
-    const SCHEMA: &str = "org.gnome.desktop.interface";
-    let Some(schema) = gtk4::gio::SettingsSchemaSource::default().and_then(|s| s.lookup(SCHEMA, true)) else {
-        return;
-    };
+    let Some(schema) = session_schema() else { return };
     let scheme = follow_scheme && schema.has_key("color-scheme");
     let interface = gtk4::gio::Settings::new(SCHEMA);
     let apply = {
@@ -920,7 +925,12 @@ fn watch_session(settings: &gtk4::Settings, follow_scheme: bool) {
             }
             let session = interface.string("gtk-theme");
             match theme_stand_in(&session, gtk4::minor_version()) {
-                Some(name) if settings.gtk_theme_name().as_deref() != Some(name) => set_stand_in(&settings, name),
+                // Com o nome já posto pelo apply_look (um tema claro no Misto), falta lembrar a troca e o CSS dela
+                Some(name)
+                    if settings.gtk_theme_name().as_deref() != Some(name) || STAND_IN.with(|s| s.borrow().0) != Some(name) =>
+                {
+                    set_stand_in(&settings, name)
+                }
                 Some(_) => {}
                 None => {
                     // Um Adwaita escolhido de verdade não é troca, mesmo com o nome igual: sai o STAND_IN_CSS
@@ -982,12 +992,14 @@ thread_local! {
 }
 
 /// O prefer-dark e o tema do processo para o fundo dos componentes. No claro, o Adwaita que vem na libgtk (o tema da
-/// sessão pode ser um sem CSS para o GTK 4); na volta ao escuro, o da sessão outra vez.
+/// sessão pode ser um sem CSS para o GTK 4); na volta ao escuro, o da sessão outra vez, se ele servir ao escuro
+/// (gtk_theme::keeps_for_dark), senão o Adwaita com o prefer-dark.
 fn apply_look(settings: &gtk4::Settings) {
     let light = swaydesk_common::config::load().look().light();
     let was_light = LIT.replace(light);
     #[allow(deprecated)] // o prefer-dark é obsoleto a partir do 4.20, mas ainda vale lá
-    if settings.is_gtk_application_prefer_dark_theme() == light {
+    // No escuro, sempre: o GTK 4.24 não escurece só com o valor vindo do settings.ini, e sim com o que o processo põe
+    if !light || settings.is_gtk_application_prefer_dark_theme() {
         settings.set_gtk_application_prefer_dark_theme(!light);
     }
     if light {
@@ -998,9 +1010,24 @@ fn apply_look(settings: &gtk4::Settings) {
         stand_in_css(settings);
     } else {
         if was_light {
-            settings.reset_property("gtk-theme-name");
+            // O da sessão vem do GSettings: o portal pode não ter entregue a troca ao GTK, e o reset devolveria o
+            // tema de antes, que, se claro, ia para o Adwaita logo abaixo, e o GTK já não ouviria o portal
+            match session_schema() {
+                Some(_) => {
+                    let theme = gtk4::gio::Settings::new(SCHEMA).string("gtk-theme");
+                    settings.set_gtk_theme_name(Some(&theme));
+                }
+                None => settings.reset_property("gtk-theme-name"),
+            }
         }
         stand_in_theme(settings);
+        // Um tema que não serve aos componentes escuros (um claro, no Misto) sai só deste processo; a troca do tema da
+        // sessão chega pelo watch_session e passa por aqui outra vez
+        let theme = settings.gtk_theme_name().unwrap_or_default();
+        if !keeps_for_dark(&theme, gtk4::minor_version(), &gtk_theme_dirs()) {
+            settings.set_gtk_theme_name(Some("Adwaita"));
+            stand_in_css(settings);
+        }
     }
 }
 
