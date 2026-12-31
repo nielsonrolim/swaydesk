@@ -54,7 +54,7 @@ repository:
 docker run --rm --memory 10g --memory-swap 10g -e CARGO_BUILD_JOBS=8 -u "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD":/repo -v CARGO_HOME_DIR:/cargo -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/repo/rust/target/debian13 \
   -w /repo/rust swaydesk-build:debian13 \
-  cargo build --release
+  cargo build --workspace --release
 ```
 
 The Arch packages, from a `git archive` of the commit and the PKGBUILD, as your own user. The tarball is made

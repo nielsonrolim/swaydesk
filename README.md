@@ -396,7 +396,7 @@ sudo apt install cargo rustc pkgconf libgtk-4-dev libgtk4-layer-shell-dev
 sudo pacman -S --needed cargo gtk4 gtk4-layer-shell pkgconf
 
 cd rust
-cargo build --release
+cargo build --workspace --release
 cargo test
 ```
 
