@@ -33,7 +33,7 @@ pub const SWITCHES: &[SwitchInfo] = &[
     switch("dock", n_("Dock"), Program::Component("sway-dock", "swaydesk-dock"), "swaydesk-dock"),
     switch("app_grid", n_("App grid"), Program::Component("sway-drawer", "swaydesk-drawer"), "swaydesk-drawer"),
     switch("switcher", n_("Window switcher (Alt+Tab)"), Program::Component("sway-switcher", "swaydesk-switcher"), "swaydesk-switcher"),
-    switch("osd", n_("Volume and brightness indicator"), Program::Component("sway-osd-bar", "swaydesk-osd-bar"), "swaydesk-osd"),
+    switch("osd", n_("Volume, brightness and layout indicator"), Program::Component("sway-osd-bar", "swaydesk-osd-bar"), "swaydesk-osd"),
     switch("nightlight", n_("Night light"), Program::Helper("sway-nightlight"), "swaydesk-brightness"),
     switch("bing_wallpaper", n_("Wallpaper of the day"), Program::Helper("bing-wallpaper"), "swaydesk-desktop"),
     switch("update_notifier", n_("Update notifications"), Program::Helper("sway-update-notifier"), "swaydesk-desktop"),

@@ -18,7 +18,7 @@ O Swaydesk é um projeto independente, construído sobre o [Sway](https://swaywm
 | --- | --- | --- |
 | Barra superior | `swaydesk-topbar` | A barra da sessão: as áreas de trabalho de cada monitor, os itens da barra abaixo e a bandeja do sistema |
 | Itens da barra | `swaydesk-calendar`, `swaydesk-weather`, `swaydesk-audio`, `swaydesk-network`, `swaydesk-bluetooth`, `swaydesk-battery`, `swaydesk-brightness`, `swaydesk-caffeine`, `swaydesk-system`, `swaydesk-media`, `swaydesk-language` | Um pacote por módulo da barra, com o popup dele |
-| Indicador de volume e brilho | `swaydesk-osd` | Ícone, barra e porcentagem na tela por um segundo; o `sway-osd` muda o nível pelas teclas de volume e brilho |
+| Indicador de volume e brilho | `swaydesk-osd` | Ícone, barra e porcentagem na tela por um segundo; o `sway-osd` muda o nível pelas teclas de volume e brilho. Também mostra o layout das janelas quando um atalho o muda |
 | Troca de janelas | `swaydesk-switcher` | O Alt+Tab: as janelas na ordem de uso, de todos os workspaces |
 | Principal e pilha | `swaydesk-main-stack` | Um arranjo de janelas, desligado por padrão: a janela mais nova na área principal, à esquerda, e as outras empilhadas à direita |
 | Dock | `swaydesk-dock` | Apps fixados e abertos, esconde sozinha, menu do botão direito |

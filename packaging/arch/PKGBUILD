@@ -193,7 +193,7 @@ package_swaydesk-osd() {
   pkgdesc="Sway desktop components - volume and brightness indicator"
   # O sway-osd (as teclas de volume e brilho) roda o wpctl e, pelo sway-brightness, o brightnessctl
   depends=("swaydesk-common=$pkgver-$pkgrel" glib2 gtk4 gtk4-layer-shell cairo pango glibc libgcc)
-  optdepends=('wireplumber: the volume keys' 'brightnessctl: the brightness keys')
+  optdepends=('wireplumber: the volume keys' 'brightnessctl: the brightness keys' 'sway: the window layout')
   _install swaydesk-osd
 }
 

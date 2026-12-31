@@ -1,10 +1,10 @@
 .TH SWAYDESK-OSD-BAR 1 2026-11-14 "swaydesk 0.2.6" "Sway desktop components"
 .SH NAME
-swaydesk\-osd\-bar \- volume and brightness indicator
+swaydesk\-osd\-bar \- volume, brightness and window layout indicator
 .SH SYNOPSIS
 .B swaydesk\-osd\-bar
 .SH DESCRIPTION
-A resident, hidden window that shows the volume or brightness level for a second, above the dock, when sway\-osd changes it. sway\-osd writes the state to $XDG_RUNTIME_DIR/sway\-osd\-bar.state and sends SIGUSR1 to this process. A theme change ends it, and the Sway configuration starts it again.
+A resident, hidden window that shows the volume or brightness level for a second, above the dock, when sway\-osd changes it. After "sway\-osd layout" it shows the layout of the windows (side by side, one above the other, stacked or tabs) that Sway has in use around the focused window. sway\-osd writes the state to $XDG_RUNTIME_DIR/sway\-osd\-bar.state and sends SIGUSR1 to this process. A theme change ends it, and the Sway configuration starts it again.
 .PP
 The session runs it under the name sway\-osd\-bar (a link in the package's helper directory to /usr/bin/swaydesk\-osd\-bar); the process name is sway\-osd\-bar too.
 .SH OPTIONS
@@ -14,7 +14,7 @@ Exit 0 at once without doing anything: the Python launchers use it to check that
 .SH FILES
 .TP
 .I $XDG_RUNTIME_DIR/sway\-osd\-bar.state
-The level to show.
+What to show: the level, or "layout".
 .TP
 .I $XDG_RUNTIME_DIR/sway\-osd\-bar.pid
 The process to signal.

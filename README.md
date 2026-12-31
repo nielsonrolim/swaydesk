@@ -18,7 +18,7 @@ Swaydesk is an independent project built on top of [Sway](https://swaywm.org). I
 | --- | --- | --- |
 | Top bar | `swaydesk-topbar` | The bar of the session: the workspaces of each monitor, the bar items below and the system tray |
 | Bar items | `swaydesk-calendar`, `swaydesk-weather`, `swaydesk-audio`, `swaydesk-network`, `swaydesk-bluetooth`, `swaydesk-battery`, `swaydesk-brightness`, `swaydesk-caffeine`, `swaydesk-system`, `swaydesk-media`, `swaydesk-language` | One package per bar module and its popup |
-| Volume and brightness indicator | `swaydesk-osd` | Icon, bar and percentage on screen for a second; `sway-osd` changes the level from the volume and brightness keys |
+| Volume and brightness indicator | `swaydesk-osd` | Icon, bar and percentage on screen for a second; `sway-osd` changes the level from the volume and brightness keys. It also shows the window layout when a shortcut changes it |
 | Window switcher | `swaydesk-switcher` | Alt+Tab: windows in the order you used them, from every workspace |
 | Main and stack | `swaydesk-main-stack` | A window arrangement, off by default: the newest window in a main area on the left, the others stacked on the right |
 | Dock | `swaydesk-dock` | Pinned and running apps, auto-hide, right-click menu |

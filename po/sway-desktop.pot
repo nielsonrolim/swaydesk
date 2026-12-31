@@ -3469,7 +3469,7 @@ msgid "Window switcher (Alt+Tab)"
 msgstr ""
 
 #: rust/settings-logic/src/desktop.rs
-msgid "Volume and brightness indicator"
+msgid "Volume, brightness and layout indicator"
 msgstr ""
 
 #: rust/settings-logic/src/desktop.rs
@@ -4175,6 +4175,22 @@ msgstr ""
 
 #: rust/theme/src/themes.rs
 msgid "Some open apps may need to be reopened"
+msgstr ""
+
+#: rust/ui/src/layouts.rs
+msgid "Side by side"
+msgstr ""
+
+#: rust/ui/src/layouts.rs
+msgid "One above the other"
+msgstr ""
+
+#: rust/ui/src/layouts.rs
+msgid "Stacked"
+msgstr ""
+
+#: rust/ui/src/layouts.rs
+msgid "Tabs"
 msgstr ""
 
 #: rust/workspaces/src/main.rs

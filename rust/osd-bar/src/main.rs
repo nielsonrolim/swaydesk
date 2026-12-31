@@ -1,12 +1,13 @@
-//! Indicador de volume e brilho na tela: ícone, barra e porcentagem, embaixo e acima da dock. O porte do
-//! `sway-osd-bar` em Python.
+//! Indicador de volume, brilho e layout das janelas na tela: ícone, barra e porcentagem, ou o desenho e o nome do layout,
+//! embaixo e acima da dock. O porte do `sway-osd-bar` em Python (que não tem o layout).
 //!
 //! Fica aberto a sessão toda, escondido. O sway-osd muda o nível, grava o estado em
 //! $XDG_RUNTIME_DIR/sway-osd-bar.state e manda SIGUSR1 ao PID de sway-osd-bar.pid. Ao receber, este
 //! programa lê o estado, aparece por SHOW_MS e se esconde de novo. Escondida, a janela some de vez: na
-//! próxima vez abre na tela com o foco. Lê as cores ao abrir: a troca de tema o encerra, e o laço do
-//! config do Sway o abre de novo. --check: só confere que o binário carrega.
-use std::cell::RefCell;
+//! próxima vez abre na tela com o foco. No "layout", o que aparece é lido do Sway na hora, e não o que o atalho pediu; se a
+//! tecla não mudou nada, o cartão diz o layout em uso, como o volume no máximo. Lê as cores ao abrir: a troca de tema o
+//! encerra, e o laço do config do Sway o abre de novo. --check: só confere que o binário carrega.
+use std::cell::{Cell, RefCell};
 use std::fs::File;
 use std::io::Write;
 use std::os::fd::AsRawFd;
@@ -19,9 +20,16 @@ use std::time::Duration;
 use gtk4::prelude::*;
 use gtk4::{gdk, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
-use swaydesk_common::resident;
+use swaydesk_common::layouts::{again, in_use, InUse, Layout};
+use swaydesk_common::{i18n, resident};
+use swaydesk_ui::{cmd, layouts};
 
 const PROGRAM: &str = "sway-osd-bar";
+const DRAWING: (i32, i32) = (48, 30);
+/// As leituras do layout, cada uma depois da anterior: a organização automática pode desfazer a tecla, na hora ou na
+/// releitura que ela faz a cada 500 ms, e refazer a pilha leva um pouco mais. A última é antes de o cartão sumir
+const READS: [Duration; 4] =
+    [Duration::ZERO, Duration::from_millis(200), Duration::from_millis(400), Duration::from_millis(300)];
 const SHOW: Duration = Duration::from_millis(1000);
 /// Acima da dock, onde ficava o wob
 const MARGIN_BOTTOM: i32 = 90;
@@ -50,6 +58,7 @@ window { background: transparent; }
 .osd.muted progressbar progress { background: #8a8a8f; }
 .osd.muted .osd-icon, .osd.muted .osd-value { color: $dim-state; }
 .osd.brightness progressbar progress { background: $fill-strong; }
+.osd-layout { font-size: 14px; }
 "#;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +72,11 @@ struct State {
     kind: Kind,
     level: u32,
     muted: bool,
+}
+
+/// O sway-osd pediu o layout: a linha só diz isso, e o Sway diz qual é.
+fn asks_layout(text: &str) -> bool {
+    text.trim() == "layout"
 }
 
 /// A linha do sway-osd: "volume 70", "volume 70 muted" ou "brightness 40". O volume pode passar de 100;
@@ -97,10 +111,6 @@ fn run_dir() -> PathBuf {
     PathBuf::from(std::env::var("XDG_RUNTIME_DIR").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| "/tmp".into()))
 }
 
-fn read_state(path: &Path) -> Option<State> {
-    parse_state(&std::fs::read_to_string(path).ok()?)
-}
-
 fn write_pidfile(path: &Path) -> std::io::Result<()> {
     let tmp = PathBuf::from(format!("{}.{}", path.display(), std::process::id()));
     std::fs::write(&tmp, format!("{}\n", std::process::id()))?;
@@ -124,12 +134,26 @@ fn single_instance(path: &Path) -> Option<File> {
     (unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0).then_some(file)
 }
 
+/// O layout em uso, ou o de agora onde estava `before`; `None` se o Sway não respondeu. Fora da linha da janela: com o
+/// Sway ocupado, o volume continua aparecendo.
+async fn layout_now(before: Option<InUse>) -> Option<Option<InUse>> {
+    let tree = gtk4::gio::spawn_blocking(|| cmd::status("swaymsg", &["-r", "-t", "get_tree"])).await.unwrap_or_default();
+    let tree = serde_json::from_str(&tree).ok()?;
+    Some(before.map_or_else(|| in_use(&tree), |before| again(&tree, &before)))
+}
+
 struct Osd {
     window: gtk4::Window,
     card: gtk4::Box,
     icon: gtk4::Label,
     bar: gtk4::ProgressBar,
     value: gtk4::Label,
+    /// O desenho e o nome do layout, no lugar do ícone, da barra e do número
+    layout: gtk4::Box,
+    /// A tela em que o layout apareceu: em outra, a janela abre de novo
+    output: RefCell<Option<String>>,
+    /// O último aviso: uma leitura do layout que volta depois de outro aviso não aparece
+    latest: Cell<u64>,
     timer: RefCell<Option<glib::SourceId>>,
 }
 
@@ -168,6 +192,9 @@ impl Osd {
         card.append(&icon);
         card.append(&bar);
         card.append(&value);
+        let layout = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+        layout.set_visible(false);
+        card.append(&layout);
         window.set_child(Some(&card));
         // Os cliques passam direto para o que estiver embaixo. A cada vez que aparece: a superfície do
         // layer-shell é refeita a cada show, e o GTK não guarda a região de antes
@@ -176,10 +203,84 @@ impl Osd {
                 surface.set_input_region(&gtk4::cairo::Region::create());
             }
         });
-        Rc::new(Osd { window, card, icon, bar, value, timer: RefCell::default() })
+        Rc::new(Osd {
+            window,
+            card,
+            icon,
+            bar,
+            value,
+            layout,
+            output: RefCell::default(),
+            latest: Cell::new(0),
+            timer: RefCell::default(),
+        })
+    }
+
+    /// O que o sway-osd gravou.
+    fn notified(self: &Rc<Self>, text: &str) {
+        self.latest.set(self.latest.get() + 1);
+        if let Some(state) = parse_state(text) {
+            self.show_state(&state);
+        } else if asks_layout(text) {
+            let (me, asked) = (Rc::downgrade(self), self.latest.get());
+            glib::spawn_future_local(async move {
+                let mut shown: Option<InUse> = None;
+                for wait in READS {
+                    glib::timeout_future(wait).await;
+                    // Depois da primeira, na mesma janela: a pessoa pode já ter ido para outra
+                    let now = layout_now(shown.clone()).await;
+                    let Some(me) = me.upgrade().filter(|me| me.latest.get() == asked) else { return };
+                    // Sem a resposta, a próxima leitura tenta de novo
+                    let Some(now) = now else { continue };
+                    match now {
+                        // A janela foi para outra área: o layout de lá não é o que a tecla mudou
+                        Some(now) if shown.as_ref().is_some_and(|shown| !shown.same_workspace(&now)) => return,
+                        Some(now) if shown.as_ref() != Some(&now) => {
+                            me.show_layout(now.layout, now.output.clone());
+                            shown = Some(now);
+                        }
+                        Some(_) => {}
+                        // Sem um layout: uma janela solta, ou uma que fechou
+                        None if shown.is_some() => return me.hide(),
+                        None => return,
+                    }
+                }
+            });
+        }
+    }
+
+    /// Só o nível ou só o layout.
+    fn only_layout(&self, layout: bool) {
+        self.layout.set_visible(layout);
+        for part in [self.icon.upcast_ref::<gtk4::Widget>(), self.bar.upcast_ref(), self.value.upcast_ref()] {
+            part.set_visible(!layout);
+        }
+    }
+
+    fn show_layout(self: &Rc<Self>, layout: Layout, output: String) {
+        while let Some(child) = self.layout.first_child() {
+            self.layout.remove(&child);
+        }
+        let name = layouts::name(layout);
+        self.layout.append(&layouts::drawing(layout, DRAWING, &name));
+        let label = gtk4::Label::new(Some(&name));
+        label.add_css_class("osd-layout");
+        self.layout.append(&label);
+        for class in ["volume", "brightness", "muted"] {
+            self.card.remove_css_class(class);
+        }
+        self.only_layout(true);
+        // O Sway põe a janela na tela em foco ao abrir: ainda aberta em outra, ela abre de novo
+        if self.output.borrow().as_ref() != Some(&output) {
+            self.window.set_visible(false);
+        }
+        self.output.replace(Some(output));
+        self.show_for_a_moment();
     }
 
     fn show_state(self: &Rc<Self>, state: &State) {
+        self.only_layout(false);
+        self.output.replace(None);
         let (icon, css, fraction) = look(state);
         for name in ["volume", "brightness", "muted"] {
             if name == css {
@@ -191,6 +292,19 @@ impl Osd {
         self.icon.set_text(icon);
         self.bar.set_fraction(fraction);
         self.value.set_text(&format!("{}%", state.level));
+        self.show_for_a_moment();
+    }
+
+    fn hide(&self) {
+        if let Some(timer) = self.timer.take() {
+            timer.remove();
+        }
+        self.window.set_visible(false);
+    }
+
+    fn show_for_a_moment(self: &Rc<Self>) {
+        // O cartão do layout é mais estreito que o da barra: sem isto, ele ficaria com a largura do maior
+        self.window.set_default_size(-1, -1);
         self.window.set_visible(true);
         if let Some(timer) = self.timer.take() {
             timer.remove();
@@ -209,7 +323,7 @@ impl Osd {
 /// O --help (swaydesk_common::early_args!)
 const USAGE: &str = concat!(
     "usage: swaydesk-osd-bar\n",
-    "    The on-screen volume and brightness indicator (sway-osd shows it).",
+    "    The on-screen volume, brightness and window layout indicator (sway-osd shows it).",
 );
 
 fn main() -> ExitCode {
@@ -232,14 +346,15 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     swaydesk_ui::follow_look();
+    i18n::init(&swaydesk_common::config::load());
     let osd = Osd::new();
     let main_loop = glib::MainLoop::new(None, false);
     // Os sinais antes do PID: um SIGUSR1 sem o tratamento encerraria o programa
     let state_file = run.join(format!("{PROGRAM}.state"));
     let shown = osd.clone();
     glib::unix_signal_add_local(libc::SIGUSR1, move || {
-        if let Some(state) = read_state(&state_file) {
-            shown.show_state(&state);
+        if let Ok(text) = std::fs::read_to_string(&state_file) {
+            shown.notified(&text);
         }
         glib::ControlFlow::Continue
     });
@@ -277,6 +392,15 @@ mod tests {
         assert_eq!(parse_state("brightness 40 muted"), state(Kind::Brightness, 40, false));
         for text in ["", "volume", "volume x", "volume -5", "mic 30", "brightness 1.5"] {
             assert_eq!(parse_state(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn the_layout_is_asked_without_saying_which() {
+        assert!(asks_layout("layout\n"));
+        assert_eq!(parse_state("layout\n"), None);
+        for text in ["", "layout tabbed", "volume 70"] {
+            assert!(!asks_layout(text), "{text}");
         }
     }
 

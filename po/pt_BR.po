@@ -3480,8 +3480,8 @@ msgid "Window switcher (Alt+Tab)"
 msgstr "Troca de janelas (Alt+Tab)"
 
 #: rust/settings-logic/src/desktop.rs
-msgid "Volume and brightness indicator"
-msgstr "Indicador de volume e brilho"
+msgid "Volume, brightness and layout indicator"
+msgstr "Indicador de volume, brilho e layout"
 
 #: rust/settings-logic/src/desktop.rs
 msgid "Wallpaper of the day"
@@ -4214,6 +4214,22 @@ msgstr "cores do Sway"
 #: rust/theme/src/themes.rs
 msgid "Some open apps may need to be reopened"
 msgstr "Alguns apps abertos podem precisar ser reabertos"
+
+#: rust/ui/src/layouts.rs
+msgid "Side by side"
+msgstr "Lado a lado"
+
+#: rust/ui/src/layouts.rs
+msgid "One above the other"
+msgstr "Uma sobre a outra"
+
+#: rust/ui/src/layouts.rs
+msgid "Stacked"
+msgstr "Empilhadas"
+
+#: rust/ui/src/layouts.rs
+msgid "Tabs"
+msgstr "Abas"
 
 #: rust/workspaces/src/main.rs
 msgid "Each monitor now has its own workspaces 1 to 9. To go back, turn off \"Separate workspaces on each monitor\" in Settings, under Desktop; or set workspaces_per_monitor = false in the [enabled] table of ~/.config/swaydesk/config.toml and run swaymsg reload."

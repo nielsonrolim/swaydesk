@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# uso: sway-osd volume up|down [passo] | sway-osd volume mute | sway-osd brightness up|down
+# uso: sway-osd volume up|down [passo] | sway-osd volume mute | sway-osd brightness up|down | sway-osd layout
 # Muda o volume ou o brilho e mostra o nível no sway-osd-bar (volume na cor de destaque, mudo cinza,
 # brilho branco). O passo do volume é em %, 5 por padrão; a rolagem no ícone usa 1.
+# O layout é só o aviso: o atalho já o mudou no Sway ("layout tabbed; exec sway-osd layout"), e o indicador lê o que valeu.
 set -euo pipefail
 run=${XDG_RUNTIME_DIR:-/tmp}
 bin=$(dirname "$(readlink -f "$0")")
@@ -13,8 +14,8 @@ if ! [[ $step =~ ^[0-9]{1,2}$ ]] || (( 10#$step < 1 )); then
 fi
 step=$((10#$step))
 case ${1:-}/${2:-} in
-  volume/up|volume/down|volume/mute|brightness/up|brightness/down) ;;
-  *) echo "usage: sway-osd volume up|down [step] | volume mute | brightness up|down" >&2; exit 2 ;;
+  volume/up|volume/down|volume/mute|brightness/up|brightness/down|layout/) ;;
+  *) echo "usage: sway-osd volume up|down [step] | volume mute | brightness up|down | layout" >&2; exit 2 ;;
 esac
 
 # Um por vez, da mudança até o aviso: com a tecla repetindo ou a rolagem rápida, dois em paralelo
@@ -22,7 +23,7 @@ esac
 # Sem a trava (pasta sem escrita, sem flock), segue assim mesmo
 { exec 9>"$run/sway-osd.lock" && flock -w 2 9; } 2>/dev/null || true
 
-case $1/$2 in
+case $1/${2:-} in
   volume/up)       wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ "$step%+" ;;
   volume/down)     wpctl set-volume @DEFAULT_AUDIO_SINK@ "$step%-" ;;
   volume/mute)     wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
@@ -36,6 +37,8 @@ if [ "$1" = volume ]; then
   read -r _ vol muted < <(wpctl get-volume @DEFAULT_AUDIO_SINK@)
   line="volume $(awk -v v="$vol" 'BEGIN { printf "%d", v * 100 + 0.5 }')"
   [ -n "${muted:-}" ] && line+=" muted"
+elif [ "$1" = layout ]; then
+  line=layout
 else
   line="brightness $("$bin/sway-brightness" get)"
 fi

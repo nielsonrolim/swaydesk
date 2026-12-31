@@ -23,6 +23,7 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use swaydesk_common::{config, i18n, resident};
 
 pub mod cmd;
+pub mod layouts;
 pub mod list;
 pub mod live;
 pub mod locked;

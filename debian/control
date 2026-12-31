@@ -195,12 +195,14 @@ Package: swaydesk-osd
 Architecture: any
 Depends: swaydesk-common (= ${source:Version}), ${shlibs:Depends}, ${misc:Depends}
 Recommends: wireplumber, brightnessctl
+Suggests: sway
 Breaks: swaydesk-desktop (<< 0.1.7~), swaydesk-scripts (<< 0.1.7~), swaydesk-widgets (<< 0.1.7~)
 Replaces: swaydesk-desktop (<< 0.1.7~), swaydesk-scripts (<< 0.1.7~), swaydesk-widgets (<< 0.1.7~)
 Description: Swaydesk volume and brightness indicator
  Icon, bar and percentage on screen for a second, when the volume or the
  brightness changes. It also has sway-osd, which the volume and brightness
- keys run: it changes the level and shows it.
+ keys run: it changes the level and shows it. In the Swaydesk session, the
+ indicator also shows the window layout when a shortcut changes it.
 
 Package: swaydesk-workspaces
 Architecture: any

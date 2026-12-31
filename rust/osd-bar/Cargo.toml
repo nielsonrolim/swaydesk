@@ -1,6 +1,6 @@
 [package]
 name = "swaydesk-osd-bar"
-description = "Indicador de volume e brilho na tela (sway-osd-bar) em GTK 4"
+description = "Indicador de volume, brilho e layout na tela (sway-osd-bar) em GTK 4"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,3 +16,4 @@ swaydesk-ui.workspace = true
 gtk4.workspace = true
 gtk4-layer-shell.workspace = true
 libc.workspace = true
+serde_json.workspace = true
