@@ -48,7 +48,8 @@ born() {
 my_birth() {
     local args=()
     { mapfile -d '' -t args <"/proc/$PPID/cmdline"; } 2>/dev/null
-    if [[ ${args[0]:-} =~ ^(.*/)?sh$ && ${args[1]:-} = -c ]]; then born "$PPID"; else born $$; fi
+    # O sh pode ter acabado entre uma leitura e a outra (um atalho do usuário com "&"): fica a deste script
+    { [[ ${args[0]:-} =~ ^(.*/)?sh$ && ${args[1]:-} = -c ]] && born "$PPID"; } || born $$
 }
 
 # Um press deste toque (nascido até $1) ainda rodando: num toque rápido, ou com a máquina ocupada, o release começa antes de

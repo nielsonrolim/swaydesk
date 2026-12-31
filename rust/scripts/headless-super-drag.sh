@@ -91,13 +91,13 @@ holding() {
 plain_mouse() {
   local to=$(($1 + ${3:-640} * 3 / 4)) y=${4:-0}
   rm -f /tmp/app.log
-  mouse move $(($1 + 300)) $((90 + y)) sleep 80 click left sleep 100; check "$2: o clique comum chega uma vez" "$(app | sed 's/\b[a-e] //g')" "press 1,release 1,"
+  mouse move $(($1 + 300)) $((90 + y)) sleep 80 click left sleep 100; check "$2: o clique comum chega uma vez" "$(app | sed 's/\b[a-f] //g')" "press 1,release 1,"
   rm -f /tmp/app.log; drag left $(($1 + 20)) $((188 + y)) $(($1 + 250)) $((190 + y)); sleep 0.6
-  check "$2: a seleção de texto" "$(app | sed 's/\b[a-e] //g')" "selected,"
+  check "$2: a seleção de texto" "$(app | sed 's/\b[a-f] //g')" "selected,"
   rm -f /tmp/app.log
   mouse move $(($1 + 100)) $((450 + y)) sleep 80 press left sleep 100 move $(($1 + 130)) $((450 + y)) sleep 80 move $(($1 + 200)) $((450 + y)) sleep 150 \
     move $((to - 20)) $((450 + y)) sleep 100 move $to $((455 + y)) sleep 200 release left sleep 60; sleep 0.4
-  check "$2: arrastar e soltar no app" "$(app | sed 's/\b[a-e] //g')" "dropped,"
+  check "$2: arrastar e soltar no app" "$(app | sed 's/\b[a-f] //g')" "dropped,"
 }
 
 open a; open b; swaymsg -q split none
@@ -191,6 +191,21 @@ holding "" 1300 mouse move 600 300 sleep 80 click right; check "o esquerdo é do
 config '# bindsym --whole-window --release $mod+button1 exec true'; swaymsg -q reload; sleep 1
 holding "" 1300 mouse move 600 300 sleep 80 click left; check "um atalho comentado não conta: a grade" "$(grid)" nao
 config; swaymsg -q reload; sleep 0.8
+
+# A tecla que move e redimensiona pode ser outra, ou nenhuma (Janelas, nas Configurações): o Super+clique volta a ser do
+# app, que o recebe uma vez só, e a grade segue fechada
+open f
+for key in "Mod1 normal" none; do
+  config "floating_modifier $key"; swaymsg -q reload; sleep 1; before=$(windows)
+  holding "" 1300 mouse move 600 90 sleep 80 click left; check "floating_modifier $key, Super+clique: a grade" "$(grid)" nao
+  check "floating_modifier $key, Super+clique: o app o recebe uma vez" "$(app)" "f press 1,f release 1,"
+  holding "" 1300 mouse move 600 90 sleep 80 click right; check "floating_modifier $key, Super+clique direito: a grade" "$(grid)" nao
+  check "floating_modifier $key, Super+clique direito: o app o recebe uma vez" "$(app)" "f press 3,f release 3,"
+  check "floating_modifier $key: a janela não se mexe" "$(windows)" "$before"
+  plain_mouse 0 "floating_modifier $key" 1280
+  rm -f /tmp/drawer; wtype -P Super_L -M logo -m logo -p Super_L; sleep 0.6; check "floating_modifier $key: o toque no Super abre a grade" "$(grid)" abriu
+done
+config; swaymsg -q reload; swaymsg -q '[title="^f$"] kill'; wait_for has 0; sleep 0.8
 
 # Outra vez o Super, logo depois de um arraste: com ele ainda apertado a grade não abre, e um toque rápido abre
 open d; open e; swaymsg -q split none
