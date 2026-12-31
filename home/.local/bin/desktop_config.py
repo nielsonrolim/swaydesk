@@ -1271,7 +1271,7 @@ def closest_cursor_size(sizes, wanted):
 BLUR_LAYERS = ("waybar", "swaydesk-bar", "sway-dock", "waybar-audio", "waybar-battery-popup", "waybar-bluetooth", "waybar-brightness",
                "waybar-caffeine", "waybar-calendar", "waybar-clipboard-popup", "waybar-media", "waybar-network",
                "waybar-notifications-popup", "waybar-system", "waybar-weather", "sway-notifd", "sway-osd-bar",
-               "sway-switcher", "sway-drawer", "session-menu")
+               "sway-switcher", "sway-drawer", "session-menu", "rofi")
 
 
 def is_swayfx():

@@ -330,6 +330,11 @@ rofi_open() {
               -kb-mode-next 'Tab,Control+Tab' -kb-mode-previous 'ISO_Left_Tab,Control+ISO_Left_Tab'
               -me-select-entry '' -me-accept-entry MousePrimary
               -theme-str "entry { placeholder: \"$(printf '%s' "$placeholder" | sed 's/["\\]/\\&/g')\"; }")
+  # O config.toml mudado à mão vale na hora também aqui, como na barra e nos popups. Só o programa em Rust sabe gravar
+  # só este tema; sem ele (os dotfiles), o do último login
+  if [[ -e $theme && $conf/config.toml -nt $theme ]] && command -v swaydesk-desktop-config >/dev/null; then
+    swaydesk-desktop-config launcher >/dev/null 2>&1
+  fi
   [[ -r $theme ]] && args+=(-theme "$theme")
   # O rofi 1.7 (Debian 13) é do X: sem o Xwayland, que o pacote só recomenda, ele não abriria, sem aviso.
   # O fork rofi-wayland ("1.7.x+wayland") é Wayland e abre sem ele
@@ -341,7 +346,8 @@ rofi_open() {
     exit 1
   fi
   free_keyboard || return 0
-  # O fundo escurecido atrás do rofi é o do catcher (--dim), como atrás da grade de apps.
+  # O fundo escurecido atrás do rofi é o do catcher (--dim), como atrás da grade de apps. Ele abre depois do rofi (segue
+  # o processo dele), mas aparece antes: não usa o GTK. O cartão fica por cima: é da camada Overlay ou uma janela do Xwayland.
   # O clique fora fecha, como o Esc: o rofi 1.7 (Xwayland) e o 2.0 não veem um clique fora do menu, e o
   # swaydesk-click-catcher (o pacote de mesmo nome) os fecha por ele, até o rofi terminar. O 2.1 trata o clique fora
   # na própria camada, mas ela não cobre a Waybar, e sem um movimento do mouse o clique não chega a ela: o catcher

@@ -227,32 +227,51 @@ fn fill_named(name: &str, text: String, colors: &Palette, config: &Config) -> St
     if name == "kitty-theme.conf" || (name != "rofi.rasi" && colors.look.light()) {
         colors.look.base = tokens::BASE;
     }
-    fill_template(text, &colors, config)
+    // Só o cartão do lançador segue o component_opacity: os bloqueios ficam de fora
+    let opacity = config.component_opacity.filter(|_| name == "rofi.rasi");
+    fill_template(text, &colors, config, opacity)
 }
 
-/// As cores, em hexadecimal sem o #, e os cantos ($r-*, que o corners = "square" zera; o tema do rofi). Só os cantos:
-/// o rofi não é GTK, e os fundos dele ficam fora do component_opacity. O render_template do desktop_config.py.
-fn fill_template(mut text: String, colors: &Palette, config: &Config) -> String {
+/// As cores, em hexadecimal sem o #, os cantos ($r-*, que o corners = "square" zera; o tema do rofi) e, com `opacity`, os
+/// tons translúcidos. O render_template do desktop_config.py (congelado) só tem as cores e os cantos.
+fn fill_template(mut text: String, colors: &Palette, config: &Config, opacity: Option<u8>) -> String {
+    let look = tokens::Look { square: config.corners == "square", base: colors.look.base, opacity };
+    if opacity.is_some() {
+        // A lupa, sobre o campo: clareada (ou escurecida) até o contraste, como o destaque dos outros componentes
+        let accent = look.colored_text(&colors.accent, tokens::CARD);
+        text = text.replace("accent-text: #{{accent}}", &format!("accent-text: {accent}")).replace("#2e2e33f7", "#2e2e33");
+    }
     for (key, value) in [("accent", &colors.accent), ("on_accent", &colors.on_accent), ("bright", &colors.bright)] {
         text = text.replace(&format!("{{{{{key}}}}}"), value.trim_start_matches('#'));
     }
-    let look = tokens::Look { square: config.corners == "square", base: colors.look.base, ..Default::default() };
     // O texto e a borda do rofi são claros: num fundo claro, escuros. Antes dos fundos, que podem ser um #e8e8e8
     if look.light() {
         text = text.replace("#e8e8e8", "#202020").replace("#ffffff10", "#0000003d");
     }
     // Os fundos escritos no modelo do rofi e no do gtklock, que o Python também lê: trocados num fundo de outro tema
-    if look.base != tokens::BASE {
+    if look.base != tokens::BASE || opacity.is_some() {
         let greys = [("#2e2e33", "$bg-menu"), ("#38383d", "$bg-card"), ("#3a3a40", "$bg-card"), ("#8a8a8f", "$dim-card")];
         // Primeiro por uma marca: a cor nova pode ser um dos outros cinzas, e não é para trocar de novo
         for (i, (grey, _)) in greys.iter().enumerate() {
             text = text.replace(grey, &format!("\u{1}{i}\u{1}"));
         }
         for (i, (_, token)) in greys.iter().enumerate() {
-            text = text.replace(&format!("\u{1}{i}\u{1}"), &tokens::expand_for(token, look));
+            text = text.replace(&format!("\u{1}{i}\u{1}"), &hex_color(&tokens::expand_for(token, look)));
         }
     }
     tokens::expand_for(&text, look)
+}
+
+/// Um rgba(r, g, b, a) do CSS como #rrggbbaa, que todo rofi lê; outra cor fica como está.
+fn hex_color(color: &str) -> String {
+    let parts: Option<Vec<f64>> = color
+        .strip_prefix("rgba(")
+        .and_then(|rest| rest.strip_suffix(')'))
+        .and_then(|list| list.split(',').map(|v| v.trim().parse().ok()).collect());
+    match parts.as_deref() {
+        Some(&[r, g, b, a]) => format!("#{:02x}{:02x}{:02x}{:02x}", r as u8, g as u8, b as u8, (a * 255.0).round() as u8),
+        _ => color.to_string(),
+    }
 }
 
 /// O settings.ini do GTK 3. prefer-dark sempre 0: os temas escuros já são escuros, e o GTK só lê esse valor ao
@@ -482,7 +501,7 @@ pub fn sway_cursor(theme: Option<&str>, size: u32) -> String {
 }
 
 /// As camadas do layer-shell com o blur do SwayFX (layer_effects), pelo namespace de cada uma: a barra (a Waybar ou a nossa), a dock,
-/// os popups da Waybar, as notificações, o OSD, o switcher e os painéis de tela inteira (a grade e o menu de
+/// os popups da Waybar, as notificações, o OSD, o switcher, o rofi do lançador (o 2.x; o 1.7 é do Xwayland) e os painéis de tela inteira (a grade e o menu de
 /// sessão), que borram a tela atrás do fundo escurecido. Ficam de fora o popup-click-catcher (a camada de tela
 /// inteira, quase transparente, que fecha os popups: borraria a tela toda), o hotspot da dock e a captura (quem
 /// escolhe a região ou a janela precisa vê-la nítida). A mesma lista do desktop_config.py.
@@ -507,6 +526,7 @@ pub const BLUR_LAYERS: &[&str] = &[
     "sway-switcher",
     "sway-drawer",
     "session-menu",
+    "rofi",
 ];
 
 /// Se o `sway` instalado é o SwayFX: a primeira linha do `sway --version` diz "swayfx version ...". O
@@ -973,10 +993,15 @@ pub fn generate_with(config: &Config, fonts: &Fonts) -> std::io::Result<Vec<Stri
     }
     kept.extend(sync_gtk_css(&base, &colors, &other_desktops())?);
     // O tema do rofi do sway-launcher (Alt+Espaço)
-    write_file(&swaydesk_common::dirs::data_dir().join(ROFI_THEME), &render_template("rofi.rasi", &colors, config)?)?;
+    write_rofi_theme(&colors, config)?;
     // O do gtklock, o bloqueio onde o próprio não sobe (o sway-gtklock)
     write_file(&swaydesk_common::dirs::data_dir().join(GTKLOCK_STYLE), &render_template("gtklock.css", &colors, config)?)?;
     Ok(kept)
+}
+
+/// O tema do rofi. O sway-launcher também o pede (`launcher`), quando o config.toml mudou depois dele.
+pub fn write_rofi_theme(colors: &Palette, config: &Config) -> std::io::Result<()> {
+    write_file(&swaydesk_common::dirs::data_dir().join(ROFI_THEME), &render_template("rofi.rasi", colors, config)?)
 }
 
 /// O arquivo não existe ou foi gerado por aqui, inclusive um settings.ini de antes do cabeçalho. Um link também.
@@ -1244,13 +1269,53 @@ mod tests {
         let template = include_str!("../../../home/.local/share/sway-desktop/templates/rofi.rasi");
         let radii = |text: &str| -> Vec<String> {
             let config = swaydesk_common::config::parse_config(text).0;
-            let filled = super::fill_template(template.to_string(), &swaydesk_common::config::palette(&config), &config);
+            let filled = super::fill_named("rofi.rasi", template.to_string(), &swaydesk_common::config::palette(&config), &config);
             filled.split("border-radius:").skip(1).map(|rest| rest[..rest.find(';').unwrap()].trim().to_string()).collect()
         };
         assert_eq!(radii(""), ["12px", "8px", "10px", "10px", "10px"]);
         assert_eq!(radii("corners = \"square\"\n"), ["0"; 5]);
-        // Só os cantos: a opacidade não chega ao rofi
         assert_eq!(radii("component_opacity = 80\n"), ["12px", "8px", "10px", "10px", "10px"]);
+    }
+
+    /// O valor de uma variável do tema do rofi, ou da cor do fundo do campo
+    fn rofi_value(filled: &str, name: &str) -> String {
+        let line = filled.lines().map(str::trim).find(|l| l.starts_with(&format!("{name}:"))).unwrap_or_else(|| panic!("{name}"));
+        line[name.len() + 1..line.find(';').unwrap()].trim().to_string()
+    }
+
+    #[test]
+    fn the_launcher_card_follows_the_component_opacity() {
+        let template = include_str!("../../../home/.local/share/sway-desktop/templates/rofi.rasi");
+        let render = |text: &str, base: [u8; 3]| {
+            let config = swaydesk_common::config::parse_config(text).0;
+            let mut colors = swaydesk_common::config::palette(&config);
+            colors.look.base = base;
+            super::fill_named("rofi.rasi", template.to_string(), &colors, &config)
+        };
+        let (dark, light) = (tokens::BASE, [246, 245, 244]);
+        // Sem a chave, o de sempre
+        let usual = render("", dark);
+        assert_eq!(["bg", "field", "dim", "accent-text"].map(|n| rofi_value(&usual, n)), ["#2e2e33f7", "#3a3a40", "#8a8a8f", "#199ca8"]);
+        // O mesmo fundo dos menus, e o campo e os botões com o véu dos cartões
+        let clear = render("component_opacity = 80\n", dark);
+        assert_eq!(["bg", "field", "border", "fg", "accent"].map(|n| rofi_value(&clear, n)), ["#2e2e33cc", "#ffffff0c", "#ffffff10", "#e8e8e8", "#199ca8"]);
+        assert_eq!(rofi_value(&render("component_opacity = 100\n", dark), "bg"), "#2e2e33ff");
+        assert!(!clear.contains("#38383d") && !clear.contains("rgba(") && !clear.contains('\u{1}'), "{clear}");
+        // Os textos têm o contraste dos outros componentes
+        let look = tokens::Look { opacity: Some(80), ..Default::default() };
+        assert_eq!(rofi_value(&clear, "dim"), tokens::expand_for("$dim-card", look));
+        assert_ne!(rofi_value(&clear, "dim"), "#8a8a8f");
+        assert_eq!(rofi_value(&clear, "accent-text"), look.colored_text("#199ca8", tokens::CARD));
+        // No Claro, o fundo do tema com o alfa, os cartões brancos e o texto escuro
+        let pale = render("component_opacity = 80\n", light);
+        assert!(rofi_value(&pale, "bg").ends_with("cc") && rofi_value(&pale, "bg") > "#c00000".to_string(), "{pale}");
+        assert_eq!(["field", "fg"].map(|n| rofi_value(&pale, n)), ["#ffffff", "#202020"]);
+        // Os bloqueios não a seguem
+        for name in ["gtklock.css", "swaylock.conf", "kitty-theme.conf"] {
+            let config = swaydesk_common::config::parse_config("component_opacity = 80\n").0;
+            let colors = swaydesk_common::config::palette(&config);
+            assert_eq!(super::fill_named(name, "a: #2e2e33; b: $bg-card;".into(), &colors, &config), "a: #2e2e33; b: #38383d;", "{name}");
+        }
     }
 
     #[test]
@@ -1279,18 +1344,18 @@ mod tests {
         colors.look.base = swaydesk_common::tokens::BASE;
         let plain = waybar_accent_css(&colors, &config);
         assert!(!plain.contains("window#waybar"), "{plain}");
-        let rofi = fill_template("bg: #2e2e33f7; field: #3a3a40; input: #38383d;".into(), &colors, &config);
+        let rofi = fill_template("bg: #2e2e33f7; field: #3a3a40; input: #38383d;".into(), &colors, &config, None);
         assert_eq!(rofi, "bg: #2e2e33f7; field: #3a3a40; input: #38383d;");
 
         colors.look.base = [34, 34, 38];
         let css = waybar_accent_css(&colors, &config);
         assert!(css.contains("\nwindow#waybar:not(.no-opacity) { background: rgba(34, 34, 38, 0.90); }\n"), "{css}");
         assert!(css.contains("#workspaces button:hover:not(.focused):not(.urgent) { background: #424245; }"), "{css}");
-        let rofi = fill_template("bg: #2e2e33f7; field: #3a3a40; input: #38383d;".into(), &colors, &config);
+        let rofi = fill_template("bg: #2e2e33f7; field: #3a3a40; input: #38383d;".into(), &colors, &config, None);
         assert_eq!(rofi, "bg: #222226f7; field: #2d2d30; input: #2d2d30;");
         // O texto apagado do rofi fica sobre o campo: clareado como o dos componentes (Arc-Dark)
         colors.look.base = [56, 60, 74];
-        let dim = fill_template("dim: #8a8a8f;".into(), &colors, &config);
+        let dim = fill_template("dim: #8a8a8f;".into(), &colors, &config, None);
         let look = swaydesk_common::tokens::Look { base: colors.look.base, ..Default::default() };
         assert_eq!(dim, format!("dim: {};", swaydesk_common::tokens::expand_for("$dim-card", look)));
         assert_ne!(dim, "dim: #8a8a8f;");
@@ -1321,7 +1386,7 @@ mod tests {
         colors.look.base = [56, 56, 61];
         let look = swaydesk_common::tokens::Look { base: colors.look.base, ..Default::default() };
         let card = swaydesk_common::tokens::expand_for("$bg-card", look);
-        assert_eq!(fill_template("#2e2e33f7 #38383d".into(), &colors, &config), format!("#38383df7 {card}"));
+        assert_eq!(fill_template("#2e2e33f7 #38383d".into(), &colors, &config, None), format!("#38383df7 {card}"));
     }
 
     #[test]

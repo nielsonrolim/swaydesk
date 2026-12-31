@@ -235,6 +235,27 @@ fn set_option(file: &Path, key: &str, value: &str) -> Result<(), (u8, String)> {
     config_edit::write(file, &[edit]).map_err(|err| (1, err))
 }
 
+/// Só o tema do lançador, para o sway-launcher quando o config.toml mudou à mão: rápido, sem o resto. Com o arquivo
+/// quebrado, fica o tema de antes, como na barra e nos popups. O tema leva a data que o config.toml tinha antes de ser
+/// lido: se a leitura caiu no meio de um salvamento (um arquivo vazio é um TOML válido), o config.toml completo fica mais
+/// novo que o tema, e a próxima abertura o refaz.
+fn launcher_theme(file: &Path) -> ExitCode {
+    let changed = std::fs::metadata(file).and_then(|meta| meta.modified());
+    // Sem o arquivo também: um editor que salva trocando o arquivo o deixa faltando por um instante
+    let (Ok(changed), Ok(text)) = (changed, std::fs::read_to_string(file)) else { return ExitCode::from(1) };
+    if text.parse::<toml::Table>().is_err() {
+        return ExitCode::from(1);
+    }
+    let config = config::parse_config(&text).0;
+    if let Err(err) = dc::write_rofi_theme(&palette(&config), &config) {
+        eprintln!("{}", fill_one(&tr("could not write: %s"), &err.to_string()));
+        return ExitCode::from(1);
+    }
+    let theme = swaydesk_common::dirs::data_dir().join(dc::ROFI_THEME);
+    let _ = std::fs::File::options().write(true).open(theme).and_then(|theme| theme.set_modified(changed));
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     swaydesk_common::early_args!(USAGE);
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -252,6 +273,9 @@ fn main() -> ExitCode {
         if args[0] == "migrate" {
             return ExitCode::SUCCESS;
         }
+    }
+    if matches!(args.as_slice(), [c] if c == "launcher") {
+        return launcher_theme(&config::path());
     }
     // As consultas que os scripts fazem a cada login ficam sem os avisos da config: o generate e o setup avisam
     let query = matches!(args.first().map(String::as_str), Some("get" | "enabled" | "waybar"));

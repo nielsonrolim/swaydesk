@@ -3,7 +3,8 @@
  * Gerado pelo sway-desktop-config: edite o modelo em home/.local/share/sway-desktop/templates/
  *
  * O cartão dos popups: escuro, ou claro no modo Claro (o sway-theme troca os cinzas), os cantos dos
- * componentes (os $r-* viram 0 com corners = "square"), o destaque na seleção.
+ * componentes (os $r-* viram 0 com corners = "square"), o destaque na seleção. Com o component_opacity, o app Tema em
+ * Rust troca o fundo, os campos e os textos daqui pelos tons translúcidos dos outros componentes.
  * Vale para o rofi 1.7 (Debian 13, pelo Xwayland) e o 2.0 (Wayland).
  */
 
@@ -16,6 +17,8 @@
     dim:         #8a8a8f;
     accent:      #{{accent}};
     on-accent:   #{{on_accent}};
+    /* O destaque sobre o campo: o app Tema o clareia quando o cartão fica translúcido */
+    accent-text: #{{accent}};
 
     background-color: transparent;
     text-color:       @fg;
@@ -56,7 +59,7 @@ inputbar {
 textbox-search {
     expand:         false;
     str:            ""; /* a lupa (nf-fa-search) */
-    text-color:     @accent;
+    text-color:     @accent-text;
     font:           "Symbols Nerd Font 14";
     vertical-align: 0.5;
 }

@@ -228,3 +228,38 @@ fn the_rename_notice_is_sent_once_after_the_setup() {
     assert!(!home.join(".local/state/swaydesk/notices").read_dir().map(|mut d| d.next().is_some()).unwrap_or(false));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_launcher_theme_follows_the_config_and_survives_a_broken_one() {
+    let home = tempdir();
+    let config = home.join(".config/swaydesk/config.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let theme = home.join(".local/share/swaydesk/rofi/sway-desktop.rasi");
+    let launcher = || {
+        let status = Command::new(env!("CARGO_BIN_EXE_swaydesk-desktop-config"))
+            .arg("launcher")
+            .env_clear()
+            .env("HOME", &home)
+            .env("SWAY_DESKTOP_SHARE", repo().join("home/.local/share/sway-desktop"))
+            .status()
+            .unwrap();
+        (status.success(), std::fs::read_to_string(&theme).unwrap_or_default())
+    };
+    std::fs::write(&config, "component_opacity = 80\n").unwrap();
+    let (ok, good) = launcher();
+    assert!(ok && good.contains("#2e2e33cc"), "{good}");
+    // Uma aspa sem fechar, ou o arquivo faltando no meio de um salvamento: o padrão não entra no lugar do tema de quem usa
+    std::fs::write(&config, "component_opacity = 90\naccent = \"#ff\n").unwrap();
+    assert_eq!(launcher(), (false, good.clone()));
+    std::fs::remove_file(&config).unwrap();
+    assert_eq!(launcher(), (false, good));
+    std::fs::write(&config, "component_opacity = 90\n").unwrap();
+    // O tema com a data do config.toml lido: o que se completa depois fica mais novo, e o sway-launcher refaz o tema
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options().write(true).open(&config).unwrap().set_modified(old).unwrap();
+    let (ok, fixed) = launcher();
+    assert!(ok && fixed.contains("#2e2e33e6"), "{fixed}");
+    let modified = |file: &Path| std::fs::metadata(file).unwrap().modified().unwrap();
+    assert_eq!(modified(&theme), modified(&config));
+    std::fs::remove_dir_all(&home).unwrap();
+}

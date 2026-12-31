@@ -219,7 +219,7 @@ package_swaydesk-help() {
 
 package_swaydesk-click-catcher() {
   pkgdesc="Sway desktop components - launcher click catcher"
-  depends=("swaydesk-common=$pkgver-$pkgrel" glib2 gtk4 gtk4-layer-shell glibc libgcc)
+  depends=("swaydesk-common=$pkgver-$pkgrel" glibc libgcc)
   _install swaydesk-click-catcher
 }
 

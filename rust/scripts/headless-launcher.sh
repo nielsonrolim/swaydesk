@@ -88,6 +88,37 @@ keys() {
   case $1 in toggle) combo=(-M alt -k space -m alt) ;; windows) combo=(-M logo -k t -m logo) ;; esac
   wtype "${combo[@]}" -s 4000 cc -s 1000 -k Escape -s 1500 dd
 }
+# O fundo escurecido aparece antes do cartão, ou no mesmo quadro: cada captura é um quadro só, com os dois
+cat > /tmp/order.py <<'PY'
+import subprocess, sys, time
+def frame():
+    data = subprocess.run(["grim", "-t", "ppm", "-"], capture_output=True).stdout
+    pixels = data[-1280 * 720 * 3:]
+    return [pixels[(y * 1280 + x) * 3 + 1] for y in range(8, 720, 16) for x in range(8, 1280, 16)]
+base = frame()
+bright = [i for i, v in enumerate(base) if v > 150]
+if len(bright) < len(base) / 2:
+    sys.exit("a janela de trás é escura: não dá para ver o fundo")
+near = lambda a, b: abs(a - b) <= 6
+# Pelo Sway, como no atalho: ele dá o DISPLAY ao rofi 1.7
+subprocess.run(["swaymsg", "-q", "exec", "sway-launcher toggle"], check=True)
+start, dim, card = time.monotonic(), None, None
+while time.monotonic() - start < 5 and (dim is None or card is None):
+    now, seen = (time.monotonic() - start) * 1000, frame()
+    dark = sum(near(seen[i], base[i] * 0.55) for i in bright)
+    same = sum(near(seen[i], base[i]) for i in bright)
+    if dim is None and dark > len(bright) / 2:
+        dim = now
+    # O cartão: o que não é nem a janela de trás nem ela escurecida
+    if card is None and len(bright) - dark - same > len(bright) / 50:
+        card = now
+subprocess.run(["pkill", "-u", sys.argv[1], "-x", "rofi"])
+print(f"fundo {dim}, cartão {card} (ms)")
+sys.exit(dim is None or card is None or dim > card)
+PY
+for i in 1 2 3 4 5; do
+  clean; order=$(python3 /tmp/order.py "$me" 2>&1) && ok "abertura $i: o fundo vem antes do cartão" || bad "abertura $i: o cartão veio antes do fundo: $order"
+done
 for how in toggle windows; do
   for s in ${SURFACES:-none tray audio calendar drawer grid-menu dock}; do
     clean; surface $s
@@ -129,9 +160,13 @@ if command -v swaylock > /dev/null; then
     clean; surface $s; press; wait_for rofi_up; sleep 1
     # Um teclado novo antes de cada bloqueio: com o de antes, o segundo swaylock pode cair ("Unknown keymap format 0")
     new_keyboard; sleep 0.5
+    : > "$XDG_RUNTIME_DIR/sway-lock.log"  # onde o sway-lock põe a saída do swaylock
     SWAY_LOCK_IMPL=swaylock sway-lock > /out/lock.log 2>&1 && pgrep -u "$me" -x swaylock > /dev/null && ok "bloqueio, $s: bloqueou" || bad "bloqueio, $s: não bloqueou"
     wait_for rofi_gone && ok "bloqueio, $s: o lançador fechou" || bad "bloqueio, $s: o lançador segue aberto"
-    pkill -USR1 -u "$me" -x swaylock; sleep 1.5
+    # Um swaylock que caiu deixa a sessão bloqueada sem ninguém para desbloquear: dito aqui, e não como teclado perdido
+    pkill -USR1 -u "$me" -x swaylock || bad "bloqueio, $s: o swaylock caiu antes de desbloquear: $(tail -n 2 "$XDG_RUNTIME_DIR/sway-lock.log")"
+    cp "$XDG_RUNTIME_DIR/sway-lock.log" "/out/swaylock-$s.log"
+    sleep 1.5
     rofi_up && bad "bloqueio, $s: o lançador está na tela ao desbloquear" || ok "bloqueio, $s: nenhum lançador ao desbloquear"
     wait_for types ee && ok "bloqueio, $s: o teclado volta à janela" || bad "bloqueio, $s: o teclado não volta à janela"
   done

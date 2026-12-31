@@ -32,6 +32,9 @@ waybar
 [TEMPLATE]
 .br
 .B swaydesk\-desktop\-config
+launcher
+.br
+.B swaydesk\-desktop\-config
 keys
 .SH DESCRIPTION
 Reads ~/.config/swaydesk/config.toml for the shell scripts and writes the files that depend on the accent color.
@@ -88,6 +91,9 @@ update_notifier = false in [enabled], the updates module is left out too: it is 
 background check its count would go stale. generate writes it too, when the template exists. The
 packaged session's bar is swaydesk\-topbar(1), which doesn't use it; 0.2.4 still writes it for a session opened with
 an older version, whose Waybar runs until the logout.
+.TP
+.B launcher
+Write only the theme of the launcher (rofi). The launcher runs it when config.toml changed after that theme.
 .TP
 .B keys
 Write only ~/.config/sway/config.d/00\-keys.conf, the includes of the shortcut profile (shortcuts in the
