@@ -45,7 +45,7 @@ Each component installs on its own. A few packages install groups:
 
 ## How it fits together
 
-- `swaydesk-desktop` installs the **Sway Desktop** session, which you pick in your display manager (or in `swaydesk-greeter`), and depends on all of the above.
+- `swaydesk-desktop` installs the **Swaydesk** session (called "Sway Desktop" up to 0.2.5), which you pick in your display manager (or in `swaydesk-greeter`), and depends on all of the above.
 - At login, the session starts Sway with Swaydesk's config. That config applies the theme and starts the bar (`swaydesk-topbar`), the dock, the notification daemon, the on-screen display, the Alt+Tab switcher, the clipboard history and the session services (idle, lock, keyring). Popups, the app grid and the capture panels open on demand.
 - The theme tool writes one set of colors for every component, so changing the accent recolors the whole desktop.
 - Your own settings live in `~/.config/swaydesk/` and are never overwritten by package updates.
@@ -299,7 +299,7 @@ sudo pacman -Syu swaydesk-desktop pipewire-jack pipewire-pulse
 
 ### Logging in
 
-If you use GDM, SDDM or LightDM, there's nothing to set up: pick the **Sway Desktop** session on the login screen you already have.
+If you use GDM, SDDM or LightDM, there's nothing to set up: pick the **Swaydesk** session ("Sway Desktop" up to 0.2.5) on the login screen you already have.
 
 Without a display manager, as on a minimal or server install, the system starts in a text console: install `swaydesk-greeter`, below, for a graphical login.
 
@@ -344,7 +344,7 @@ echo /usr/sbin/gdm3 | sudo tee /etc/X11/default-display-manager
 sudo systemctl enable gdm3
 ```
 
-If an update has already brought GDM back, you can still log in by choosing "Sway Desktop" in its session list; then run the switch again. Before removing `swaydesk-greeter`, go back to GDM, or the computer may be left without a graphical login screen.
+If an update has already brought GDM back, you can still log in by choosing "Swaydesk" ("Sway Desktop" up to 0.2.5) in its session list; then run the switch again. Before removing `swaydesk-greeter`, go back to GDM, or the computer may be left without a graphical login screen.
 
 ## Using one component on plain Sway
 

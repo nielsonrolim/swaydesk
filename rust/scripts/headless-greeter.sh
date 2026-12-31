@@ -31,7 +31,7 @@ def chunk(t,d): return struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(
 rows=b"".join(b"\0"+bytes([200,120,40])*120 for _ in range(120))
 open("/var/lib/AccountsService/icons/ana","wb").write(b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",120,120,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(rows))+chunk(b"IEND",b""))'
 mkdir -p /usr/share/wayland-sessions
-printf '[Desktop Entry]\nName=Sway Desktop\nExec=/usr/libexec/swaydesk/sway-session --package\nDesktopNames=sway\n' > /usr/share/wayland-sessions/swaydesk.desktop
+printf '[Desktop Entry]\nName=Swaydesk\nExec=/usr/libexec/swaydesk/sway-session --package\nDesktopNames=sway\n' > /usr/share/wayland-sessions/swaydesk.desktop
 printf '[Desktop Entry]\nName=GNOME\nExec=gnome-session\nDesktopNames=GNOME\n' > /usr/share/wayland-sessions/gnome.desktop
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_HEADLESS_OUTPUTS=2 LANG=C.UTF-8
 printf 'output HEADLESS-1 resolution 1280x800 position 0 0 bg #1b1b1f solid_color\noutput HEADLESS-2 resolution 1024x768 position 1280 0 bg #1b1b1f solid_color\ndefault_border none\n' > /tmp/sway.conf

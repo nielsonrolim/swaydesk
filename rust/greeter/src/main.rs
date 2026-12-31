@@ -1,4 +1,4 @@
-//! A tela de login do Sway Desktop: GTK 4 com o gtk4-layer-shell, num Sway próprio que o greetd abre
+//! A tela de login do Swaydesk: GTK 4 com o gtk4-layer-shell, num Sway próprio que o greetd abre
 //! (`/usr/share/swaydesk-greeter/sway.conf`). A conversa com o greetd é a do
 //! [`swaydesk_greeter_logic::ipc`]; o visual é o da tela de bloqueio.
 //!

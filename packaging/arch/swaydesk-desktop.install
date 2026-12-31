@@ -72,7 +72,7 @@ post_install() {
   else
     _swaydesk_service NetworkManager.service 'Network'
   fi
-  echo ':: Choose "Sway Desktop" in your login manager, or run /usr/lib/swaydesk/sway-session --package from a tty.'
+  echo ':: Choose "Swaydesk" in your login manager, or run /usr/lib/swaydesk/sway-session --package from a tty.'
 }
 
 post_upgrade() {

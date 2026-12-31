@@ -385,7 +385,7 @@ Depends: mate-polkit | lxpolkit, swaydesk-common (= ${source:Version}), swaydesk
 Recommends: papirus-icon-theme, thunar | file-manager, tumbler, tumbler-plugins-extra, grim, slurp, wf-recorder, brightnessctl, playerctl, pavucontrol, gammastep, blueman, network-manager-applet | network-manager-gnome, libnotify-bin, power-profiles-daemon, xwayland, qt5ct, qt6ct, gnome-text-editor, bibata-cursor-theme | mint-cursor-themes, autotiling
 Suggests: fcitx5
 Description: Sway desktop - the full session
- The "Sway Desktop" session for the display manager: the Sway
+ The "Swaydesk" session for the display manager: the Sway
  configuration, the session scripts and the first-login setup, using
  only the swaydesk components. It sits beside any session that the
  repository's install.sh sets up, and shares the user's settings

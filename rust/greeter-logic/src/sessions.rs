@@ -157,7 +157,7 @@ mod tests {
     fn sessions_are_listed_ours_first_and_translated() {
         let local = tempdir("local");
         let usr = tempdir("usr");
-        std::fs::write(usr.join("swaydesk.desktop"), "[Desktop Entry]\nName=Sway Desktop\nExec=/usr/lib/swaydesk/sway-session --package\nDesktopNames=sway\n").unwrap();
+        std::fs::write(usr.join("swaydesk.desktop"), "[Desktop Entry]\nName=Swaydesk\nExec=/usr/lib/swaydesk/sway-session --package\nDesktopNames=sway\n").unwrap();
         std::fs::write(usr.join("gnome.desktop"), "[Desktop Entry]\nName=GNOME\nName[pt_BR]=GNOME em português\nExec=gnome-session\nDesktopNames=GNOME;\n").unwrap();
         std::fs::write(usr.join("hidden.desktop"), "[Desktop Entry]\nName=Hidden\nExec=x\nHidden=true\n").unwrap();
         std::fs::write(usr.join("missing.desktop"), "[Desktop Entry]\nName=Missing\nExec=x\nTryExec=/nao/existe\n").unwrap();

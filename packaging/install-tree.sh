@@ -283,7 +283,7 @@ case $pkg in
     done
     ;;
   swaydesk-desktop)
-    # A sessão "Sway Desktop": só com os pacotes, sem os dotfiles. O sway-session --package abre o Sway com
+    # A sessão "Swaydesk": só com os pacotes, sem os dotfiles. O sway-session --package abre o Sway com
     # o config daqui, e o setup copia o skel (o home-copy/) para a HOME no primeiro login
     for name in "${SESSION_SCRIPTS[@]}" "${OLD_SESSION_SCRIPTS[@]}"; do
       install -Dm755 "$bin/$name" "$dest$libexec/$name"

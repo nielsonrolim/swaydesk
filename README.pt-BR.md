@@ -45,7 +45,7 @@ O `swaydesk-widgets`, o `swaydesk-theme` e o `swaydesk-session`, os nomes dos pa
 
 ## Como as peças se encaixam
 
-- O `swaydesk-desktop` instala a sessão **Sway Desktop**, que você escolhe no gerenciador de login (ou no `swaydesk-greeter`), e depende de todos os pacotes acima.
+- O `swaydesk-desktop` instala a sessão **Swaydesk** (chamada "Sway Desktop" até a 0.2.5), que você escolhe no gerenciador de login (ou no `swaydesk-greeter`), e depende de todos os pacotes acima.
 - No login, a sessão abre o Sway com a configuração do Swaydesk. Ela aplica o tema e inicia a barra (`swaydesk-topbar`), a dock, o serviço de notificações, o indicador na tela, a troca de janelas, o histórico da área de transferência e os serviços da sessão (inatividade, bloqueio, chaveiro). Os popups, a grade de apps e os painéis de captura abrem quando chamados.
 - O app Tema grava um só conjunto de cores para todos os componentes: trocar a cor de destaque muda o desktop inteiro.
 - As suas configurações ficam em `~/.config/swaydesk/`, e as atualizações dos pacotes nunca as sobrescrevem.
@@ -299,7 +299,7 @@ O [SwayFX](https://github.com/WillPower3309/swayfx) é o Sway com cantos arredon
 
 ### Entrar na sessão
 
-Se você usa o GDM, o SDDM ou o LightDM, não precisa configurar nada: escolha a sessão **Sway Desktop** na tela de login que você já tem.
+Se você usa o GDM, o SDDM ou o LightDM, não precisa configurar nada: escolha a sessão **Swaydesk** ("Sway Desktop" até a 0.2.5) na tela de login que você já tem.
 
 Sem um gerenciador de login, como numa instalação mínima ou de servidor, o sistema abre num console de texto: instale o `swaydesk-greeter`, abaixo, para entrar no modo gráfico.
 
@@ -344,7 +344,7 @@ echo /usr/sbin/gdm3 | sudo tee /etc/X11/default-display-manager
 sudo systemctl enable gdm3
 ```
 
-Se uma atualização já trouxe o GDM de volta, ainda dá para entrar escolhendo "Sway Desktop" na lista de sessões dele; depois faça a troca de novo. Antes de remover o `swaydesk-greeter`, volte ao GDM, ou o computador pode ficar sem uma tela de login gráfica.
+Se uma atualização já trouxe o GDM de volta, ainda dá para entrar escolhendo "Swaydesk" ("Sway Desktop" até a 0.2.5) na lista de sessões dele; depois faça a troca de novo. Antes de remover o `swaydesk-greeter`, volte ao GDM, ou o computador pode ficar sem uma tela de login gráfica.
 
 ## Usar um componente só no Sway puro
 
