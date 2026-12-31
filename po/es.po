@@ -669,12 +669,12 @@ msgstr "%s. Elige un tema para guardarlo en la configuración."
 #: home/.local/bin/sway-theme-app
 #, python-format
 msgid "%(family)s has no %(color)s variant: it uses %(theme)s. The bar, the folders and the GTK 4 apps get the exact color."
-msgstr "%(family)s no tiene la variante %(color)s: usa %(theme)s. La barra, las carpetas y las aplicaciones GTK 4 reciben el color exacto."
+msgstr "%(family)s no tiene la variante en color %(color)s: usa %(theme)s. La barra, las carpetas y las aplicaciones GTK 4 reciben el color exacto."
 
 #: home/.local/bin/sway-theme-app
 #, python-format
 msgid "%(family)s has no %(color)s variant: it uses %(theme)s. The bar and the GTK 4 apps get the exact color."
-msgstr "%(family)s no tiene la variante %(color)s: usa %(theme)s. La barra y las aplicaciones GTK 4 reciben el color exacto."
+msgstr "%(family)s no tiene la variante en color %(color)s: usa %(theme)s. La barra y las aplicaciones GTK 4 reciben el color exacto."
 
 #: home/.local/bin/sway-theme-app
 msgid "This theme keeps its own colors: the accent changes the bar, the folders and the GTK 4 apps."
@@ -714,7 +714,7 @@ msgstr "(ninguno)"
 #: home/.local/bin/sway_themes.py
 #, python-format
 msgid "%s folders"
-msgstr "carpetas %s"
+msgstr "carpetas: %s"
 
 #: home/.local/bin/sway_themes.py
 msgid "Nothing applied yet: the desktop keeps its current look until you press Apply"
@@ -4210,6 +4210,90 @@ msgstr "Tecla para mover y redimensionar"
 msgid "More options in Sway Tweaks"
 msgstr "Más opciones en Sway Tweaks"
 
+#: rust/theme-app/src/choice.rs
+msgid "black"
+msgstr "negro"
+
+#: rust/theme-app/src/choice.rs
+msgid "blue"
+msgstr "azul"
+
+#: rust/theme-app/src/choice.rs
+msgid "blue gray"
+msgstr "gris azulado"
+
+#: rust/theme-app/src/choice.rs
+msgid "brown"
+msgstr "marrón"
+
+#: rust/theme-app/src/choice.rs
+msgid "carmine"
+msgstr "carmín"
+
+#: rust/theme-app/src/choice.rs
+msgid "cyan"
+msgstr "cian"
+
+#: rust/theme-app/src/choice.rs
+msgid "dark cyan"
+msgstr "cian oscuro"
+
+#: rust/theme-app/src/choice.rs
+msgid "deep orange"
+msgstr "naranja oscuro"
+
+#: rust/theme-app/src/choice.rs
+msgid "green"
+msgstr "verde"
+
+#: rust/theme-app/src/choice.rs
+msgid "gray"
+msgstr "gris"
+
+#: rust/theme-app/src/choice.rs
+msgid "indigo"
+msgstr "índigo"
+
+#: rust/theme-app/src/choice.rs
+msgid "magenta"
+msgstr "magenta"
+
+#: rust/theme-app/src/choice.rs
+msgid "orange"
+msgstr "naranja"
+
+#: rust/theme-app/src/choice.rs
+msgid "pale brown"
+msgstr "marrón claro"
+
+#: rust/theme-app/src/choice.rs
+msgid "pale orange"
+msgstr "naranja claro"
+
+#: rust/theme-app/src/choice.rs
+msgid "pink"
+msgstr "rosa"
+
+#: rust/theme-app/src/choice.rs
+msgid "red"
+msgstr "rojo"
+
+#: rust/theme-app/src/choice.rs
+msgid "teal"
+msgstr "verde azulado"
+
+#: rust/theme-app/src/choice.rs
+msgid "violet"
+msgstr "violeta"
+
+#: rust/theme-app/src/choice.rs
+msgid "white"
+msgstr "blanco"
+
+#: rust/theme-app/src/choice.rs
+msgid "yellow"
+msgstr "amarillo"
+
 #: rust/theme-app/src/components.rs
 msgid "Square corners"
 msgstr "Esquinas rectas"
@@ -4225,10 +4309,6 @@ msgstr "Opacidad (%)"
 #: rust/theme-app/src/components.rs
 msgid "On SwayFX, with the blur behind the bar, dock and popups on, what is behind shows blurred. The login and lock screens keep their opacity."
 msgstr "En SwayFX, con el desenfoque detrás de la barra, la dock y los popups activado, lo que hay detrás se ve desenfocado. Las pantallas de inicio de sesión y de bloqueo mantienen su opacidad."
-
-#: rust/theme-app/src/components.rs rust/theme-app/src/page.rs
-msgid "Components"
-msgstr "Componentes"
 
 #: rust/theme-app/src/effects.rs
 msgid "Rounded corners (px)"
@@ -4261,10 +4341,6 @@ msgstr "Las animaciones necesitan SwayFX 0.6 o más reciente"
 #: rust/theme-app/src/effects.rs
 msgid "With square corners, the default %s counts as 0"
 msgstr "Con las esquinas rectas, el valor predeterminado %s cuenta como 0"
-
-#: rust/theme-app/src/effects.rs rust/theme-app/src/page.rs
-msgid "SwayFX effects"
-msgstr "Efectos de SwayFX"
 
 #: rust/theme-app/src/outside.rs
 msgid "Copy"
@@ -4315,6 +4391,14 @@ msgid "Cursor"
 msgstr "Cursor"
 
 #: rust/theme-app/src/page.rs
+msgid "Components"
+msgstr "Componentes"
+
+#: rust/theme-app/src/page.rs
+msgid "SwayFX effects"
+msgstr "Efectos de SwayFX"
+
+#: rust/theme-app/src/page.rs
 msgid "See all (%s)"
 msgstr "Ver todos (%s)"
 
@@ -4325,6 +4409,26 @@ msgstr "Menos colores"
 #: rust/theme-app/src/page.rs
 msgid "accent %s"
 msgstr "acento %s"
+
+#: rust/theme-app/src/page.rs
+msgid "cursor %s px"
+msgstr "cursor de %s px"
+
+#: rust/theme-app/src/page.rs
+msgid "Applying the changes..."
+msgstr "Aplicando los cambios..."
+
+#: rust/theme-app/src/page.rs
+msgid "Changes applied. %s"
+msgstr "Cambios aplicados. %s"
+
+#: rust/theme-app/src/plan.rs
+msgid "Not applied: %(theme)s has no %(style)s version. Choose another style or theme."
+msgstr "No aplicado: %(theme)s no tiene versión %(style)s. Elige otro estilo u otro tema."
+
+#: rust/theme-app/src/plan.rs
+msgid "Not applied: %s is not installed. Choose another theme."
+msgstr "No aplicado: %s no está instalado. Elige otro tema."
 
 #: rust/theme-app/src/preview.rs
 msgid "Speakers"
@@ -4453,6 +4557,10 @@ msgid "System keyboard (%s): written again at each login. Choose another one in 
 msgstr "Teclado del sistema (%s): se vuelve a escribir en cada inicio de sesión. Elija otro en Configuración o en 99-local.conf"
 
 #: rust/theme/src/themes.rs
+msgid "%s is not installed"
+msgstr "%s no está instalado"
+
+#: rust/theme/src/themes.rs
 msgid "WezTerm: to use the theme's colors, put this in %(file)s, which is missing or empty."
 msgstr "WezTerm: para usar los colores del tema, ponga esto en %(file)s, que no existe o está vacío."
 
@@ -4479,6 +4587,10 @@ msgstr "colores de Sway"
 #: rust/theme/src/themes.rs
 msgid "Some open apps may need to be reopened"
 msgstr "Puede que algunas aplicaciones abiertas deban volver a abrirse"
+
+#: rust/theme/src/themes.rs
+msgid "Sway did not reload its configuration"
+msgstr "Sway no recargó su configuración"
 
 #: rust/ui/src/layouts.rs
 msgid "Side by side"

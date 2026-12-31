@@ -15,6 +15,9 @@ mod effects;
 mod layout;
 mod outside;
 mod page;
+mod columns;
+mod pending;
+mod plan;
 mod preview;
 
 use std::rc::Rc;

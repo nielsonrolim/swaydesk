@@ -39,7 +39,19 @@ fn main() -> ExitCode {
         let existing = window.borrow().clone();
         match existing {
             Some(w) => w.present(),
-            None => *window.borrow_mut() = Some(swaydesk_theme_app::window(app)),
+            None => {
+                let created = swaydesk_theme_app::window(app);
+                // Fechada com o Aplicar rodando, o processo segue até o fim: abrir de novo faz outra janela
+                let slot = Rc::downgrade(&window);
+                // No close_request: o slot segura a janela, e o destroy não chegaria
+                created.connect_close_request(move |_| {
+                    if let Some(slot) = slot.upgrade() {
+                        slot.borrow_mut().take();
+                    }
+                    glib::Propagation::Proceed
+                });
+                *window.borrow_mut() = Some(created);
+            }
         }
     });
     let code = app.run_with_args(&std::env::args().take(1).collect::<Vec<_>>());

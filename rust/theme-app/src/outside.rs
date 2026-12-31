@@ -1,21 +1,22 @@
 //! A seção "Apps externos": um interruptor para cada app de fora instalado (kitty, Alacritty, btop...) que o Tema
-//! pode pintar com as cores dele. Só os instalados aparecem; sem nenhum, a seção some. Cada interruptor grava o
-//! enabled.theme_apps.<app> do config.toml e pinta (ou despinta) aquele app na hora, pelo mesmo apply_theme_app do
-//! `sway-theme apps`, sem o botão Aplicar.
+//! pode pintar com as cores dele. Só os instalados aparecem; sem nenhum, a seção some. Cada interruptor é o
+//! enabled.theme_apps.<app> do config.toml, que o Aplicar da página grava (pending.rs).
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use gtk4::glib;
 use gtk4::prelude::*;
-use gtk4::{gio, glib};
 use swaydesk_common::config::{self, load_config, Config};
 use swaydesk_common::i18n::tr;
-use swaydesk_theme::{fill, fill_one, themes as st};
 use swaydesk_theme::theme_apps as ta;
+use swaydesk_theme::themes as st;
+
+use crate::pending::{Group, Wait};
 
 pub struct OutsideApps {
     pub section: gtk4::Box,
     list: gtk4::Box,
-    note: gtk4::Label,
+    wait: Rc<Wait>,
     /// O que falta no wezterm.lua, à vista enquanto faltar; sem linhas a copiar, só o aviso
     wezterm: gtk4::Box,
     wezterm_note: gtk4::Label,
@@ -27,7 +28,7 @@ pub struct OutsideApps {
 }
 
 impl OutsideApps {
-    pub fn new() -> Rc<OutsideApps> {
+    pub fn new(wait: Rc<Wait>) -> Rc<OutsideApps> {
         let section = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         let about = gtk4::Label::new(Some(&tr("Give these apps the theme's colors. An app is only changed while its switch is on.")));
         about.set_xalign(0.0);
@@ -37,14 +38,6 @@ impl OutsideApps {
         section.append(&about);
         let list = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         section.append(&list);
-        let note = gtk4::Label::new(None);
-        note.set_xalign(0.0);
-        note.set_wrap(true);
-        note.set_max_width_chars(40);
-        note.set_selectable(true);
-        note.set_visible(false);
-        note.add_css_class("dim-label");
-        section.append(&note);
         let wezterm = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         wezterm.set_visible(false);
         let text = || {
@@ -80,7 +73,7 @@ impl OutsideApps {
         let me = Rc::new(OutsideApps {
             section,
             list,
-            note,
+            wait,
             wezterm,
             wezterm_note,
             wezterm_lines,
@@ -135,8 +128,10 @@ impl OutsideApps {
             }
             *self.switches.borrow_mut() = switches;
         }
-        for ((_, switch), (_, _, on)) in self.switches.borrow().iter().zip(&rows) {
-            switch.set_active(*on);
+        let current: Vec<(&str, String)> = rows.iter().map(|(app, _, on)| (*app, on.to_string())).collect();
+        self.wait.pending.borrow_mut().sync(Group::App, &current);
+        for (app, switch) in self.switches.borrow().iter() {
+            switch.set_active(self.wait.value(Group::App, app) == "true");
         }
         self.check_wezterm(config);
         self.section.set_visible(!rows.is_empty());
@@ -159,46 +154,9 @@ impl OutsideApps {
         self.wezterm_copy.set_visible(!lines.is_empty());
     }
 
-    fn on_toggled(self: &Rc<Self>, app: &'static str, on: bool) {
-        if self.updating.get() {
-            return;
+    fn on_toggled(&self, app: &'static str, on: bool) {
+        if !self.updating.get() {
+            self.wait.want(Group::App, app, &on.to_string());
         }
-        // Já é o que a config diz: nada a gravar (também o fim da volta abaixo, se o notify dela chegar depois)
-        if load_config(&config::path()).0.theme_app(app) == on {
-            return;
-        }
-        let switch = self.switches.borrow().iter().find(|(a, _)| *a == app).map(|(_, s)| s.clone());
-        if let Some(switch) = &switch {
-            switch.set_sensitive(false);
-        }
-        let me = Rc::downgrade(self);
-        // Fora da linha da interface: o btop e o herdr chamam o pgrep, e a trava do sway-theme pode esperar um apply
-        glib::MainContext::default().spawn_local(async move {
-            let result = gio::spawn_blocking(move || st::locked(|| st::apply_theme_app(app, on)).and_then(|r| r)).await;
-            let Some(me) = me.upgrade() else { return };
-            let text = match result {
-                Ok(Ok(applied)) if applied.failures.is_empty() => applied.notes.join("\n"),
-                Ok(Ok(applied)) => fill_one(&tr("Could not update: %s"), &applied.failures.join(", ")),
-                Ok(Err(err)) => {
-                    // Nada gravado: o interruptor volta ao de antes, mesmo se a config não se lê (aí o load não roda)
-                    me.updating.set(true);
-                    if let Some(switch) = &switch {
-                        switch.set_active(!on);
-                    }
-                    me.updating.set(false);
-                    fill(&tr("Could not save:\n%(error)s"), &[("error", &err.to_string())])
-                }
-                Err(_) => fill_one(&tr("Could not update: %s"), ta::name(app)),
-            };
-            me.note.set_text(&text);
-            me.note.set_visible(!text.is_empty());
-            if let Some(switch) = &switch {
-                switch.set_sensitive(true);
-            }
-            let (config, problems) = load_config(&config::path());
-            if !problems.iter().any(|p| p.contains("could not read")) {
-                me.load(&config);
-            }
-        });
     }
 }

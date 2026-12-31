@@ -669,12 +669,12 @@ msgstr "%s. Escolha um tema para gravá-lo na config."
 #: home/.local/bin/sway-theme-app
 #, python-format
 msgid "%(family)s has no %(color)s variant: it uses %(theme)s. The bar, the folders and the GTK 4 apps get the exact color."
-msgstr "%(family)s não tem a variante %(color)s: usa o %(theme)s. A barra, as pastas e os apps GTK 4 ficam com a cor exata."
+msgstr "%(family)s não tem a variante na cor %(color)s: usa o %(theme)s. A barra, as pastas e os apps GTK 4 ficam com a cor exata."
 
 #: home/.local/bin/sway-theme-app
 #, python-format
 msgid "%(family)s has no %(color)s variant: it uses %(theme)s. The bar and the GTK 4 apps get the exact color."
-msgstr "%(family)s não tem a variante %(color)s: usa o %(theme)s. A barra e os apps GTK 4 ficam com a cor exata."
+msgstr "%(family)s não tem a variante na cor %(color)s: usa o %(theme)s. A barra e os apps GTK 4 ficam com a cor exata."
 
 #: home/.local/bin/sway-theme-app
 msgid "This theme keeps its own colors: the accent changes the bar, the folders and the GTK 4 apps."
@@ -714,7 +714,7 @@ msgstr "(nenhum)"
 #: home/.local/bin/sway_themes.py
 #, python-format
 msgid "%s folders"
-msgstr "pastas %s"
+msgstr "pastas: %s"
 
 #: home/.local/bin/sway_themes.py
 msgid "Nothing applied yet: the desktop keeps its current look until you press Apply"
@@ -4210,6 +4210,90 @@ msgstr "Tecla para mover e redimensionar"
 msgid "More options in Sway Tweaks"
 msgstr "Mais opções no Sway Tweaks"
 
+#: rust/theme-app/src/choice.rs
+msgid "black"
+msgstr "preto"
+
+#: rust/theme-app/src/choice.rs
+msgid "blue"
+msgstr "azul"
+
+#: rust/theme-app/src/choice.rs
+msgid "blue gray"
+msgstr "cinza-azulado"
+
+#: rust/theme-app/src/choice.rs
+msgid "brown"
+msgstr "marrom"
+
+#: rust/theme-app/src/choice.rs
+msgid "carmine"
+msgstr "carmim"
+
+#: rust/theme-app/src/choice.rs
+msgid "cyan"
+msgstr "ciano"
+
+#: rust/theme-app/src/choice.rs
+msgid "dark cyan"
+msgstr "ciano escuro"
+
+#: rust/theme-app/src/choice.rs
+msgid "deep orange"
+msgstr "laranja escuro"
+
+#: rust/theme-app/src/choice.rs
+msgid "green"
+msgstr "verde"
+
+#: rust/theme-app/src/choice.rs
+msgid "gray"
+msgstr "cinza"
+
+#: rust/theme-app/src/choice.rs
+msgid "indigo"
+msgstr "índigo"
+
+#: rust/theme-app/src/choice.rs
+msgid "magenta"
+msgstr "magenta"
+
+#: rust/theme-app/src/choice.rs
+msgid "orange"
+msgstr "laranja"
+
+#: rust/theme-app/src/choice.rs
+msgid "pale brown"
+msgstr "marrom claro"
+
+#: rust/theme-app/src/choice.rs
+msgid "pale orange"
+msgstr "laranja claro"
+
+#: rust/theme-app/src/choice.rs
+msgid "pink"
+msgstr "rosa"
+
+#: rust/theme-app/src/choice.rs
+msgid "red"
+msgstr "vermelho"
+
+#: rust/theme-app/src/choice.rs
+msgid "teal"
+msgstr "azul-petróleo"
+
+#: rust/theme-app/src/choice.rs
+msgid "violet"
+msgstr "violeta"
+
+#: rust/theme-app/src/choice.rs
+msgid "white"
+msgstr "branco"
+
+#: rust/theme-app/src/choice.rs
+msgid "yellow"
+msgstr "amarelo"
+
 #: rust/theme-app/src/components.rs
 msgid "Square corners"
 msgstr "Cantos retos"
@@ -4225,10 +4309,6 @@ msgstr "Opacidade (%)"
 #: rust/theme-app/src/components.rs
 msgid "On SwayFX, with the blur behind the bar, dock and popups on, what is behind shows blurred. The login and lock screens keep their opacity."
 msgstr "No SwayFX, com o desfoque atrás da barra, da dock e dos popups ligado, o que está atrás aparece desfocado. As telas de login e de bloqueio mantêm a opacidade delas."
-
-#: rust/theme-app/src/components.rs rust/theme-app/src/page.rs
-msgid "Components"
-msgstr "Componentes"
 
 #: rust/theme-app/src/effects.rs
 msgid "Rounded corners (px)"
@@ -4261,10 +4341,6 @@ msgstr "As animações precisam do SwayFX 0.6 ou mais novo"
 #: rust/theme-app/src/effects.rs
 msgid "With square corners, the default %s counts as 0"
 msgstr "Com os cantos retos, o padrão %s conta como 0"
-
-#: rust/theme-app/src/effects.rs rust/theme-app/src/page.rs
-msgid "SwayFX effects"
-msgstr "Efeitos do SwayFX"
 
 #: rust/theme-app/src/outside.rs
 msgid "Copy"
@@ -4315,6 +4391,14 @@ msgid "Cursor"
 msgstr "Cursor"
 
 #: rust/theme-app/src/page.rs
+msgid "Components"
+msgstr "Componentes"
+
+#: rust/theme-app/src/page.rs
+msgid "SwayFX effects"
+msgstr "Efeitos do SwayFX"
+
+#: rust/theme-app/src/page.rs
 msgid "See all (%s)"
 msgstr "Ver todos (%s)"
 
@@ -4325,6 +4409,26 @@ msgstr "Menos cores"
 #: rust/theme-app/src/page.rs
 msgid "accent %s"
 msgstr "destaque %s"
+
+#: rust/theme-app/src/page.rs
+msgid "cursor %s px"
+msgstr "cursor de %s px"
+
+#: rust/theme-app/src/page.rs
+msgid "Applying the changes..."
+msgstr "Aplicando as mudanças..."
+
+#: rust/theme-app/src/page.rs
+msgid "Changes applied. %s"
+msgstr "Mudanças aplicadas. %s"
+
+#: rust/theme-app/src/plan.rs
+msgid "Not applied: %(theme)s has no %(style)s version. Choose another style or theme."
+msgstr "Não aplicado: %(theme)s não tem versão %(style)s. Escolha outro estilo ou outro tema."
+
+#: rust/theme-app/src/plan.rs
+msgid "Not applied: %s is not installed. Choose another theme."
+msgstr "Não aplicado: %s não está instalado. Escolha outro tema."
 
 #: rust/theme-app/src/preview.rs
 msgid "Speakers"
@@ -4452,6 +4556,10 @@ msgid "System keyboard (%s): written again at each login. Choose another one in 
 msgstr "Teclado do sistema (%s): regravado a cada login. Escolha outro nas Configurações ou no 99-local.conf"
 
 #: rust/theme/src/themes.rs
+msgid "%s is not installed"
+msgstr "%s não está instalado"
+
+#: rust/theme/src/themes.rs
 msgid "WezTerm: to use the theme's colors, put this in %(file)s, which is missing or empty."
 msgstr "WezTerm: para usar as cores do tema, ponha isto em %(file)s, que não existe ou está vazio."
 
@@ -4478,6 +4586,10 @@ msgstr "cores do Sway"
 #: rust/theme/src/themes.rs
 msgid "Some open apps may need to be reopened"
 msgstr "Alguns apps abertos podem precisar ser reabertos"
+
+#: rust/theme/src/themes.rs
+msgid "Sway did not reload its configuration"
+msgstr "O Sway não recarregou a configuração"
 
 #: rust/ui/src/layouts.rs
 msgid "Side by side"

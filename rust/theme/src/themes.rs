@@ -156,7 +156,15 @@ pub fn missing_note(config: &Config) -> Option<String> {
     if swaydesk_common::gtk_theme::usable(&config.gtk_theme, dc::theme_installed) {
         return None;
     }
-    Some(fill(&tr("%(wanted)s is not installed: using %(used)s"), &[("wanted", &config.gtk_theme), ("used", &dc::effective_gtk_theme(config))]))
+    Some(missing_text(&config.gtk_theme, &dc::effective_gtk_theme(config)))
+}
+
+/// A frase do aviso. Sem outro tema no lugar (o Adwaita-dark sem a pasta, que a libgtk traz), não diz que usa o que falta.
+pub fn missing_text(wanted: &str, used: &str) -> String {
+    if wanted == used {
+        return fill_one(&tr("%s is not installed"), wanted);
+    }
+    fill(&tr("%(wanted)s is not installed: using %(used)s"), &[("wanted", wanted), ("used", used)])
 }
 
 /// As partes do "Will apply:": o tema, os ícones e, com a cor das pastas, "<cor> folders". Uma parte que falta
@@ -666,6 +674,33 @@ fn dconf_read(key: &str) -> Option<String> {
     (code == 0).then(|| out.trim().to_string())
 }
 
+/// O tema GTK que a sessão mostra, para quem nunca aplicou um (um Sway puro): o gtk-theme do gsettings, na variante
+/// escura com o color-scheme em prefer-dark. None se o gsettings não diz ou o tema não está instalado.
+pub fn session_theme() -> Option<String> {
+    let get = |key: &str| {
+        let gsettings = std::env::var("SWAY_THEME_GSETTINGS").unwrap_or_else(|_| FALLBACK_GSETTINGS.into());
+        let mut command = std::process::Command::new(gsettings);
+        command.args(["get", INTERFACE, key]);
+        if let Some(profile) = dconf_profile("sway-only") {
+            command.env("DCONF_PROFILE", profile);
+        }
+        let (code, out) = run_timeout(&mut command, Duration::from_secs(5))?;
+        (code == 0).then(|| out.trim().trim_matches('\'').to_string())
+    };
+    shown_theme(&get("gtk-theme")?, &get("color-scheme").unwrap_or_default(), dc::theme_installed)
+}
+
+fn shown_theme(theme: &str, scheme: &str, installed: impl Fn(&str) -> bool) -> Option<String> {
+    let there = |name: &str| swaydesk_common::gtk_theme::usable(name, &installed);
+    let dark = format!("{theme}-dark");
+    // O Adwaita escuro vem na libgtk, como o claro. Sem a pasta ele não está na lista, e a página fica sem tema
+    // escolhido; o Adwaita claro no lugar dele clarearia a sessão no primeiro Aplicar
+    if scheme == "prefer-dark" && (theme == "Adwaita" || installed(&dark)) {
+        return Some(dark);
+    }
+    (!theme.is_empty() && there(theme)).then(|| theme.to_string())
+}
+
 /// O icon-theme que os apps estão vendo, como o dconf o mostra ('Papirus'). Sem o dconf (o dconf-cli é só
 /// recomendado), pelo gsettings, que é quem grava; None se nenhum dos dois diz.
 fn announced_icons() -> Option<String> {
@@ -1148,8 +1183,7 @@ fn theme_app_update(app: &str, config: &Config, colors: &Palette, notes: &mut Ve
 /// do apply_theme_app do sway_themes.py.
 pub fn apply_theme_app(app: &str, on: bool) -> Result<Applied, Error> {
     if !ta::PROGRAMS.iter().any(|(a, _)| *a == app) {
-        let apps = ta::PROGRAMS.iter().map(|(a, _)| *a).collect::<Vec<_>>().join(", ");
-        return Err(Error::Value(fill(&tr("unknown app: %(app)s (use %(apps)s)"), &[("app", app), ("apps", &apps)])));
+        return Err(Error::Value(unknown_app(app)));
     }
     let file = config::path();
     let problems = load_config(&file).1;
@@ -1159,7 +1193,7 @@ pub fn apply_theme_app(app: &str, on: bool) -> Result<Applied, Error> {
     ta::set(&file, app, on).map_err(Error::Value)?;
     let config = load_config(&file).0;
     let colors = config::palette(&config);
-    let mut applied = Applied { notes: Vec::new(), failures: Vec::new() };
+    let mut applied = Applied { notes: Vec::new(), failures: Vec::new(), retry: Extras::default() };
     match theme_app_update(app, &config, &colors, &mut applied.notes) {
         Ok(Some(false)) => applied.failures.push(app.to_string()),
         Ok(_) => {}
@@ -1276,6 +1310,16 @@ fn restart_desktop() -> Vec<String> {
     failures
 }
 
+/// O reinício junto das mudanças da página. Só a Waybar que não voltou deixa os componentes marcados: o aviso do wob
+/// (entrar de novo) não se resolve com outro Aplicar.
+fn restart_components(extras: &Extras, failures: &mut Vec<String>, retry: &mut Extras) {
+    let failed = restart_desktop();
+    if failed.iter().any(|name| name == "Waybar") {
+        retry.components = extras.components.clone();
+    }
+    failures.extend(failed);
+}
+
 /// Os ícones que o apply grava para o tema. Trocar o tema ou a cor (o accent-auto também) nunca troca os ícones
 /// que a pessoa escolheu: um tema de ícones instalado que não é o Papirus fica, a não ser que seja o que veio com
 /// o tema GTK em uso (Mint-Y-Red com o Mint-Y-Dark-Red), que acompanha o tema novo. Com o Papirus em uso (ou o do
@@ -1319,10 +1363,17 @@ fn check_folders(folders: Option<&str>) -> Result<(), Error> {
 pub struct Applied {
     pub notes: Vec<String>,
     pub failures: Vec<String>,
+    /// Das mudanças fora do tema (Extras), as que foram gravadas e não valeram
+    pub retry: Extras,
 }
 
 /// Aplica a variante da família no estilo, com a cor do Papirus. Devolve o tema e o resultado. auto: o do apply.
 pub fn pick(family: &str, style: Style, folders: &str, auto: Option<bool>, icons: Option<&str>, light: Option<bool>) -> Result<(String, Applied), Error> {
+    pick_with(family, style, folders, auto, icons, light, &Extras::default())
+}
+
+/// O pick com as mudanças da página fora do tema, numa gravação e num reload só.
+pub fn pick_with(family: &str, style: Style, folders: &str, auto: Option<bool>, icons: Option<&str>, light: Option<bool>, extras: &Extras) -> Result<(String, Applied), Error> {
     // O "" (a pasta mais perto do destaque) só vale no set: o pick tira a cor do nome
     if folders.is_empty() {
         return Err(Error::Value(fill(&tr("unknown folder color: %(color)s. See them with: %(command)s colors"), &[("color", folders), ("command", command_name())])));
@@ -1337,7 +1388,7 @@ pub fn pick(family: &str, style: Style, folders: &str, auto: Option<bool>, icons
     let Some(theme) = sf::resolve(found, style, accent, folders) else {
         return Err(Error::Value(fill(&tr("%(family)s has no %(style)s version"), &[("family", &found.name), ("style", &style.label())])));
     };
-    let applied = apply(&theme, Some(accent), Some(folders), Some(themes), auto, icons, light)?;
+    let applied = apply_with(&theme, Some(accent), Some(folders), Some(themes), auto, icons, light, extras)?;
     Ok((theme, applied))
 }
 
@@ -1420,8 +1471,8 @@ pub fn apply_effect(key: &str, text: &str) -> Result<(String, Applied), Error> {
 }
 
 /// Grava as chaves do [effects] de uma vez (pelo config_edit: os comentários ficam) e as aplica: o 10-effects.conf
-/// gerado e, no SwayFX, um reload do Sway. Um valor ruim é erro antes de mudar qualquer coisa. A página da
-/// Aparência junta as mudanças de uma rajada aqui (effects::EffectQueue).
+/// gerado e, no SwayFX, um reload do Sway. Um valor ruim é erro antes de mudar qualquer coisa. O do
+/// `sway-theme effects`; a página da Aparência vai pelo apply_extras.
 pub fn apply_effects(changes: &[(String, String)]) -> Result<Applied, Error> {
     let mut edits = Vec::new();
     let mut dim = None;
@@ -1448,7 +1499,7 @@ pub fn apply_effects(changes: &[(String, String)]) -> Result<Applied, Error> {
         // O default_dim_inactive só vale para as janelas novas: as abertas recebem o valor pelo critério [all]
         run(&["swaymsg", "[all]", "dim_inactive", &dim], None);
     }
-    Ok(Applied { notes, failures: Vec::new() })
+    Ok(Applied { notes, failures: Vec::new(), retry: Extras::default() })
 }
 
 /// As escolhas da seção Componentes como mudanças no config.toml: corners ("round" ou "square") e component_opacity (de
@@ -1486,10 +1537,10 @@ pub fn apply_components(changes: &[(String, String)]) -> Result<Applied, Error> 
     }
     dc::generate(&load_config(&file).0)?;
     if !dc::reload_sway() {
-        return Ok(Applied { notes: vec![tr("No Sway session: the rest changes when you log in to it")], failures });
+        return Ok(Applied { notes: vec![tr("No Sway session: the rest changes when you log in to it")], failures, retry: Extras::default() });
     }
     failures.extend(restart_desktop());
-    Ok(Applied { notes: Vec::new(), failures })
+    Ok(Applied { notes: Vec::new(), failures, retry: Extras::default() })
 }
 
 /// A variante do Papirus que o modo dos componentes pede, se não é a em uso. Com o tema escuro, o modo não muda nada.
@@ -1521,13 +1572,7 @@ fn follow_components_mode(file: &std::path::Path) -> Result<Vec<String>, Error> 
 /// Sway e, numa sessão do Sway aberta, o seat na hora e o XCURSOR_* do systemd e do D-Bus. Um tamanho fora do
 /// CURSOR_SIZES é erro antes de mudar qualquer coisa. O mesmo do apply_cursor_size do sway_themes.py.
 pub fn apply_cursor_size(size: u32) -> Result<Applied, Error> {
-    if !config::CURSOR_SIZES.contains(&i64::from(size)) {
-        return Err(Error::Value(fill(&tr("invalid cursor size: %(size)s (use %(min)s to %(max)s)"), &[
-            ("size", &size.to_string()),
-            ("min", &config::CURSOR_SIZES.start().to_string()),
-            ("max", &config::CURSOR_SIZES.end().to_string()),
-        ])));
-    }
+    check_cursor_size(size)?;
     let file = config::path();
     let problems = load_config(&file).1;
     if problems.iter().any(|p| p.contains("could not read")) {
@@ -1538,23 +1583,8 @@ pub fn apply_cursor_size(size: u32) -> Result<Applied, Error> {
     dc::generate(&config)?;
     let mut notes = Vec::new();
     let mut failures = Vec::new();
-    if !write_dconf(&[("cursor-size", size.to_string())]) {
-        failures.push(tr("cursor size in dconf (gsettings)"));
-    }
-    let size = size.to_string();
-    // Sem nenhum dos temas, o "default" do Xcursor, como no 00-cursor.conf
-    let theme = swaydesk_common::cursor::cursor_theme(&config.cursor_theme).unwrap_or_else(|| "default".to_string());
-    // Só com o seat trocado (uma sessão do Sway): fora dela, o XCURSOR_* iria para os apps de outro desktop
-    if run(&["swaymsg", "seat", "seat0", "xcursor_theme", &theme, &size], None) == 0 {
-        let env = [format!("XCURSOR_THEME={theme}"), format!("XCURSOR_SIZE={size}")];
-        if run(&["dbus-update-activation-environment", "--systemd", &env[0], &env[1]], None) != 0 {
-            failures.push(tr("cursor size in the session environment"));
-        }
-        notes.push(tr("Older apps (GTK 3, Qt 5, Electron, X11) take the new size when reopened"));
-    } else {
-        notes.push(tr("No Sway session: the rest changes when you log in to it"));
-    }
-    Ok(Applied { notes, failures })
+    cursor_live(&config, size, &mut notes, &mut failures);
+    Ok(Applied { notes, failures, retry: Extras::default() })
 }
 
 /// Aplica tudo. Erra antes de mudar qualquer coisa. folders: a cor das pastas do Papirus, só delas ("": a mais perto
@@ -1563,6 +1593,14 @@ pub fn apply_cursor_size(size: u32) -> Result<Applied, Error> {
 /// chave só é gravada num config que já a tem ou com o modo ligado (o padrão, sem a chave, quando o accent é o
 /// DEFAULT_ACCENT). light: o light_components a gravar (os modos Claro e Misto); None deixa a chave.
 pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: Option<Vec<Theme>>, auto: Option<bool>, icons: Option<&str>, light: Option<bool>) -> Result<Applied, Error> {
+    apply_with(theme, accent, folders, themes, auto, icons, light, &Extras::default())
+}
+
+/// O apply com as mudanças da página fora do tema (Extras): conferidas antes de mudar qualquer coisa, gravadas e
+/// aplicadas junto, com um reload só.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_with(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: Option<Vec<Theme>>, auto: Option<bool>, icons: Option<&str>, light: Option<bool>, extras: &Extras) -> Result<Applied, Error> {
+    let extra_edits = extras.edits()?;
     let available = themes.unwrap_or_else(discover);
     let Some(chosen) = available.iter().find(|t| t.name == theme).cloned() else {
         return Err(Error::Value(fill(&tr("theme not installed: %(theme)s. See them with: %(command)s list"), &[("theme", theme), ("command", command_name())])));
@@ -1581,10 +1619,7 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
     }
     // Antes de gravar o config.toml: sem os modelos (um binário sem o share ao lado), o tema ficava gravado
     // e o resto não rodava
-    let templates = dc::templates();
-    if dc::TEMPLATE_NAMES.iter().any(|name| !templates.join(name).is_file()) {
-        return Err(Error::Value(fill_one(&tr("templates not found in %s: run ./install.sh"), &templates.display().to_string())));
-    }
+    check_templates()?;
     let mut notes = Vec::new();
     let mut failures = Vec::new();
     let color = accent.map(str::to_string).or_else(|| chosen.accent.clone()).unwrap_or_else(|| current.accent.clone()).to_lowercase();
@@ -1614,12 +1649,22 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
     if let Some(value) = light {
         values.push(("light_components", value.into()));
     }
+    // As de fora do tema primeiro: se não dá para gravar, nada muda
+    write_edits(&file, &extra_edits)?;
     set_config_values(&file, &values)?;
     let config = load_config(&file).0;
     let colors = config::palette(&config);
     // Antes de gerar os settings.ini e o qt5ct: eles usam o tema gerado, se ele existir
     let icon_name = config_icon_theme(&config, true);
-    let kept = dc::generate(&config)?;
+    // Um erro aqui é uma falha da lista, não um retorno no meio: o gsettings e os apps de fora seguem
+    let (kept, generated) = match dc::generate(&config) {
+        Ok(kept) => (kept, true),
+        Err(err) => {
+            failures.push("config".to_string());
+            notes.push(err.to_string());
+            (Vec::new(), false)
+        }
+    };
     if kept.iter().any(|name| name.ends_with("settings.ini")) {
         notes.push(tr("The GTK settings.ini files belong to another desktop (KDE, for example) and were left as they were: the X11 apps in Sway follow their theme"));
     }
@@ -1648,18 +1693,41 @@ pub fn apply(theme: &str, accent: Option<&str>, folders: Option<&str>, themes: O
             }
         }
     }
-    // As cores das janelas vão ao vivo, sem o reload do Sway: ele e o reinício dos componentes piscavam a tela
-    match dc::apply_sway_colors() {
-        dc::SwayColors::Applied => failures.extend(restart_desktop()),
-        dc::SwayColors::NoSession => notes.push(tr("No Sway session: the rest changes when you log in to it")),
-        // Com o Sway no ar, o aviso de "sem sessão" enganaria: a falha é dita, e o resto da aplicação segue
-        dc::SwayColors::Failed => {
-            failures.push(tr("Sway colors"));
-            failures.extend(restart_desktop());
+    // As cores das janelas vão ao vivo, sem o reload do Sway: ele e o reinício dos componentes piscavam a tela. Os
+    // cantos e os efeitos só valem com o reload
+    // O reload primeiro: ele pode repor o cursor do seat, e as cores vão ao vivo de todo modo (um Sway que não inclui
+    // os gerados não as leria no reload)
+    let mut retry = Extras::default();
+    if !generated {
+        (retry.components, retry.effects, retry.cursor_size) = (extras.components.clone(), extras.effects.clone(), extras.cursor_size);
+    }
+    let reloaded = (generated && extras.needs_reload()).then(|| reload_with_effects(extras, &mut notes));
+    if reloaded == Some(dc::SwayColors::Failed) {
+        failures.push("Sway".to_string());
+        notes.push(reload_failed());
+        (retry.components, retry.effects) = (extras.components.clone(), extras.effects.clone());
+    }
+    // Depois de um reload, as cores não pedem outro
+    let colors_applied = if reloaded.is_some() { dc::sway_colors_after_reload() } else { dc::apply_sway_colors() };
+    match colors_applied {
+        dc::SwayColors::NoSession => note_once(&mut notes, tr("No Sway session: the rest changes when you log in to it")),
+        outcome => {
+            // Com o Sway no ar, o aviso de "sem sessão" enganaria: a falha é dita, e o resto da aplicação segue
+            if outcome == dc::SwayColors::Failed {
+                failures.push(tr("Sway colors"));
+            }
+            restart_components(extras, &mut failures, &mut retry);
         }
     }
+    // O cursor por último: um reload pode repor o do seat
+    if let Some(size) = extras.cursor_size.filter(|_| generated) {
+        let before = failures.len();
+        cursor_live(&config, size, &mut notes, &mut failures);
+        retry.cursor_size = (failures.len() > before).then_some(size);
+    }
     notes.push(tr("Some open apps may need to be reopened"));
-    Ok(Applied { notes, failures })
+    retry.apps = extras.apps.iter().filter(|(app, _)| failures.contains(app)).cloned().collect();
+    Ok(Applied { notes, failures, retry })
 }
 
 /// O que o accent-auto fez.
@@ -1697,6 +1765,193 @@ pub fn accent_auto() -> Result<Auto, Error> {
         .unwrap_or(theme);
     let applied = apply(&variant, Some(hex), Some(name), Some(themes), Some(true), None, None)?;
     Ok(Auto::Done { unreadable, applied: Some((variant, applied)) })
+}
+
+/// As mudanças que a página de Aparência junta fora do tema: os pares (chave, valor) dos componentes e dos efeitos, os
+/// apps de fora ligados ou desligados e o tamanho do cursor. Só o que mudou.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Extras {
+    pub components: Vec<(String, String)>,
+    pub effects: Vec<(String, String)>,
+    pub apps: Vec<(String, bool)>,
+    pub cursor_size: Option<u32>,
+}
+
+/// O tamanho do cursor na sessão aberta: o gsettings, o seat na hora e o XCURSOR_* do systemd e do D-Bus.
+fn cursor_live(config: &Config, size: u32, notes: &mut Vec<String>, failures: &mut Vec<String>) {
+    if !write_dconf(&[("cursor-size", size.to_string())]) {
+        failures.push(tr("cursor size in dconf (gsettings)"));
+    }
+    let size = size.to_string();
+    // Sem nenhum dos temas, o "default" do Xcursor, como no 00-cursor.conf
+    let theme = swaydesk_common::cursor::cursor_theme(&config.cursor_theme).unwrap_or_else(|| "default".to_string());
+    // Só com o seat trocado (uma sessão do Sway): fora dela, o XCURSOR_* iria para os apps de outro desktop
+    if run(&["swaymsg", "seat", "seat0", "xcursor_theme", &theme, &size], None) == 0 {
+        let env = [format!("XCURSOR_THEME={theme}"), format!("XCURSOR_SIZE={size}")];
+        if run(&["dbus-update-activation-environment", "--systemd", &env[0], &env[1]], None) != 0 {
+            failures.push(tr("cursor size in the session environment"));
+        }
+        notes.push(tr("Older apps (GTK 3, Qt 5, Electron, X11) take the new size when reopened"));
+    } else {
+        note_once(notes, tr("No Sway session: the rest changes when you log in to it"));
+    }
+}
+
+impl Extras {
+    pub fn is_empty(&self) -> bool {
+        *self == Extras::default()
+    }
+
+    /// Os cantos e os efeitos vão nos arquivos do Sway: só valem com o reload.
+    fn needs_reload(&self) -> bool {
+        !self.components.is_empty() || !self.effects.is_empty()
+    }
+
+    /// As mudanças no config.toml, só das chaves mudadas. Erro antes de mudar qualquer coisa.
+    fn edits(&self) -> Result<Vec<Edit>, Error> {
+        let mut edits = component_edits(&self.components)?;
+        for (key, text) in &self.effects {
+            edits.push(Edit::Set(format!("effects.{key}"), parse_effect(key, text)?.1));
+        }
+        for (app, on) in &self.apps {
+            if !ta::PROGRAMS.iter().any(|(a, _)| a == app) {
+                return Err(Error::Value(unknown_app(app)));
+            }
+            edits.push(Edit::Set(format!("enabled.theme_apps.{app}"), config_edit::Value::Bool(*on)));
+        }
+        if let Some(size) = self.cursor_size {
+            check_cursor_size(size)?;
+            edits.push(Edit::Set("cursor_size".into(), config_edit::Value::Int(size.into())));
+        }
+        Ok(edits)
+    }
+}
+
+/// Uma função, e não uma constante: o po/update só acha o texto dentro do tr()
+fn reload_failed() -> String {
+    tr("Sway did not reload its configuration")
+}
+
+/// Os modelos dos arquivos gerados estão onde se espera (um binário sem o share ao lado não os acha).
+fn check_templates() -> Result<(), Error> {
+    let templates = dc::templates();
+    if dc::TEMPLATE_NAMES.iter().any(|name| !templates.join(name).is_file()) {
+        return Err(Error::Value(fill_one(&tr("templates not found in %s: run ./install.sh"), &templates.display().to_string())));
+    }
+    Ok(())
+}
+
+/// A nota que o cursor e o tema dão igual, uma vez só.
+fn note_once(notes: &mut Vec<String>, note: String) {
+    if !notes.contains(&note) {
+        notes.push(note);
+    }
+}
+
+/// Uma gravação atômica, sem tocar no que o usuário escreveu além das chaves.
+fn write_edits(file: &Path, edits: &[Edit]) -> Result<(), Error> {
+    if edits.is_empty() {
+        return Ok(());
+    }
+    config_edit::write(file, edits).map_err(|err| Error::Value(fill_one(&tr("fix the file first: %s"), &err)))
+}
+
+/// O reload do Sway, com a nota de quem não tem SwayFX e o dim_inactive das janelas já abertas.
+fn reload_with_effects(extras: &Extras, notes: &mut Vec<String>) -> dc::SwayColors {
+    if !extras.effects.is_empty() && !dc::is_swayfx() {
+        notes.push(tr("Without SwayFX the effects are only saved: they apply when the session runs on SwayFX"));
+    }
+    let outcome = dc::reload_sway_outcome();
+    if outcome != dc::SwayColors::Applied {
+        return outcome;
+    }
+    // O default_dim_inactive só vale para as janelas novas: as abertas recebem o valor pelo critério [all]
+    if let Some((_, text)) = extras.effects.iter().find(|(key, _)| key == "dim_inactive") {
+        if let Ok((shown, _)) = parse_effect("dim_inactive", text) {
+            if dc::is_swayfx() {
+                run(&["swaymsg", "[all]", "dim_inactive", &shown], None);
+            }
+        }
+    }
+    outcome
+}
+
+/// O Aplicar só com as mudanças fora do tema: uma gravação e, no máximo, um reload e um reinício dos componentes.
+pub fn apply_extras(extras: &Extras) -> Result<Applied, Error> {
+    let edits = extras.edits()?;
+    let file = config::path();
+    let problems = load_config(&file).1;
+    if problems.iter().any(|p| p.contains("could not read")) {
+        return Err(Error::Value(fill_one(&tr("fix the file first: %s"), &problems[0])));
+    }
+    let generates = extras.needs_reload() || extras.cursor_size.is_some();
+    // Antes de gravar: sem os modelos, a mudança ficaria gravada e sem efeito
+    if generates {
+        check_templates()?;
+    }
+    write_edits(&file, &edits)?;
+    let config = load_config(&file).0;
+    let mut notes = Vec::new();
+    let mut failures = Vec::new();
+    let mut retry = Extras::default();
+    // Um erro aqui é uma falha da lista, não um retorno no meio: os apps de fora seguem
+    let generated = !generates
+        || match dc::generate(&config) {
+            Ok(_) => true,
+            Err(err) => {
+                failures.push("config".to_string());
+                notes.push(err.to_string());
+                retry = Extras { apps: Vec::new(), ..extras.clone() };
+                false
+            }
+        };
+    let colors = config::palette(&config);
+    for (app, _) in &extras.apps {
+        match theme_app_update(app, &config, &colors, &mut notes) {
+            Ok(Some(false)) => failures.push(app.clone()),
+            Ok(_) => {}
+            Err(err) => {
+                notes.push(format!("{app}: {err}"));
+                failures.push(app.clone());
+            }
+        }
+    }
+    // O reload antes do cursor, que ele pode repor
+    let reloaded = (generated && extras.needs_reload()).then(|| reload_with_effects(extras, &mut notes));
+    if reloaded == Some(dc::SwayColors::Failed) {
+        // Aqui não há cor nenhuma: foi o reload que falhou
+        failures.push("Sway".to_string());
+        notes.push(reload_failed());
+        (retry.components, retry.effects) = (extras.components.clone(), extras.effects.clone());
+    }
+    if let Some(size) = extras.cursor_size.filter(|_| generated) {
+        let before = failures.len();
+        cursor_live(&config, size, &mut notes, &mut failures);
+        retry.cursor_size = (failures.len() > before).then_some(size);
+    }
+    match reloaded {
+        Some(dc::SwayColors::NoSession) => note_once(&mut notes, tr("No Sway session: the rest changes when you log in to it")),
+        Some(_) if !extras.components.is_empty() => restart_components(extras, &mut failures, &mut retry),
+        _ => {}
+    }
+    retry.apps = extras.apps.iter().filter(|(app, _)| failures.contains(app)).cloned().collect();
+    Ok(Applied { notes, failures, retry })
+}
+
+fn unknown_app(app: &str) -> String {
+    let apps = ta::PROGRAMS.iter().map(|(a, _)| *a).collect::<Vec<_>>().join(", ");
+    fill(&tr("unknown app: %(app)s (use %(apps)s)"), &[("app", app), ("apps", &apps)])
+}
+
+fn check_cursor_size(size: u32) -> Result<(), Error> {
+    if !config::CURSOR_SIZES.contains(&i64::from(size)) {
+        return Err(Error::Value(fill(&tr("invalid cursor size: %(size)s (use %(min)s to %(max)s)"), &[
+            ("size", &size.to_string()),
+            ("min", &config::CURSOR_SIZES.start().to_string()),
+            ("max", &config::CURSOR_SIZES.end().to_string()),
+        ])));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -2112,5 +2367,44 @@ mod tests {
             ("Nome", "Nome"), ("Nome-Darkish", "Nome-Darkish"), ("A-Dark-Dark", "A")] {
             assert_eq!(without_dark(theme), name, "{theme}");
         }
+    }
+
+    #[test]
+    fn the_page_changes_are_checked_first_and_only_their_keys_are_written() {
+        let pair = |k: &str, v: &str| (k.to_string(), v.to_string());
+        let extras = Extras {
+            components: vec![pair("corners", "square"), pair("component_opacity", "")],
+            effects: vec![pair("blur", "false")],
+            apps: vec![("kitty".to_string(), true)],
+            cursor_size: Some(32),
+        };
+        // Comentários, chaves de terceiros e as outras chaves das mesmas tabelas ficam
+        let before = "# meu\nminha = 1\ncomponent_opacity = 85\n\n[effects]\nshadows = false # fica\n";
+        let after = config_edit::apply(before, &extras.edits().unwrap()).unwrap();
+        for line in ["# meu", "minha = 1", "corners = \"square\"", "cursor_size = 32", "shadows = false # fica", "blur = false", "kitty = true"] {
+            assert!(after.contains(line), "{line}: {after}");
+        }
+        assert!(!after.contains("component_opacity"), "{after}");
+        assert!(Extras::default().edits().unwrap().is_empty());
+        // Um valor inválido em qualquer grupo: erro, sem mudança nenhuma
+        for bad in [
+            Extras { components: vec![pair("corners", "oval")], ..extras.clone() },
+            Extras { effects: vec![pair("blur", "7")], ..extras.clone() },
+            Extras { apps: vec![("vim".to_string(), true)], ..extras.clone() },
+            Extras { cursor_size: Some(1000), ..extras.clone() },
+        ] {
+            assert!(bad.edits().is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_theme_the_session_shows_follows_the_color_scheme() {
+        let installed = |name: &str| ["Mint-Y", "Mint-Y-dark"].contains(&name);
+        assert_eq!(shown_theme("Adwaita", "default", installed).as_deref(), Some("Adwaita"));
+        assert_eq!(shown_theme("Adwaita", "prefer-dark", installed).as_deref(), Some("Adwaita-dark"));
+        assert_eq!(shown_theme("Mint-Y", "prefer-dark", installed).as_deref(), Some("Mint-Y-dark"));
+        assert_eq!(shown_theme("Mint-Y", "prefer-light", installed).as_deref(), Some("Mint-Y"));
+        assert_eq!(shown_theme("Gone", "default", installed), None);
+        assert_eq!(shown_theme("", "prefer-dark", installed), None);
     }
 }

@@ -945,12 +945,17 @@ pub fn sync_gtk_css(base: &Path, colors: &Palette, others: &[String]) -> std::io
         if !gtk_css_ours(&file, name) {
             kept.push(name.to_string());
         } else if others.is_empty() {
-            write_file(&file, &content)?;
+            write_file(&file, &content).map_err(named(name))?;
         } else if file.is_file() {
-            std::fs::remove_file(&file)?;
+            std::fs::remove_file(&file).map_err(named(name))?;
         }
     }
     Ok(kept)
+}
+
+/// O erro com o nome do arquivo: sozinho, o do sistema não diz qual foi.
+fn named(name: &str) -> impl Fn(std::io::Error) -> std::io::Error + '_ {
+    move |err| std::io::Error::new(err.kind(), format!("{name}: {err}"))
 }
 
 /// Troca o caminho de uma vez, sem escrever através de um link para o repositório. No config.d do Sway, tira antes as
@@ -999,13 +1004,13 @@ pub fn generate_with(config: &Config, fonts: &Fonts) -> std::io::Result<Vec<Stri
             kept.push(name.to_string());
             continue;
         }
-        write_file(&generated_path(&base, name), &content)?;
+        write_file(&generated_path(&base, name), &content).map_err(named(name))?;
     }
     kept.extend(sync_gtk_css(&base, &colors, &other_desktops())?);
     // O tema do rofi do sway-launcher (Alt+Espaço)
-    write_rofi_theme(&colors, config)?;
+    write_rofi_theme(&colors, config).map_err(named(ROFI_THEME))?;
     // O do gtklock, o bloqueio onde o próprio não sobe (o sway-gtklock)
-    write_file(&swaydesk_common::dirs::data_dir().join(GTKLOCK_STYLE), &render_template("gtklock.css", &colors, config)?)?;
+    write_file(&swaydesk_common::dirs::data_dir().join(GTKLOCK_STYLE), &render_template("gtklock.css", &colors, config)?).map_err(named(GTKLOCK_STYLE))?;
     Ok(kept)
 }
 
@@ -1075,6 +1080,23 @@ pub fn reload_sway() -> bool {
     run_timeout(Command::new("swaymsg").arg("reload").stdin(Stdio::null()), Duration::from_secs(5)).is_some_and(|(code, _)| code == 0)
 }
 
+/// O reload, dizendo se a falha é de sessão que não há (o swaymsg nem fala com um Sway) ou do próprio reload.
+pub fn reload_sway_outcome() -> SwayColors {
+    outcome_of_reload(reload_sway, || {
+        run_timeout(Command::new("swaymsg").args(["-t", "get_version"]).stdin(Stdio::null()), Duration::from_secs(5)).is_some_and(|(code, _)| code == 0)
+    })
+}
+
+fn outcome_of_reload(reload: impl FnOnce() -> bool, session: impl FnOnce() -> bool) -> SwayColors {
+    if reload() {
+        SwayColors::Applied
+    } else if session() {
+        SwayColors::Failed
+    } else {
+        SwayColors::NoSession
+    }
+}
+
 /// O que o envio das cores ao Sway aberto deu.
 #[derive(Debug, PartialEq)]
 pub enum SwayColors {
@@ -1089,6 +1111,15 @@ pub enum SwayColors {
 /// swaymsg (separadas por "; ": uma mensagem do IPC, e o Sway troca todas as bordas de uma vez). O Sway as aceita em
 /// execução. Um reload recarrega o config inteiro e, com o reinício dos componentes que vinha junto, piscava a tela.
 pub fn apply_sway_colors() -> SwayColors {
+    sway_colors(true)
+}
+
+/// As cores logo depois de um reload (dado certo ou não): nunca outro. Onde elas não vão ao vivo, o reload já as leu.
+pub fn sway_colors_after_reload() -> SwayColors {
+    sway_colors(false)
+}
+
+fn sway_colors(may_reload: bool) -> SwayColors {
     // O papel de parede liso volta se faltar: o `output * bg` do config faria o próximo reload (o de qualquer
     // programa) abrir o swaynag
     ensure_wallpaper();
@@ -1104,6 +1135,9 @@ pub fn apply_sway_colors() -> SwayColors {
     // As client.* lidas depois do destaque (99-local.conf, o do Sway Tweaks) continuam valendo mais, como no login
     let Some(later) = lines_read_after(&config_home().join("sway/config.d/00-accent.conf"), &lines) else {
         // Não dá para mandá-las de novo: o reload as lê como o Sway, sem reiniciar a barra
+        if !may_reload {
+            return SwayColors::Applied;
+        }
         return if sway(Command::new("swaymsg").arg("reload")) { SwayColors::Applied } else { SwayColors::Failed };
     };
     let painted = lines.len();
@@ -1832,5 +1866,17 @@ mod tests {
                 assert_eq!(defined_color(css, name), expected, "{name} in {css:?}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod reload_tests {
+    use super::{outcome_of_reload, SwayColors};
+
+    #[test]
+    fn a_failed_reload_is_not_a_missing_session() {
+        assert_eq!(outcome_of_reload(|| true, || false), SwayColors::Applied);
+        assert_eq!(outcome_of_reload(|| false, || true), SwayColors::Failed);
+        assert_eq!(outcome_of_reload(|| false, || false), SwayColors::NoSession);
     }
 }

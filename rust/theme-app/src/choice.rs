@@ -4,7 +4,7 @@
 use swaydesk_common::config::{is_accent, papirus_color, DEFAULT_ACCENT};
 use swaydesk_common::i18n::tr;
 use swaydesk_theme::families::{self as sf, Family, Style};
-use swaydesk_theme::themes::{self as st, Applied, Theme};
+use swaydesk_theme::themes::{self as st, Applied, Extras, Theme};
 use swaydesk_theme::{fill_one, Error};
 
 /// Todas as palavras, em qualquer ordem, em algum dos nomes: "aqua dark" acha o Mint-Y.
@@ -15,6 +15,39 @@ pub fn matches(names: &[String], text: &str) -> bool {
         let name = name.to_lowercase();
         words.iter().all(|word| name.contains(word))
     })
+}
+
+/// O nome de uma cor do Papirus para a tela, traduzido (o config e o `sway-theme` usam o nome do Papirus). Um nome que
+/// não é um deles (um hex) fica como está.
+pub fn color_label(name: &str) -> String {
+    match name {
+        "adwaita" => "Adwaita".to_string(),
+        "black" => tr("black"),
+        "blue" => tr("blue"),
+        "bluegrey" => tr("blue gray"),
+        "breeze" => "Breeze".to_string(),
+        "brown" => tr("brown"),
+        "carmine" => tr("carmine"),
+        "cyan" => tr("cyan"),
+        "darkcyan" => tr("dark cyan"),
+        "deeporange" => tr("deep orange"),
+        "green" => tr("green"),
+        "grey" => tr("gray"),
+        "indigo" => tr("indigo"),
+        "magenta" => tr("magenta"),
+        "nordic" => "Nordic".to_string(),
+        "orange" => tr("orange"),
+        "palebrown" => tr("pale brown"),
+        "paleorange" => tr("pale orange"),
+        "pink" => tr("pink"),
+        "red" => tr("red"),
+        "teal" => tr("teal"),
+        "violet" => tr("violet"),
+        "white" => tr("white"),
+        "yaru" => "Yaru".to_string(),
+        "yellow" => tr("yellow"),
+        other => other.to_string(),
+    }
 }
 
 /// O que aplicar: a família no estilo e na cor (`sway-theme pick`), ou um tema com o destaque e as pastas na cor
@@ -185,6 +218,28 @@ impl Choice {
         self.auto = fields.auto;
     }
 
+    /// Os campos para comparar com os carregados. Com a cor do papel, a à mão não vale: desligar e ligar de novo não é
+    /// mudança.
+    fn settled(&self) -> Loaded {
+        let mut now = self.fields();
+        if now.auto && self.loaded.auto {
+            now.color = self.loaded.color.clone();
+            now.kept_default = self.loaded.kept_default;
+        }
+        now
+    }
+
+    /// Uma escolha da pessoa que não tem tema a mandar (o estilo não existe): espera, sem ser descartada.
+    pub fn held(&self) -> bool {
+        self.touched() && self.action().is_none()
+    }
+
+    /// Se a pessoa mexeu em algo do tema (a família, o estilo, a cor, o modo ou os ícones): o que só está diferente
+    /// porque o config pede um tema que a sessão não mostra não conta.
+    pub fn touched(&self) -> bool {
+        self.settled() != self.loaded || self.icons != self.loaded_icons || self.wanted_light().is_some()
+    }
+
     /// A escolha do tema em uso, da cor e do modo; sem família nem tema de fora, a primeira família. A cor ""
     /// com o modo desligado: o destaque padrão exato, que não é uma das amostras (fica até escolher uma).
     pub fn load(&mut self, theme_name: &str, color: &str, auto: bool) {
@@ -220,9 +275,13 @@ impl Choice {
             }
         }
         self.set_fields(&now);
-        if let Some(family) = self.family.clone() {
-            if !family.has_style(self.style) {
-                self.style = if family.has_style(Style::Dark) { Style::Dark } else { Style::Light };
+        // A família e o estilo do tema em uso ficam como são, mesmo sem a variante (um Adwaita escuro sem a pasta):
+        // como ao abrir, sem tema escolhido. O ajuste é só para o que a pessoa escolheu
+        if (now.style, &now.family) != (fresh.style, &fresh.family) {
+            if let Some(family) = self.family.clone() {
+                if !family.has_style(self.style) {
+                    self.style = if family.has_style(Style::Dark) { Style::Dark } else { Style::Light };
+                }
             }
         }
         self.loaded = fresh;
@@ -374,7 +433,7 @@ impl Choice {
     /// abriria com o Aplicar ligado. Mexer só nos ícones a mantém (Set, quando o Pick daria outra).
     fn kept(&self) -> bool {
         self.family.as_ref().is_some_and(|family| {
-            self.fields() == self.loaded
+            self.settled() == self.loaded
                 && self.color_name() == self.loaded_name
                 && family.variants.iter().any(|v| v.theme == self.loaded_theme)
         })
@@ -394,13 +453,14 @@ impl Choice {
                 let untouched = self.loaded.family.as_deref() == Some(family.name.as_str())
                     && self.loaded.style == self.style
                     && self.loaded.color == self.color;
-                if untouched && !self.loaded_theme.is_empty() {
+                // Só o tema que existe: um carregado sem a pasta não vai (o Aplicar o recusaria, com as seções junto)
+                if untouched && family.variants.iter().any(|v| v.theme == self.loaded_theme) {
                     return Some(self.loaded_theme.clone());
                 }
                 sf::resolve(family, self.style, &self.color, "")
             }
             Some(family) => sf::resolve(family, self.style, &self.accent(), &self.color_name()),
-            None => self.other.clone(),
+            None => self.other.clone().filter(|name| self.others.iter().any(|theme| &theme.name == name)),
         }
     }
 
@@ -424,10 +484,9 @@ impl Choice {
         let auto = (!(self.auto_inferred && !self.auto && !self.loaded.auto)).then_some(self.auto);
         let light = self.wanted_light();
         match (&self.family, &self.other) {
-            (Some(family), _) if !name.is_empty() && !self.is_custom() && self.theme() == self.resolved() => Some(Action::Pick { family: family.name.clone(), style: self.style, color: name, auto, icons, light }),
-            (Some(_), _) => self.theme().map(|theme| Action::Set { theme, accent: self.accent(), color: name, auto, icons, light }),
-            (None, Some(theme)) => Some(Action::Set { theme: theme.clone(), accent: self.accent(), color: name, auto, icons, light }),
-            _ => None,
+            (Some(family), _) if !name.is_empty() && !self.is_custom() && self.theme().is_some() && self.theme() == self.resolved() => Some(Action::Pick { family: family.name.clone(), style: self.style, color: name, auto, icons, light }),
+            // Sem variante nem tema de fora instalado, o theme() é None e nada do tema vai
+            _ => self.theme().map(|theme| Action::Set { theme, accent: self.accent(), color: name, auto, icons, light }),
         }
     }
 
@@ -445,7 +504,12 @@ impl Choice {
 /// linha do erro.
 pub fn outcome(theme: &str, result: Result<Applied, Error>) -> (i32, String) {
     match result {
-        Ok(applied) if !applied.failures.is_empty() => (1, fill_one(&tr("Could not update: %s"), &applied.failures.join(", "))),
+        Ok(applied) if !applied.failures.is_empty() => {
+            // Com as notas, que dizem a causa
+            let mut lines = vec![fill_one(&tr("Could not update: %s"), &applied.failures.join(", "))];
+            lines.extend(applied.notes);
+            (1, lines.join("\n"))
+        }
         Ok(applied) if applied.notes.is_empty() => (0, fill_one(&tr("Theme: %s"), theme)),
         Ok(applied) => (0, applied.notes.join("\n")),
         Err(err) => (2, err.to_string().lines().rev().find(|l| !l.trim().is_empty()).unwrap_or_default().to_string()),
@@ -453,23 +517,34 @@ pub fn outcome(theme: &str, result: Result<Applied, Error>) -> (i32, String) {
 }
 
 /// Aplica na trava do sway-theme (fora da linha principal: reinicia a barra e grava o dconf). Devolve o
-/// tema aplicado, o código e a mensagem.
-pub fn apply(action: &Action) -> (String, i32, String) {
+/// tema aplicado ("" sem mudança de tema), o código e a mensagem. extras: as mudanças da página fora do tema, que vão
+/// junto, numa gravação e num reload só.
+pub fn apply(action: Option<&Action>, extras: &Extras) -> (String, i32, String, Extras) {
+    let Some(action) = action else {
+        let result = st::locked(|| st::apply_extras(extras)).and_then(|r| r);
+        let notes = result.as_ref().map(|applied| applied.notes.join("\n")).unwrap_or_default();
+        let retry = result.as_ref().map_or_else(|_| extras.clone(), |applied| applied.retry.clone());
+        let (code, message) = outcome("", result);
+        return (String::new(), code, if code == 0 { notes } else { message }, retry);
+    };
     match action {
-        Action::Pick { family, style, color, auto, icons, light } => match st::locked(|| st::pick(family, *style, color, *auto, icons.as_deref(), *light)).and_then(|r| r) {
+        Action::Pick { family, style, color, auto, icons, light } => match st::locked(|| st::pick_with(family, *style, color, *auto, icons.as_deref(), *light, extras)).and_then(|r| r) {
             Ok((theme, applied)) => {
+                let retry = applied.retry.clone();
                 let (code, message) = outcome(&theme, Ok(applied));
-                (theme, code, message)
+                (theme, code, message, retry)
             }
             Err(err) => {
                 let (code, message) = outcome("", Err(err));
-                (family.clone(), code, message)
+                // O erro pode ter vindo depois de gravar as seções: continuam marcadas
+                (family.clone(), code, message, extras.clone())
             }
         },
         Action::Set { theme, accent, color, auto, icons, light } => {
-            let result = st::locked(|| st::apply(theme, Some(accent), Some(color), None, *auto, icons.as_deref(), *light)).and_then(|r| r);
+            let result = st::locked(|| st::apply_with(theme, Some(accent), Some(color), None, *auto, icons.as_deref(), *light, extras)).and_then(|r| r);
+            let retry = result.as_ref().map_or_else(|_| extras.clone(), |applied| applied.retry.clone());
             let (code, message) = outcome(theme, result);
-            (theme.clone(), code, message)
+            (theme.clone(), code, message, retry)
         }
     }
 }
@@ -963,10 +1038,117 @@ mod tests {
         let ok = |notes: &[&str], failures: &[&str]| Applied {
             notes: notes.iter().map(|s| s.to_string()).collect(),
             failures: failures.iter().map(|s| s.to_string()).collect(),
+            retry: Extras::default(),
         };
         assert_eq!(outcome("T", Ok(ok(&[], &[]))), (0, "Theme: T".to_string()));
         assert_eq!(outcome("T", Ok(ok(&["a", "b"], &[]))), (0, "a\nb".to_string()));
-        assert_eq!(outcome("T", Ok(ok(&["a"], &["x", "y"]))), (1, "Could not update: x, y".to_string()));
+        assert_eq!(outcome("T", Ok(ok(&["a"], &["x", "y"]))), (1, "Could not update: x, y\na".to_string()));
         assert_eq!(outcome("T", Err(Error::Value("theme not installed: T".into()))), (2, "theme not installed: T".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::color_label;
+
+    #[test]
+    fn every_papirus_color_has_a_name_for_the_screen() {
+        // Sem catálogo, o msgid: nenhum fica com o nome colado do Papirus
+        for (name, _) in swaydesk_common::config::PAPIRUS_COLORS {
+            let label = color_label(name);
+            assert!(!["bluegrey", "darkcyan", "deeporange", "palebrown", "paleorange", "grey"].contains(&label.as_str()), "{name}: {label}");
+        }
+        assert_eq!(color_label("#1a2b3c"), "#1a2b3c");
+    }
+}
+
+#[cfg(test)]
+mod touched_tests {
+    use super::*;
+    use swaydesk_theme::families::Variant;
+
+    #[test]
+    fn only_what_the_person_changed_counts_as_touched() {
+        let mut choice = Choice::new(Vec::new(), Vec::new(), &["teal".to_string(), "blue".to_string()]);
+        choice.load("Arc-Dark", "teal", false);
+        choice.load_icons("Papirus");
+        assert!(!choice.touched());
+        choice.pick_color("blue");
+        assert!(choice.touched());
+        choice.pick_color("teal");
+        assert!(!choice.touched());
+        choice.load_icons("Papirus");
+        choice.icons = "Yaru".into();
+        assert!(choice.touched());
+        // O Claro escolhido e desfeito (o Escuro de novo) não é mudança
+        choice.load_icons("Papirus");
+        choice.loaded.style = Style::Dark;
+        choice.style = Style::Light;
+        choice.light = true;
+        assert!(choice.touched());
+        choice.style = Style::Dark;
+        assert!(!choice.touched());
+        // A cor do papel desligada e ligada de novo, com outra cor à mão no meio, também não
+        choice.light = false;
+        choice.load("Arc-Dark", "teal", true);
+        choice.set_auto(false);
+        choice.color = "blue".into();
+        choice.set_auto(true);
+        assert!(!choice.touched());
+    }
+
+    #[test]
+    fn a_choice_without_a_theme_to_send_is_held_until_a_style_exists() {
+        let variant = Variant { theme: "Mint-Y".into(), style: Style::Light, accent: Some("#199ca8".into()), color: "teal".into() };
+        let family = Family { name: "Mint-Y".into(), variants: vec![variant] };
+        let fresh = || {
+            let mut choice = Choice::new(vec![family.clone()], Vec::new(), &["teal".to_string(), "blue".to_string()]);
+            // Em uso, o escuro que a família não tem
+            choice.load("Mint-Y-Dark", "teal", false);
+            choice.load_icons("Papirus");
+            assert!(!choice.held());
+            choice
+        };
+        let mut color = fresh();
+        color.pick_color("blue");
+        assert!(color.held());
+        let mut icons = fresh();
+        icons.icons = "Yaru".into();
+        assert!(icons.held());
+        // Um estilo que existe leva tudo
+        color.icons = "Yaru".into();
+        color.style = Style::Light;
+        assert!(!color.held());
+        assert!(matches!(color.action(), Some(Action::Set { ref color, ref icons, .. } | Action::Pick { ref color, ref icons, .. }) if color == "blue" && icons.as_deref() == Some("Yaru")));
+    }
+
+    #[test]
+    fn a_style_adjusted_by_an_outside_change_is_not_a_choice() {
+        let variant = Variant { theme: "Mint-Y".into(), style: Style::Light, accent: Some("#199ca8".into()), color: "teal".into() };
+        let family = Family { name: "Mint-Y".into(), variants: vec![variant] };
+        let mut choice = Choice::new(vec![family], Vec::new(), &["teal".to_string()]);
+        // Um tema em uso cuja variante a família não tem (o Adwaita-dark sem a pasta): carrega como escuro
+        choice.load("Mint-Y-Dark", "teal", false);
+        choice.follow("Mint-Y-Dark", "teal", false);
+        assert!(!choice.touched());
+        // Nem o Aplicar tem um tema a mandar: a variante escura não existe
+        assert_eq!(choice.style, Style::Dark);
+        assert_eq!(choice.theme(), None);
+        // Nem um Pick: o Aplicar levaria "não tem versão escura" e não gravaria as seções que vão junto
+        assert_eq!(choice.action(), None);
+    }
+
+    #[test]
+    fn the_applied_variant_stays_after_the_wallpaper_switch_goes_off_and_on() {
+        let variant = |theme: &str, color: &str, accent: &str| Variant { theme: theme.into(), style: Style::Dark, accent: Some(accent.into()), color: color.into() };
+        let family = Family { name: "Mint-Y".into(), variants: vec![variant("Mint-Y-Dark-Teal", "teal", "#199ca8"), variant("Mint-Y-Dark-Blue", "blue", "#0c75de")] };
+        let mut choice = Choice::new(vec![family], Vec::new(), &["teal".to_string(), "blue".to_string()]);
+        // A variante aplicada (blue) não é a mais perto da cor do papel (teal)
+        choice.wallpaper = Some(Some("teal"));
+        choice.load("Mint-Y-Dark-Blue", "teal", true);
+        choice.set_auto(false);
+        choice.pick_color("red");
+        choice.set_auto(true);
+        assert_eq!(choice.theme().as_deref(), Some("Mint-Y-Dark-Blue"));
     }
 }

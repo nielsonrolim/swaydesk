@@ -7,7 +7,8 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use crate::choice::{Choice, Custom};
-use crate::{choice, components, cursor, effects, layout, outside, preview};
+use crate::pending::{Group, Wait};
+use crate::{choice, columns, components, cursor, effects, layout, outside, plan, preview};
 use gtk4::prelude::*;
 use gtk4::{gdk, gio, glib, pango};
 use swaydesk_common::config::{self, load_config, papirus_color, Config, PAPIRUS_COLORS};
@@ -35,6 +36,8 @@ const CSS: &str = r#"
 .theme-cards > flowboxchild { padding: 7px; }
 .theme-modes > button { padding: 8px; background-image: none; }
 .theme-columns > flowboxchild, .theme-cards { padding: 0; margin: 0; }
+/* As colunas não se clicam: sem o realce do mouse */
+.theme-columns > flowboxchild:hover, .theme-columns > flowboxchild:active { background: transparent; box-shadow: none; }
 .theme-swatches flowboxchild { padding: 2px; border-radius: 999px; }
 .theme-swatches > flowboxchild:selected:selected { background: transparent; }
 .theme-swatches.theme-auto { opacity: 0.45; }
@@ -44,6 +47,8 @@ const CSS: &str = r#"
 /// config::accent_css, que define o @accent (o mesmo provider).
 const CHOSEN_CSS: &str = "
 button.theme-link, button.theme-link label { color: @accent; }
+/* Aberto, sem o fundo de botão marcado (no Claro e no Misto ficava um cinza pesado) */
+button.theme-link:checked { background: transparent; box-shadow: none; }
 .theme-cursor button:checked { background: transparent; box-shadow: 0 0 0 2px @accent; }
 .theme-modes > button:checked:not(:disabled) { box-shadow: 0 0 0 3px @accent; border-color: transparent; }
 .theme-cards > flowboxchild:selected { box-shadow: 0 0 0 3px @accent; border-color: transparent; background-color: alpha(white, 0.05); color: inherit; }
@@ -54,7 +59,7 @@ button.theme-link, button.theme-link label { color: @accent; }
 fn swatch(name: &str) -> (gtk4::FlowBoxChild, gtk4::DrawingArea) {
     let color = papirus_color(name).unwrap_or(config::DEFAULT_ACCENT).to_string();
     let (child, area) = swatch_of(Rc::new(RefCell::new(color)));
-    let text = format!("{name} · {}", papirus_color(name).unwrap_or_default());
+    let text = format!("{} · {}", choice::color_label(name), papirus_color(name).unwrap_or_default());
     child.set_tooltip_text(Some(&text));
     // A dica é só a descrição; o nome para o leitor de tela vai à parte
     child.update_property(&[gtk4::accessible::Property::Label(&text)]);
@@ -200,6 +205,9 @@ pub(crate) struct Page {
     visible: RefCell<Vec<usize>>,
     /// O texto da lista vazia: nenhum tema instalado, ou só a busca sem resultado (empty_text)
     empty: gtk4::Label,
+    no_theme_folder: Cell<bool>,
+    /// Se algum config já foi lido (um quebrado depois não troca pelo padrão)
+    config_read: Cell<bool>,
     scroller: gtk4::ScrolledWindow,
     content: gtk4::Box,
     cards: RefCell<Vec<Card>>,
@@ -245,12 +253,14 @@ pub(crate) struct Page {
     current_icons: RefCell<String>,
     icons_model: gtk4::StringList,
     icons_dropdown: gtk4::DropDown,
-    /// O tamanho do cursor, numa seção própria que aplica ao escolher (cursor.rs)
+    /// O que as seções abaixo e o tamanho do cursor esperam do Aplicar (pending.rs)
+    wait: Rc<Wait>,
+    /// O tamanho do cursor, numa seção própria (cursor.rs)
     cursor_size: Rc<cursor::CursorSize>,
     outside: Rc<outside::OutsideApps>,
-    /// Os cantos e a opacidade dos componentes, aplicados ao mudar (components.rs)
+    /// Os cantos e a opacidade dos componentes (components.rs)
     components: Rc<components::ComponentsSection>,
-    /// Os efeitos do SwayFX, só no SwayFX, aplicados ao mudar (effects.rs)
+    /// Os efeitos do SwayFX, só no SwayFX (effects.rs)
     effects: Rc<effects::EffectsSection>,
     /// Os temas de ícones da faixa, um por nome (a busca de cada ícone usa a herança do tema)
     icon_lookups: RefCell<HashMap<String, gtk4::IconTheme>>,
@@ -306,7 +316,7 @@ fn columns() -> gtk4::FlowBox {
 fn titled(title: &str, card: &gtk4::Box) -> gtk4::Box {
     let column = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     column.set_hexpand(true);
-    column.set_valign(gtk4::Align::Start);
+    card.set_vexpand(true);
     column.append(&section(title));
     column.append(card);
     column
@@ -589,13 +599,13 @@ impl Page {
             dim(&note);
             content.append(&note);
         }
-        // Os ícones e o cursor lado a lado
-        let two = columns();
+        // Ícones e cursor, componentes e apps de fora, e os efeitos (só no SwayFX): em duas metades
+        let sections = columns::halves();
         let icons_column = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-        icons_column.set_hexpand(true);
         let icons_label = section(&tr("Icons"));
         icons_column.append(&icons_label);
         let icons_card = card();
+        icons_card.set_vexpand(true);
         let icon_samples = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         icons_card.append(&icon_samples);
         let icons_model = gtk4::StringList::new(&[]);
@@ -603,51 +613,27 @@ impl Page {
         icons_label.set_mnemonic_widget(Some(&icons_dropdown));
         icons_card.append(&icons_dropdown);
         icons_column.append(&icons_card);
-        column(&two, &icons_column);
-        let cursor_size = cursor::CursorSize::new();
-        let cursor_column = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
-        cursor_column.set_hexpand(true);
+        sections.append(&icons_column);
+        let wait = Rc::new(Wait::default());
+        let cursor_size = cursor::CursorSize::new(wait.clone());
         let cursor_card = card();
         cursor_card.append(&cursor_size.row);
-        cursor_card.append(&cursor_size.note);
-        cursor_column.append(&section(&tr("Cursor")));
-        cursor_column.append(&cursor_card);
-        column(&two, &cursor_column);
-        content.append(&two);
-        // Os componentes e os apps de fora lado a lado; os efeitos embaixo, só no SwayFX
-        let two = columns();
-        let components = components::ComponentsSection::new();
+        sections.append(&titled(&tr("Cursor"), &cursor_card));
+        let components = components::ComponentsSection::new(wait.clone());
         components.root.add_css_class("theme-card");
-        column(&two, &titled(&tr("Components"), &components.root));
-        let outside = outside::OutsideApps::new();
+        sections.append(&titled(&tr("Components"), &components.root));
+        let outside = outside::OutsideApps::new(wait.clone());
         outside.section.add_css_class("theme-card");
         let apps = titled(&tr("Outside apps"), &outside.section);
-        column(&two, &apps);
-        // Sem apps de fora, a coluna deles some, e os componentes ficam com a largura toda
+        sections.append(&apps);
+        // Sem apps de fora, a coluna deles some; os componentes ficam na metade deles
         outside.section.bind_property("visible", &apps, "visible").sync_create().build();
-        // A largura natural curta dos textos deixa os dois lado a lado; sozinhos, os componentes usam a largura
-        components.set_beside(outside.section.is_visible());
-        let (columns_two, beside) = (two.downgrade(), Rc::downgrade(&components));
-        outside.section.connect_visible_notify(move |section| {
-            if let Some(components) = beside.upgrade() {
-                components.set_beside(section.is_visible());
-            }
-            if let Some(two) = columns_two.upgrade() {
-                two.set_max_children_per_line(if section.is_visible() { 2 } else { 1 });
-            }
-        });
-        if !outside.section.is_visible() {
-            two.set_max_children_per_line(1);
-        }
-        if let Some(child) = apps.parent() {
-            apps.bind_property("visible", &child, "visible").sync_create().build();
-        }
-        content.append(&two);
-        let effects = effects::EffectsSection::new();
+        let effects = effects::EffectsSection::new(wait.clone());
         effects.root.add_css_class("theme-card");
         let effects_column = titled(&tr("SwayFX effects"), &effects.root);
         effects.root.bind_property("visible", &effects_column, "visible").sync_create().build();
-        content.append(&effects_column);
+        sections.append(&effects_column);
+        content.append(&sections);
         let summary = gtk4::Label::new(None);
         summary.set_xalign(0.0);
         summary.set_wrap(true);
@@ -696,6 +682,8 @@ impl Page {
             see_all,
             visible: RefCell::new(Vec::new()),
             empty,
+            no_theme_folder: Cell::new(false),
+            config_read: Cell::new(false),
             scroller: content_scroller,
             content,
             cards: RefCell::new(Vec::new()),
@@ -730,6 +718,7 @@ impl Page {
             current_icons: RefCell::new(String::new()),
             icons_model,
             icons_dropdown,
+            wait,
             cursor_size,
             outside,
             components,
@@ -776,6 +765,12 @@ impl Page {
 
     #[allow(deprecated)]
     fn connect(self: &Rc<Self>) {
+        // Uma escolha nas seções: o resumo, a nota dos cantos e os botões acompanham
+        let waiting = self.with(|w, ()| {
+            w.effects.update_corner_note(&w.config.borrow());
+            w.refresh(false);
+        });
+        self.wait.on_change(move || waiting(()));
         let apply = self.with(|w, ()| w.apply_selected());
         self.apply_button.connect_clicked(move |_| apply(()));
         let icons = self.with(|w, ()| w.on_icons_selected());
@@ -932,7 +927,9 @@ impl Page {
         for (at, card) in cards.iter_mut().enumerate() {
             card.at = at;
         }
-        self.empty.set_text(&empty_text(!cards.is_empty()));
+        // Só o Adwaita embutido (sem pasta de tema nenhuma) conta como nenhum instalado
+        self.no_theme_folder.set(!cards.is_empty() && !self.themes.borrow().keys().any(|name| dc::theme_installed(name)));
+        self.empty.set_text(&empty_text(!cards.is_empty() && !self.no_theme_folder.get()));
         self.see_all.set_label(&fill_one(&tr("See all (%s)"), &cards.len().to_string()));
         self.see_all.set_visible(cards.len() > layout::FIRST_THEMES);
         // A lista antes das crianças: o filtro a lê quando o cartão entra
@@ -985,7 +982,7 @@ impl Page {
         let text = self.entry.text();
         let matched: Vec<bool> = self.cards.borrow().iter().map(|c| choice::matches(&c.names, &text)).collect();
         let list = layout::shown(&matched, self.selected_card(), self.see_all.is_active(), !text.trim().is_empty());
-        self.empty.set_visible(list.is_empty());
+        self.empty.set_visible(list.is_empty() || self.no_theme_folder.get());
         if *self.visible.borrow() != list {
             *self.visible.borrow_mut() = list;
             self.themes_box.invalidate_filter();
@@ -1081,12 +1078,34 @@ impl Page {
         self.updating.set(false);
     }
 
+    fn load_sections(&self, config: &Config) {
+        self.cursor_size.load(config);
+        self.outside.load(config);
+        self.components.load(config);
+        self.effects.load(config);
+    }
+
     fn read_config(&self) {
-        let config = load_config(&config::path()).0;
+        let (config, problems) = load_config(&config::path());
+        // Um config salvo pela metade daria os padrões: com um já lido, ele continua valendo (as seções voltam a ele,
+        // para o Voltar), e a escolha espera. Sem nenhum ainda, os padrões
+        let broken = problems.iter().any(|p| p.contains("could not read"));
+        if self.config_read.get() && broken {
+            let last = self.config.borrow().clone();
+            self.load_sections(&last);
+            return;
+        }
+        self.config_read.set(!broken);
         *self.wanted.borrow_mut() = config.gtk_theme.clone();
         *self.current.borrow_mut() = dc::effective_gtk_theme(&config);
         *self.note.borrow_mut() = st::missing_note(&config);
         *self.unapplied.borrow_mut() = st::unapplied_note(&config::path());
+        // Nunca aplicado: o estilo marcado é o que a sessão mostra, não o padrão do config
+        if self.unapplied.borrow().is_some() {
+            if let Some(shown) = st::session_theme() {
+                *self.current.borrow_mut() = shown;
+            }
+        }
         // Sem o Papirus em uso, a cor mais perto do destaque, entre as que o app mostra; o destaque padrão exato
         // (que não é amostra), com o modo desligado, carrega como nenhuma ("")
         let folders = st::folder_color(&config).unwrap_or_else(|| sp::nearest_color(&config.accent, &self.colors));
@@ -1105,10 +1124,7 @@ impl Page {
         });
         *self.current_icons.borrow_mut() = it::entry_of(&dc::installed_icon_theme(&config)).to_string();
         self.accent_provider.load_from_string(&format!("{}{CHOSEN_CSS}", config::accent_css(&config::palette(&config))));
-        self.cursor_size.load(&config);
-        self.outside.load(&config);
-        self.components.load(&config);
-        self.effects.load(&config);
+        self.load_sections(&config);
         // Sem a chave no config, o interruptor desligado e intocado não grava o false no Aplicar
         self.choice.borrow_mut().auto_inferred = !config.accent_auto_set;
         *self.config.borrow_mut() = config;
@@ -1334,14 +1350,13 @@ impl Page {
         self.refresh(false);
     }
 
-    /// A escolha é o tema, a cor e o modo em uso. O destaque não entra: um que não é cor do Papirus (o padrão do
-    /// config) deixaria o Aplicar e o Voltar ativos sem nenhuma mudança escolhida. Com o modo, nem a cor: ela vem
-    /// do papel de parede.
+    /// Nada a aplicar: o tema em uso e nada esperando nas seções.
     fn applied(&self) -> bool {
-        let auto = self.current_auto.get();
-        let color = if auto { String::new() } else { self.current_color.borrow().clone() };
-        (Some(self.wanted.borrow().clone()), color, auto, self.current_icons.borrow().clone()) == self.choice.borrow().key()
-            && self.choice.borrow().wanted_light().is_none()
+        self.theme_applied() && self.wait.pending.borrow().is_empty()
+    }
+
+    fn theme_applied(&self) -> bool {
+        plan::theme_applied(&self.choice.borrow(), &self.wanted.borrow(), &self.current_color.borrow(), self.current_auto.get(), &self.current_icons.borrow())
     }
 
     /// Uma mudança de fora (terminal, config editado). Se a escolha era a aplicada, ela acompanha: senão
@@ -1353,7 +1368,7 @@ impl Page {
         if self.applying.get() {
             return; // o fim da aplicação passa por aqui
         }
-        self.sync(self.applied());
+        self.sync(self.theme_applied());
     }
 
     /// Relê o config e põe a janela de acordo. follow: a escolha passa a ser a aplicada.
@@ -1394,6 +1409,8 @@ impl Page {
 
     #[allow(deprecated)]
     fn revert(&self) {
+        self.wait.pending.borrow_mut().clear();
+        self.read_config(); // os controles das seções voltam ao que está em uso
         self.load_choice();
         self.clear_partial_hex();
         self.info.set_visible(false);
@@ -1551,19 +1568,39 @@ impl Page {
         let papirus_icons = sp::is_papirus(&icons);
         let icons_label = self.icons_display(&icons);
         // O "?" (nenhum tema escolhido, ou nenhum tema de ícones) é só interno: o resumo diz "(none)"
-        let folders = (self.papirus.get() && papirus_icons).then_some(color.as_str());
+        let folder_label = choice::color_label(&color);
+        let folders = (self.papirus.get() && papirus_icons).then_some(folder_label.as_str());
         let mut parts = st::summary_parts(theme.as_deref(), Some(icons_label.as_str()).filter(|_| icons != "?"), folders);
-        if let Some(new) = layout::new_accent(&self.config.borrow().accent, &accent, self.applied()) {
+        if let Some(new) = layout::new_accent(&self.config.borrow().accent, &accent, self.theme_applied()) {
             parts.push(fill_one(&tr("accent %s"), new));
         }
+        // O que as seções esperam, também no resumo: quem fecha a janela sabe que havia pendência
+        let mut sections = Vec::new();
+        {
+            let pending = self.wait.pending.borrow();
+            for (group, name) in [(Group::Component, tr("Components")), (Group::App, tr("Outside apps")), (Group::Effect, tr("SwayFX effects"))] {
+                let count = pending.count(group);
+                if count > 0 {
+                    sections.push(format!("{name} ({count})"));
+                }
+            }
+            if pending.count(Group::Cursor) > 0 {
+                sections.push(fill_one(&tr("cursor %s px"), pending.value(Group::Cursor, "cursor_size").unwrap_or_default()));
+            }
+        }
+        let (parts, held) = plan::summary(&self.choice.borrow(), self.theme_applied(), parts, sections);
         let folders_note = (self.papirus.get() && !papirus_icons && icons != "?")
             .then(|| fill_one(&tr("The folders of %s don't change color: the color changes the accent only."), &icons_label));
         self.folders_note.set_visible(folders_note.is_some());
         self.folders_note.set_text(folders_note.as_deref().unwrap_or(""));
-        self.summary.set_markup(&format!("<b>{}</b> {}", glib::markup_escape_text(&tr("Will apply:")), glib::markup_escape_text(&parts.join(" · "))));
+        let mut markup = format!("<b>{}</b> {}", glib::markup_escape_text(&tr("Will apply:")), glib::markup_escape_text(&parts.join(" · ")));
+        if let Some(reason) = &held {
+            markup = format!("{markup}\n{}", glib::markup_escape_text(reason));
+        }
+        self.summary.set_markup(&markup);
         // No destaque padrão, o aviso de variante fala do hex, não da amostra mais perto
         // A cor padrão e a própria não são amostras: o hex
-        let hint_color = if default_accent || is_custom { accent.clone() } else { color.clone() };
+        let hint_color = if default_accent || is_custom { accent.clone() } else { choice::color_label(&color) };
         // As pastas só pegam a cor com o Papirus instalado e em uso (a mesma condição do "pastas" do resumo)
         // Com a cor própria, as pastas ficam na cor delas: a dica não diz que elas pegam a exata
         let folders = self.papirus.get() && papirus_icons && !is_custom;
@@ -1646,14 +1683,14 @@ impl Page {
     }
 
     fn update_buttons(&self) {
-        let applied = self.applied();
         let partial = self.partial_hex();
         self.hex_note.set_visible(partial);
         let invalid = if partial { gtk4::AccessibleInvalidState::True } else { gtk4::AccessibleInvalidState::False };
         self.hex.update_state(&[gtk4::accessible::State::Invalid(invalid)]);
-        let ready = !partial && !self.applying.get() && self.choice.borrow().theme().is_some() && !applied;
-        self.apply_button.set_sensitive(ready);
-        self.revert_button.set_sensitive(!self.applying.get() && !applied);
+        let pending = !self.wait.pending.borrow().is_empty();
+        let (apply, revert) = plan::buttons(&self.choice.borrow(), self.theme_applied(), pending, partial, self.applying.get());
+        self.apply_button.set_sensitive(apply);
+        self.revert_button.set_sensitive(revert);
     }
 
     fn on_card_selected(&self) {
@@ -1782,42 +1819,78 @@ impl Page {
     }
 
     fn apply_selected(&self) {
-        let action = self.choice.borrow().action();
-        let theme = self.choice.borrow().theme();
-        let (Some(action), Some(name)) = (action, theme) else { return };
         if self.applying.get() || self.applied() || self.partial_hex() {
             return;
         }
-        self.applying.set(true);
+        // O tema só vai se mudou; das seções, só as chaves mudadas
+        let pending = !self.wait.pending.borrow().is_empty();
+        let action = plan::action(&self.choice.borrow(), self.theme_applied(), pending);
+        let name = action.as_ref().and_then(|_| self.choice.borrow().theme()).unwrap_or_default();
+        let extras = self.wait.pending.borrow().extras();
+        let sent = extras.clone();
+        if action.is_none() && extras.is_empty() {
+            return;
+        }
+        self.set_applying(true);
         self.spinner.start();
         self.update_buttons();
         for (_, _, button) in &self.style_buttons {
             button.set_sensitive(false);
         }
+        let text = if name.is_empty() { tr("Applying the changes...") } else { fill_one(&tr("Applying %s..."), &name) };
         #[allow(deprecated)]
-        self.show_info(gtk4::MessageType::Info, &fill_one(&tr("Applying %s..."), &name), false);
+        self.show_info(gtk4::MessageType::Info, &text, false);
         let me = self.me.clone();
+        // Fechar a janela no meio não mata o trabalho: o aplicativo fica até o fim dele
+        let hold = gio::Application::default().map(|app| app.hold());
         glib::MainContext::default().spawn_local(async move {
-            let result = gio::spawn_blocking(move || choice::apply(&action)).await;
+            let result = gio::spawn_blocking(move || choice::apply(action.as_ref(), &extras)).await;
+            drop(hold);
             let Some(w) = me.upgrade() else { return };
             match result {
-                // 1: o tema foi aplicado, mas algum programa não acompanhou; 2: nada mudou, e a escolha fica
-                // para tentar de novo. Sempre relê: uma mudança de fora durante a aplicação foi ignorada
-                Ok((_, code, message)) => w.finish(&name, code == 0, &message, code != 2),
-                Err(_) => w.finish(&name, false, &fill_one(&tr("Could not update: %s"), &name), false),
+                // 1: aplicado, mas algum programa não acompanhou; 2: nada mudou, e a escolha fica para tentar de
+                // novo. Sempre relê: uma mudança de fora durante a aplicação foi ignorada
+                Ok((_, code, message, retry)) => {
+                    w.finish(&name, code == 0, &message, code != 2);
+                    // O que foi mandado sai; o que não valeu continua marcado, com o Aplicar ativo
+                    w.wait.pending.borrow_mut().settle(&sent, &retry);
+                    w.read_config();
+                    w.refresh(false);
+                }
+                Err(_) => w.finish(&name, false, &fill_one(&tr("Could not update: %s"), if name.is_empty() { "config.toml" } else { &name }), false),
             }
         });
     }
 
+    /// Durante o Aplicar, as seções não aceitam escolha: a que desfizesse a que está indo se perderia.
+    fn set_applying(&self, applying: bool) {
+        self.applying.set(applying);
+        for widget in [self.cursor_size.row.upcast_ref::<gtk4::Widget>(), self.components.root.upcast_ref(), self.outside.section.upcast_ref(), self.effects.root.upcast_ref()] {
+            widget.set_sensitive(!applying);
+        }
+    }
+
     #[allow(deprecated)]
     fn finish(&self, name: &str, ok: bool, message: &str, follow: bool) {
-        self.applying.set(false);
+        self.set_applying(false);
         self.spinner.stop();
-        self.sync(follow);
+        // Uma escolha que esperou fica na tela, e o aviso não a dá por aplicada
+        self.sync(follow && !self.choice.borrow().held());
+        let held = plan::summary(&self.choice.borrow(), self.theme_applied(), Vec::new(), Vec::new()).1;
+        let message = match held {
+            Some(reason) if ok => format!("{message}\n{reason}").trim_start().to_string(),
+            _ => message.to_string(),
+        };
+        let message = message.as_str();
         if ok {
             // Mais de uma nota (um aviso do gtk.css, os ícones): fica até a pessoa fechar. O do gtk.css também fica
             // à vista embaixo das amostras
-            self.show_info(gtk4::MessageType::Info, &fill(&tr("%(theme)s applied. %(message)s"), &[("theme", name), ("message", message)]), !message.contains('\n'));
+            let text = if name.is_empty() {
+                fill_one(&tr("Changes applied. %s"), message).trim_end().to_string()
+            } else {
+                fill(&tr("%(theme)s applied. %(message)s"), &[("theme", name), ("message", message)])
+            };
+            self.show_info(gtk4::MessageType::Info, &text, !message.contains('\n'));
         } else {
             self.show_info(gtk4::MessageType::Warning, message, false);
         }
@@ -1855,7 +1928,7 @@ const SUGGESTED_THEME_PACKAGE: &str = "gnome-themes-extra";
 /// O texto da lista de temas sem nenhuma linha: com temas, é a busca que não achou nada; sem nenhum, diz o que
 /// instalar. O pacote do app depende do gnome-themes-extra no Arch e o recomenda no Debian e no Ubuntu: a lista
 /// fica sem temas com ele removido, ou instalado sem os Recommends
-fn empty_text(any_theme: bool) -> String {
+pub(crate) fn empty_text(any_theme: bool) -> String {
     if any_theme {
         tr("No theme found")
     } else {
@@ -1866,7 +1939,7 @@ fn empty_text(any_theme: bool) -> String {
 /// O que a amostra ao lado do interruptor mostra: a cor do papel ou por que vale o destaque padrão.
 fn auto_note(wallpaper: Option<Option<&'static str>>) -> String {
     match wallpaper {
-        Some(Some(name)) => format!("{name} · {}", papirus_color(name).unwrap_or_default()),
+        Some(Some(name)) => format!("{} · {}", choice::color_label(name), papirus_color(name).unwrap_or_default()),
         Some(None) => fill_one(&tr("The wallpaper has no color: the default accent %s"), config::DEFAULT_ACCENT),
         None => fill_one(&tr("Wallpaper not found or not readable: %s"), &wa::wallpaper().display().to_string()),
     }

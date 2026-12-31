@@ -1,34 +1,23 @@
-//! O tamanho do cursor: uma lista com os tamanhos que o tema do cursor tem (lidos do left_ptr dele), aplicada ao
-//! escolher, sem o botão Aplicar, pelo mesmo apply_cursor_size do `sway-theme cursor`. Fica fora da escolha do tema
-//! (choice.rs): o tamanho não depende dela, e a trava do sway-theme põe as duas aplicações em fila.
+//! O tamanho do cursor: uma lista com os tamanhos que o tema do cursor tem (lidos do left_ptr dele). A escolha espera
+//! o Aplicar da página (pending.rs) e fica fora da escolha do tema (choice.rs): o tamanho não depende dela.
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk4::prelude::*;
-use gtk4::{gio, glib};
-use swaydesk_common::config::{self, load_config, Config};
+use swaydesk_common::config::Config;
 use swaydesk_common::cursor::{closest_size, theme_sizes};
 use swaydesk_common::i18n::tr;
 use swaydesk_theme::fill_one;
-use swaydesk_theme::themes as st;
 
-/// O texto da aplicação: as notas, ou o que não mudou.
-fn message(result: Result<st::Applied, swaydesk_theme::Error>) -> (bool, String) {
-    match result {
-        Ok(applied) if applied.failures.is_empty() => (true, applied.notes.join("\n")),
-        Ok(applied) => (false, fill_one(&tr("Could not update: %s"), &applied.failures.join(", "))),
-        Err(err) => (false, err.to_string()),
-    }
-}
+use crate::pending::{Group, Wait};
 
 pub struct CursorSize {
     pub row: gtk4::FlowBox,
-    pub note: gtk4::Label,
+    wait: Rc<Wait>,
     buttons: RefCell<Vec<gtk4::ToggleButton>>,
     sizes: RefCell<Vec<u32>>,
     /// Enchendo a lista (o load): a troca da seleção não é uma escolha
     updating: Cell<bool>,
-    applying: Cell<bool>,
 }
 
 /// A seta no tamanho: a ponta em cima, como a do cursor.
@@ -54,7 +43,7 @@ fn arrow(size: u32) -> gtk4::DrawingArea {
 }
 
 impl CursorSize {
-    pub fn new() -> Rc<CursorSize> {
+    pub fn new(wait: Rc<Wait>) -> Rc<CursorSize> {
         let row = gtk4::FlowBox::new();
         row.set_selection_mode(gtk4::SelectionMode::None);
         row.set_homogeneous(true);
@@ -64,29 +53,21 @@ impl CursorSize {
         row.set_row_spacing(4);
         row.add_css_class("theme-cursor");
         row.update_property(&[gtk4::accessible::Property::Label(&tr("Cursor size"))]);
-        let note = gtk4::Label::new(None);
-        note.set_xalign(0.0);
-        note.set_wrap(true);
-        note.set_visible(false);
-        note.add_css_class("dim-label");
         Rc::new(CursorSize {
             row,
-            note,
+            wait,
             buttons: RefCell::new(Vec::new()),
             sizes: RefCell::new(Vec::new()),
             updating: Cell::new(false),
-            applying: Cell::new(false),
         })
     }
 
-    /// Os tamanhos do tema instalado, com o do config selecionado (ou o mais perto, o que o Xcursor mostra). Enquanto
-    /// aplica, nada: o fim da aplicação recarrega com o tamanho que ficou.
+    /// Os tamanhos do tema instalado, com o escolhido selecionado ou, sem escolha, o do config (ou o mais perto, o
+    /// que o Xcursor mostra).
     pub fn load(self: &Rc<Self>, config: &Config) {
-        if self.applying.get() {
-            return;
-        }
         let sizes = theme_sizes(&config.cursor_theme);
-        let current = closest_size(&sizes, config.cursor_size);
+        self.wait.pending.borrow_mut().sync(Group::Cursor, &[("cursor_size", closest_size(&sizes, config.cursor_size).to_string())]);
+        let current = self.wait.value(Group::Cursor, "cursor_size").parse::<u32>().unwrap_or_default();
         self.updating.set(true);
         if *self.sizes.borrow() != sizes {
             while let Some(child) = self.row.first_child() {
@@ -125,27 +106,9 @@ impl CursorSize {
         self.updating.set(false);
     }
 
-    fn on_selected(self: &Rc<Self>, size: u32) {
-        if self.updating.get() || self.applying.get() {
-            return;
+    fn on_selected(&self, size: u32) {
+        if !self.updating.get() {
+            self.wait.want(Group::Cursor, "cursor_size", &size.to_string());
         }
-        self.applying.set(true);
-        self.row.set_sensitive(false);
-        let me = Rc::downgrade(self);
-        glib::MainContext::default().spawn_local(async move {
-            let result = gio::spawn_blocking(move || message(st::locked(|| st::apply_cursor_size(size)).and_then(|r| r))).await;
-            let Some(me) = me.upgrade() else { return };
-            let (_, text) = result.unwrap_or_else(|_| (false, fill_one(&tr("Could not update: %s"), &tr("Cursor size"))));
-            me.note.set_text(&text);
-            me.note.set_visible(!text.is_empty());
-            me.applying.set(false);
-            // A lista volta ao tamanho do config: o aplicado ou, se falhou, o de antes. Um config que não se lê daria o
-            // padrão, que não é o de ninguém: aí a lista fica como está
-            let (config, problems) = load_config(&config::path());
-            if !problems.iter().any(|p| p.contains("could not read")) {
-                me.load(&config);
-            }
-            me.row.set_sensitive(true);
-        });
     }
 }

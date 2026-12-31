@@ -247,6 +247,15 @@ fn main() -> ExitCode {
             Some(current) => current,
             None => {
                 let created = Window::new(app);
+                // Fechada com o Aplicar da Aparência rodando, o processo segue até o fim: abrir de novo faz outra janela
+                let slot = Rc::downgrade(&window);
+                // No close_request: o slot segura a janela, e o destroy não chegaria
+                created.window.connect_close_request(move |_| {
+                    if let Some(slot) = slot.upgrade() {
+                        slot.borrow_mut().take();
+                    }
+                    glib::Propagation::Proceed
+                });
                 *window.borrow_mut() = Some(Rc::clone(&created));
                 created
             }

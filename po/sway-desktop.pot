@@ -4182,6 +4182,90 @@ msgstr ""
 msgid "More options in Sway Tweaks"
 msgstr ""
 
+#: rust/theme-app/src/choice.rs
+msgid "black"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "blue"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "blue gray"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "brown"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "carmine"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "cyan"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "dark cyan"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "deep orange"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "green"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "gray"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "indigo"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "magenta"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "orange"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "pale brown"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "pale orange"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "pink"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "red"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "teal"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "violet"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "white"
+msgstr ""
+
+#: rust/theme-app/src/choice.rs
+msgid "yellow"
+msgstr ""
+
 #: rust/theme-app/src/components.rs
 msgid "Square corners"
 msgstr ""
@@ -4196,10 +4280,6 @@ msgstr ""
 
 #: rust/theme-app/src/components.rs
 msgid "On SwayFX, with the blur behind the bar, dock and popups on, what is behind shows blurred. The login and lock screens keep their opacity."
-msgstr ""
-
-#: rust/theme-app/src/components.rs rust/theme-app/src/page.rs
-msgid "Components"
 msgstr ""
 
 #: rust/theme-app/src/effects.rs
@@ -4232,10 +4312,6 @@ msgstr ""
 
 #: rust/theme-app/src/effects.rs
 msgid "With square corners, the default %s counts as 0"
-msgstr ""
-
-#: rust/theme-app/src/effects.rs rust/theme-app/src/page.rs
-msgid "SwayFX effects"
 msgstr ""
 
 #: rust/theme-app/src/outside.rs
@@ -4287,6 +4363,14 @@ msgid "Cursor"
 msgstr ""
 
 #: rust/theme-app/src/page.rs
+msgid "Components"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "SwayFX effects"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
 msgid "See all (%s)"
 msgstr ""
 
@@ -4296,6 +4380,26 @@ msgstr ""
 
 #: rust/theme-app/src/page.rs
 msgid "accent %s"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "cursor %s px"
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Applying the changes..."
+msgstr ""
+
+#: rust/theme-app/src/page.rs
+msgid "Changes applied. %s"
+msgstr ""
+
+#: rust/theme-app/src/plan.rs
+msgid "Not applied: %(theme)s has no %(style)s version. Choose another style or theme."
+msgstr ""
+
+#: rust/theme-app/src/plan.rs
+msgid "Not applied: %s is not installed. Choose another theme."
 msgstr ""
 
 #: rust/theme-app/src/preview.rs
@@ -4409,6 +4513,10 @@ msgid "System keyboard (%s): written again at each login. Choose another one in 
 msgstr ""
 
 #: rust/theme/src/themes.rs
+msgid "%s is not installed"
+msgstr ""
+
+#: rust/theme/src/themes.rs
 msgid "WezTerm: to use the theme's colors, put this in %(file)s, which is missing or empty."
 msgstr ""
 
@@ -4434,6 +4542,10 @@ msgstr ""
 
 #: rust/theme/src/themes.rs
 msgid "Some open apps may need to be reopened"
+msgstr ""
+
+#: rust/theme/src/themes.rs
+msgid "Sway did not reload its configuration"
 msgstr ""
 
 #: rust/ui/src/layouts.rs

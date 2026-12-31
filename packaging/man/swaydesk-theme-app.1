@@ -14,8 +14,12 @@ The themes are cards, the one in use first; "See all" shows the others and the s
 .PP
 The Icons card has samples of the icons and a list of the icon themes that can be chosen (Papirus is one entry that follows the style). Changing it applies only the icons with Apply; the Papirus folder color only exists with Papirus, and with other icons the color changes the accent only.
 .PP
-The Cursor card has the sizes the cursor theme has. Choosing one applies it at once, without
-Apply, as swaydesk\-theme cursor does: GTK 4 and Qt 6 apps follow at once, older ones when they open again.
+The Cursor card has the sizes the cursor theme has. Apply saves the choice, as swaydesk\-theme cursor does: GTK 4 and Qt 6
+apps follow at once, older ones when they open again.
+.PP
+Everything on the page waits for Apply, also the cursor size, the Components, the Outside apps and the SwayFX effects. The
+"Will apply" line counts the pending changes; going back to the theme in use or closing the window drops them. Apply writes
+only the changed keys and reloads at most once, and it finishes even if the window is closed while it runs.
 .PP
 The session runs it under the name sway\-theme\-app (a link in the package's helper directory to /usr/bin/swaydesk\-theme\-app); the process name is sway\-theme\-app too.
 .SH OPTIONS
