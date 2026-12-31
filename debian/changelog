@@ -5,6 +5,9 @@ swaydesk (0.2.6-1) UNRELEASED; urgency=medium
     longer after it. swaydesk-click-catcher doesn't use GTK any more.
   * The launcher follows component_opacity, like the other components. That
     key and corners, changed by hand, apply the next time it opens.
+  * A write to ~/.config/sway/config.d that is interrupted no longer leaves a
+    file that Sway loads over the right one. Leftovers of earlier versions go
+    away at the next login or save.
 
  -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Mon, 28 Dec 2026 10:20:00 -0300
 

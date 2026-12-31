@@ -953,13 +953,16 @@ pub fn sync_gtk_css(base: &Path, colors: &Palette, others: &[String]) -> std::io
     Ok(kept)
 }
 
-/// Troca o caminho de uma vez, sem escrever através de um link para o repositório.
+/// Troca o caminho de uma vez, sem escrever através de um link para o repositório. No config.d do Sway, tira antes as
+/// sobras de gravações que caíram no meio.
 pub fn write_file(file: &Path, content: &str) -> std::io::Result<()> {
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
+        if parent.ends_with("sway/config.d") {
+            swaydesk_common::sway_conf::clear_leftovers(parent);
+        }
     }
-    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let tmp = file.with_file_name(format!("{name}.tmp.{}", std::process::id()));
+    let tmp = swaydesk_common::sway_conf::temporary(file);
     let result = std::fs::write(&tmp, content).and_then(|_| std::fs::rename(&tmp, file));
     let _ = std::fs::remove_file(&tmp);
     result

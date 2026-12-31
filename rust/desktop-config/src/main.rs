@@ -270,6 +270,8 @@ fn main() -> ExitCode {
         for message in swaydesk_common::dirs::migrate() {
             eprintln!("{PROGRAM}: {message}");
         }
+        // Antes de o Sway ler o config.d
+        swaydesk_common::sway_conf::clear_leftovers(&dc::config_home().join("sway/config.d"));
         if args[0] == "migrate" {
             return ExitCode::SUCCESS;
         }

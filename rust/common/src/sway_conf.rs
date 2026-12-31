@@ -22,6 +22,77 @@ pub fn config_d_file_from(xdg: Option<&OsStr>, home: Option<&OsStr>, name: &str)
     base.join("sway").join("config.d").join(name)
 }
 
+/// O temporário de uma gravação, ao lado do arquivo (o rename troca de uma vez). O ponto no começo o tira do
+/// `include ~/.config/sway/config.d/*`: o glob do Sway não vê os ocultos, e a sobra de uma gravação interrompida não
+/// vale nada. O temporary do desktop_config.py.
+pub fn temporary(file: &Path) -> PathBuf {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    file.with_file_name(format!(".{name}.{}.tmp", std::process::id()))
+}
+
+/// Os que o [`save`] grava e os do gerador (o write_file do desktop.rs e do desktop_config.py): até a 0.2.5, cada um
+/// tinha o seu nome de temporário, que o Sway lia.
+const SAVED: [&str; 2] = ["80-input.conf", "90-displays.conf"];
+const GENERATED: [&str; 5] = ["00-accent.conf", "00-cursor.conf", "00-font.conf", "00-keys.conf", "10-effects.conf"];
+
+/// O PID de quem gravava, se `name` é exatamente um temporário nosso: `.<arquivo>.<pid>.tmp`, ou os de até a 0.2.5,
+/// `<arquivo>.<pid>.tmp` (SAVED) e `<arquivo>.tmp.<pid>` (GENERATED).
+fn leftover_pid(name: &str) -> Option<i32> {
+    let pid = if let Some((file, pid)) = name.strip_suffix(".tmp").and_then(|rest| rest.rsplit_once('.')) {
+        let known = match file.strip_prefix('.') {
+            Some(file) => SAVED.contains(&file) || GENERATED.contains(&file),
+            None => SAVED.contains(&file),
+        };
+        known.then_some(pid)?
+    } else {
+        let (file, pid) = name.split_once(".tmp.")?;
+        GENERATED.contains(&file).then_some(pid)?
+    };
+    let digits = !pid.starts_with('0') && pid.bytes().all(|b| b.is_ascii_digit());
+    pid.parse().ok().filter(|_| digits)
+}
+
+/// Há quantos segundos o processo (ou a thread) começou, pelo campo 22 do /proc/<pid>/stat.
+fn process_age(pid: i32) -> Option<f64> {
+    // Em bytes: o nome do processo, cortado em 15, pode acabar no meio de uma letra
+    let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
+    let ticks: f64 = String::from_utf8_lossy(&stat).rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
+    let uptime: f64 = std::fs::read_to_string("/proc/uptime").ok()?.split_whitespace().next()?.parse().ok()?;
+    // SAFETY: só lê uma constante do sistema
+    Some(uptime - ticks / unsafe { libc::sysconf(libc::_SC_CLK_TCK) } as f64)
+}
+
+/// Quem gravava a sobra ainda roda. Um PID que já é de outro usuário (EPERM), ou de um processo mais novo que o arquivo,
+/// foi reaproveitado (comum depois de reiniciar): quem grava aqui é o dono, e já rodava ao gravar. Uma data no futuro (o
+/// relógio atrasado depois de reiniciar) também não é de quem grava agora.
+fn writer_alive(pid: i32, file: &std::fs::Metadata) -> bool {
+    // SAFETY: o sinal 0 só confere se o processo existe
+    if unsafe { libc::kill(pid, 0) } != 0 {
+        return false;
+    }
+    let age = file.modified().ok().map(|at| match at.elapsed() {
+        Ok(past) => past.as_secs_f64(),
+        Err(future) => -future.duration().as_secs_f64(),
+    });
+    match (age, process_age(pid)) {
+        (Some(age), Some(running)) => (-2.0..=running + 2.0).contains(&age),
+        _ => true,
+    }
+}
+
+/// Apaga do `config.d` as sobras de gravações nossas que caíram no meio: só arquivos comuns, com o nome exato de um
+/// temporário nosso e quem gravava já morto. O clear_leftovers do desktop_config.py.
+pub fn clear_leftovers(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let Some(pid) = entry.file_name().to_str().and_then(leftover_pid) else { continue };
+        // Sem seguir um link
+        if entry.metadata().is_ok_and(|meta| meta.is_file() && !writer_alive(pid, &meta)) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Recusa um `config.d` (`dir`), um `sway` ou uma pasta de config que é link para dentro de um repositório git: nos
 /// dotfiles, um `config.d` ligado ao repositório deixaria o arquivo gerado dentro dele. Um link mais acima (o `/home → /var/home` do Silverblue, uma pasta pessoal noutro
 /// disco) e uma pasta pessoal que é ela mesma um repositório são do usuário: grava.
@@ -56,7 +127,8 @@ pub fn save(file: &Path, text: &str) -> std::io::Result<()> {
     if std::fs::metadata(file).is_ok_and(|meta| meta.permissions().readonly()) {
         return Err(std::io::Error::other(format!("{} is read-only: not replacing it", file.display())));
     }
-    let tmp = file.with_extension(format!("conf.{}.tmp", std::process::id()));
+    clear_leftovers(dir);
+    let tmp = temporary(file);
     let result = (|| {
         let mut out = std::fs::File::create(&tmp)?;
         std::io::Write::write_all(&mut out, text.as_bytes())?;
@@ -171,6 +243,88 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "two\n");
         let names: Vec<_> = std::fs::read_dir(file.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, vec![std::ffi::OsString::from("80-input.conf")], "no temporary left behind");
+    }
+
+    #[test]
+    fn only_our_leftovers_of_dead_writers_are_cleared() {
+        let dir = temp("leftovers");
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        let dead = child.id();
+        child.wait().unwrap();
+        let alive = std::process::id();
+        let ours = [
+            format!("80-input.conf.{dead}.tmp"),
+            format!("90-displays.conf.{dead}.tmp"),
+            format!("00-keys.conf.tmp.{dead}"),
+            format!("10-effects.conf.tmp.{dead}"),
+            format!(".80-input.conf.{dead}.tmp"),
+            format!(".00-accent.conf.{dead}.tmp"),
+        ];
+        let mut kept = vec![
+            // Alguém ainda grava
+            format!("80-input.conf.{alive}.tmp"),
+            format!("00-keys.conf.tmp.{alive}"),
+            format!(".80-input.conf.{alive}.tmp"),
+            // Do usuário, ou de outro programa
+            format!("50-mine.conf.{dead}.tmp"),
+            format!("99-local.conf.{dead}.tmp"),
+            format!("99-local.conf.tmp.{dead}"),
+            format!(".50-mine.conf.{dead}.tmp"),
+            format!("80-input.conf.{dead}.tmp.bak"),
+            format!("00-keys.conf.{dead}.tmp"),
+            format!("80-input.conf.tmp.{dead}"),
+            format!("x80-input.conf.{dead}.tmp"),
+            format!("80-input.conf.0{dead}.tmp"),
+            format!("80-input.conf.+{dead}.tmp"),
+        ];
+        kept.extend(["80-input.conf", "80-input.conf.tmp", "80-input.conf..tmp", "80-input.conf.x.tmp", "80-input.conf.0.tmp",
+            "80-input.conf.-1.tmp", "80-input.conf.99999999999.tmp", "80-input.conf.bak"].map(str::to_string));
+        for name in ours.iter().chain(&kept) {
+            std::fs::write(dir.0.join(name), "x\n").unwrap();
+        }
+        // Um link e uma pasta com o nome de uma sobra não são nossos
+        let (link, folder) = (format!("90-displays.conf.{dead}0.tmp"), format!("00-font.conf.tmp.{dead}"));
+        let _ = std::fs::remove_file(dir.0.join(&link));
+        std::os::unix::fs::symlink("80-input.conf", dir.0.join(&link)).unwrap();
+        std::fs::create_dir(dir.0.join(&folder)).unwrap();
+        kept.extend([link, folder]);
+        clear_leftovers(&dir.0);
+        let mut left: Vec<_> =
+            std::fs::read_dir(&dir.0).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        kept.sort();
+        assert_eq!(left, kept);
+        clear_leftovers(&dir.0.join("missing"));
+        // Um arquivo mais velho que o processo com aquele PID, ou com data no futuro: o número foi reaproveitado
+        let reused = dir.0.join(format!("80-input.conf.{alive}.tmp"));
+        let (now, day) = (std::time::SystemTime::now(), std::time::Duration::from_secs(86400));
+        for date in [now - day, now + day] {
+            std::fs::File::create(&reused).unwrap().set_modified(date).unwrap();
+            clear_leftovers(&dir.0);
+            assert!(!reused.exists());
+        }
+        assert!(dir.0.join(format!(".80-input.conf.{alive}.tmp")).exists());
+    }
+
+    #[test]
+    fn the_age_of_a_process_with_a_name_cut_in_the_middle_of_a_letter() {
+        let (told, name) = std::sync::mpsc::channel();
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::spawn(move || {
+            // SAFETY: um nome que acaba em 0, e o número desta thread
+            let tid = unsafe {
+                libc::prctl(libc::PR_SET_NAME, b"configura\xc3\0".as_ptr());
+                libc::syscall(libc::SYS_gettid) as i32
+            };
+            told.send(tid).unwrap();
+            let _ = wait.recv();
+        });
+        let tid = name.recv().unwrap();
+        assert!(String::from_utf8(std::fs::read(format!("/proc/{tid}/stat")).unwrap()).is_err());
+        assert!(process_age(tid).is_some_and(|age| (-1.0..3600.0).contains(&age)));
+        drop(done);
+        thread.join().unwrap();
+        assert_eq!(process_age(i32::MAX), None);
     }
 
     #[test]

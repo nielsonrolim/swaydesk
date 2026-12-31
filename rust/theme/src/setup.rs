@@ -330,10 +330,12 @@ fn take_block_out(home: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Os arquivos do `~/.config/sway/config.d`, na ordem do `include` (a do nome), para saber o teclado da sessão.
+/// Os arquivos do `~/.config/sway/config.d`, na ordem do `include` (a do nome, sem os ocultos), para saber o teclado da
+/// sessão.
 fn sway_confs(home: &Path) -> Vec<String> {
     let dir = home.join(".config/sway/config.d");
     let mut names: Vec<PathBuf> = std::fs::read_dir(&dir).map(|e| e.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+    names.retain(|p| !p.file_name().is_some_and(|n| n.as_encoded_bytes().starts_with(b".")));
     names.sort();
     names.iter().filter_map(|p| std::fs::read_to_string(p).ok()).collect()
 }

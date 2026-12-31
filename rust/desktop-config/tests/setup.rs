@@ -229,6 +229,32 @@ fn the_rename_notice_is_sent_once_after_the_setup() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+// A sobra de uma gravação que caiu no meio não vale para a sessão: a antiga, que o Sway leria, some antes dele; a de
+// quem ainda grava é oculta, e o teclado da sessão (o ~/.XCompose do US internacional) não sai dela
+#[test]
+fn the_login_clears_the_leftovers_of_an_interrupted_save() {
+    let dir = tempdir();
+    let home = dir.join("home");
+    let config_d = home.join(".config/sway/config.d");
+    std::fs::create_dir_all(&config_d).unwrap();
+    let keyboard = dir.join("keyboard");
+    std::fs::write(&keyboard, "XKBLAYOUT=\"br\"\n").unwrap();
+    let mut writer = Command::new("true").spawn().unwrap();
+    writer.wait().unwrap();
+    let intl = "input type:keyboard {\n  xkb_layout us\n  xkb_variant intl\n}\n";
+    let old = config_d.join(format!("80-input.conf.{}.tmp", writer.id()));
+    let live = config_d.join(format!(".80-input.conf.{}.tmp", std::process::id()));
+    let mine = config_d.join("70-mine.conf.tmp");
+    std::fs::write(&old, intl).unwrap();
+    std::fs::write(&live, intl).unwrap();
+    std::fs::write(&mine, "# mine\n").unwrap();
+    let out = setup(&home, &keyboard);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(!old.exists() && live.exists() && mine.exists());
+    assert!(home.join(".XCompose").symlink_metadata().is_err(), "the keyboard came from a leftover");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_launcher_theme_follows_the_config_and_survives_a_broken_one() {
     let home = tempdir();

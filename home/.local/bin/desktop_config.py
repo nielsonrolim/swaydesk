@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import json
 import tomllib
 from dataclasses import dataclass, fields, replace
@@ -1563,10 +1564,61 @@ def write_waybar(config, template=None):
     return out
 
 
+# Os temporários das gravações no config.d do Sway (o swaydesk_common::sway_conf): .<arquivo>.<pid>.tmp e, até a 0.2.5,
+# <arquivo>.<pid>.tmp (as Configurações e o app Telas) e <arquivo>.tmp.<pid> (os gerados), que o Sway lia
+_SAVED = r"80-input\.conf|90-displays\.conf"
+_GENERATED = r"00-accent\.conf|00-cursor\.conf|00-font\.conf|00-keys\.conf|10-effects\.conf"
+LEFTOVER = re.compile(rf"\.(?:{_SAVED}|{_GENERATED})\.([1-9][0-9]*)\.tmp|(?:{_SAVED})\.([1-9][0-9]*)\.tmp"
+                      rf"|(?:{_GENERATED})\.tmp\.([1-9][0-9]*)")
+
+
+def temporary(file):
+    """O temporário de uma gravação, ao lado do arquivo. O ponto no começo o tira do include config.d/* do Sway."""
+    return file.with_name(f".{file.name}.{os.getpid()}.tmp")
+
+
+def _writer_alive(pid, written):
+    """Quem gravava a sobra (na hora written) ainda roda. Um PID que já é de outro usuário, ou de um processo mais novo
+    que o arquivo, foi reaproveitado (comum depois de reiniciar): quem grava aqui é o dono, e já rodava ao gravar.
+    Uma data no futuro (o relógio atrasado depois de reiniciar) também não é de quem grava agora."""
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return False
+    except OverflowError:
+        return True
+    try:
+        ticks = int(Path(f"/proc/{pid}/stat").read_bytes().rsplit(b")", 1)[1].split()[19])
+        running = float(Path("/proc/uptime").read_text().split()[0]) - ticks / os.sysconf("SC_CLK_TCK")
+    except (OSError, IndexError, ValueError):
+        return True
+    return -2 <= time.time() - written <= running + 2
+
+
+def clear_leftovers(folder):
+    """Apaga do config.d as sobras de gravações nossas que caíram no meio: só arquivos comuns, com o nome exato de um
+    temporário nosso e quem gravava já morto. O clear_leftovers do swaydesk_common::sway_conf."""
+    try:
+        entries = list(os.scandir(folder))
+    except OSError:
+        return
+    for entry in entries:
+        found = LEFTOVER.fullmatch(entry.name)
+        try:
+            if (found and entry.is_file(follow_symlinks=False)
+                    and not _writer_alive(int(found[found.lastindex]), entry.stat(follow_symlinks=False).st_mtime)):
+                os.unlink(entry.path)
+        except OSError:
+            continue
+
+
 def write_file(file, content):
-    """Troca o caminho de uma vez, sem escrever através de um link para o repositório."""
+    """Troca o caminho de uma vez, sem escrever através de um link para o repositório. No config.d do Sway, tira antes as
+    sobras de gravações que caíram no meio."""
     file.parent.mkdir(parents=True, exist_ok=True)
-    tmp = file.with_name(f"{file.name}.tmp.{os.getpid()}")
+    if file.parent.parts[-2:] == ("sway", "config.d"):
+        clear_leftovers(file.parent)
+    tmp = temporary(file)
     try:
         tmp.write_text(content, encoding="utf-8")
         os.replace(tmp, file)
