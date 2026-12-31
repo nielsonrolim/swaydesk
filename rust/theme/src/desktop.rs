@@ -313,8 +313,15 @@ pub fn gtk_cursor_settings(theme: Option<&str>, size: u32) -> String {
 
 /// Um `@define-color nome #rrggbb` do CSS, em minúsculas.
 pub fn defined_color(css: &str, name: &str) -> Option<String> {
-    let pattern = Regex::new(&format!(r"@define-color {} (#[0-9a-fA-F]{{6}})\b", regex::escape(name))).ok()?;
-    pattern.captures(css).map(|c| c[1].to_lowercase())
+    // Uma busca direta, e não uma expressão regular: compilar uma por nome e por tema levava quase 1 s com 65 temas
+    let definition = format!("@define-color {name} #");
+    css.match_indices(&definition).find_map(|(at, found)| {
+        let rest = &css[at + found.len()..];
+        let hex = rest.get(..6).filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+        // Um 7º caractere de palavra é outra coisa (#rrggbbaa), como no \b
+        let ends = !rest[6..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+        ends.then(|| format!("#{}", hex.to_ascii_lowercase()))
+    })
 }
 
 /// Uma cor do CSS do tema GTK, se ela estiver em hexadecimal.
@@ -1128,15 +1135,15 @@ fn main_config(env: &sway_config::Env) -> PathBuf {
 }
 
 /// As linhas `client.*` que o Sway lê depois do 00-accent.conf, das classes que o destaque pinta, na ordem de
-/// leitura. None quando mandá-las ao vivo não é seguro: o config não lê o 00-accent.conf, há um include que só um
-/// shell abre, ou a linha tem uma variável sem valor, ou um `;` ou `,`, que no IPC separam comandos. Um config que
-/// não se lê não tem o que repetir.
+/// leitura. None quando mandá-las ao vivo não é seguro: o config não lê o 00-accent.conf, há algo que não se leu (um
+/// include que só um shell abre, um arquivo grande demais) e pode ter outras, ou a linha tem uma variável sem valor, ou um `;` ou `,`, que no IPC separam comandos. Um config que
+/// não existe não tem o que repetir.
 fn lines_read_after(accent: &Path, painted: &[String]) -> Option<Vec<String>> {
     let env = sway_config::Env::from_process();
     let main = main_config(&env);
-    let Some(text) = sway_config::read_limited(&main) else { return Some(Vec::new()) };
-    let commands = sway_config::commands(&text, &main, &env);
-    if commands.iter().any(|c| c.line.split_whitespace().next().is_some_and(|word| word.eq_ignore_ascii_case("include"))) {
+    let Some(text) = sway_config::read_limited(&main) else { return (!main.exists()).then(Vec::new) };
+    let sway_config::Around { commands, doubts, .. } = sway_config::commands_around(&text, &main, &env, &[]);
+    if doubts.iter().any(|doubt| doubt.anything) {
         return None;
     }
     let accent = accent.canonicalize().ok()?;
@@ -1793,5 +1800,34 @@ mod tests {
         let css = "@define-color theme_bg_color #ABCDEF;\n@define-color accent_color #123456x;";
         assert_eq!(defined_color(css, "theme_bg_color").as_deref(), Some("#abcdef"));
         assert_eq!(defined_color(css, "accent_color"), None);
+    }
+
+    /// A busca direta acha o mesmo que a expressão regular do `defined_color` do Python (o sway_themes.py).
+    #[test]
+    fn colors_from_css_match_the_python_pattern() {
+        for css in [
+            "@define-color a #ABCDEF;",
+            "@define-color a #abcde;",
+            "@define-color a #abcdef0;",
+            "@define-color a #abcdefg;",
+            "@define-color a #abcdef_;",
+            "@define-color a #abcdefé;",
+            "@define-color a #abcdeé;",
+            "@define-color a #abcdef",
+            "@define-color a #",
+            "@define-color a  #abcdef;",
+            "@define-color a rgba(0,0,0,1);\n@define-color a #010203;",
+            "@define-color a #12345;@define-color a #0a0b0c;",
+            "@define-color ab #111111;@define-color a #222222;",
+            "@define-color a.b #111111;",
+            "é@define-color a #333333}",
+            "",
+        ] {
+            for name in ["a", "ab", "a.b"] {
+                let pattern = Regex::new(&format!(r"@define-color {} (#[0-9a-fA-F]{{6}})\b", regex::escape(name))).unwrap();
+                let expected = pattern.captures(css).map(|c| c[1].to_lowercase());
+                assert_eq!(defined_color(css, name), expected, "{name} in {css:?}");
+            }
+        }
     }
 }

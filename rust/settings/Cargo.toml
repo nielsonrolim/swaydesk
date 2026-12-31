@@ -13,6 +13,7 @@ path = "src/main.rs"
 [dependencies]
 swaydesk-common.workspace = true
 swaydesk-settings-logic.workspace = true
+swaydesk-help-logic.workspace = true
 swaydesk-ui.workspace = true
 # O painel Aparência: a página do app Tema, ligada estaticamente (o pacote da Central não depende do dele)
 swaydesk-theme-app.workspace = true

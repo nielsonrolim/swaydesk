@@ -3049,6 +3049,10 @@ msgid "Could not save the layout"
 msgstr "No se pudo guardar la disposición"
 
 #: rust/displays/src/window.rs
+msgid "The file read at login was not changed"
+msgstr "El archivo que se lee al iniciar sesión no cambió"
+
+#: rust/displays/src/window.rs
 msgid "Could not turn VRR on for this monitor: %s"
 msgstr "No se pudo activar el VRR en este monitor: %s"
 
@@ -3520,6 +3524,10 @@ msgid "Updates"
 msgstr "Actualizaciones"
 
 #: rust/settings-logic/src/lib.rs
+msgid "Desktop"
+msgstr "Escritorio"
+
+#: rust/settings-logic/src/lib.rs
 msgid "Appearance"
 msgstr "Apariencia"
 
@@ -3530,10 +3538,6 @@ msgstr "Ratón y panel táctil"
 #: rust/settings-logic/src/lib.rs
 msgid "Power and lock"
 msgstr "Energía y bloqueo"
-
-#: rust/settings-logic/src/lib.rs
-msgid "Desktop"
-msgstr "Escritorio"
 
 #: rust/settings-logic/src/lib.rs rust/settings/src/apps.rs
 msgid "Default apps"
@@ -3546,10 +3550,6 @@ msgstr "Acerca de"
 #: rust/settings-logic/src/lib.rs
 msgid "Sound"
 msgstr "Sonido"
-
-#: rust/settings-logic/src/lib.rs
-msgid "Sway"
-msgstr "Sway"
 
 #: rust/settings-logic/src/region.rs
 msgid "Same as the system"
@@ -3631,6 +3631,7 @@ msgstr "El gestor de archivos se guardó, pero las carpetas abiertas por otras a
 
 #: rust/settings/src/apps.rs rust/settings/src/desktop.rs
 #: rust/settings/src/input.rs rust/settings/src/power.rs
+#: rust/settings/src/windows.rs
 msgid "Changes apply at once"
 msgstr "Los cambios se aplican al instante"
 
@@ -3638,7 +3639,7 @@ msgstr "Los cambios se aplican al instante"
 msgid "Terminal"
 msgstr "Terminal"
 
-#: rust/settings/src/desktop.rs
+#: rust/settings/src/desktop.rs rust/settings/src/windows.rs
 msgid "The change was saved, but not applied"
 msgstr "El cambio se guardó, pero no se aplicó"
 
@@ -3707,8 +3708,28 @@ msgid "Keyboard shortcuts"
 msgstr "Atajos de teclado"
 
 #: rust/settings/src/input.rs
-msgid "Set in your 99-local.conf, which wins over this panel. Lines: %(lines)s"
-msgstr "Definido en su 99-local.conf, que tiene prioridad sobre este panel. Líneas: %(lines)s"
+msgid ""
+"Your Sway config may not read all of these settings, so the keyboard options can't be changed here. To change them, add this line to it, in place of any include of a single file from the same folder:\n"
+"%(line)s"
+msgstr ""
+"Es posible que la configuración de su Sway no lea todos estos ajustes, así que las opciones del teclado no se pueden cambiar aquí. Para cambiarlas, añádale esta línea, en lugar de cualquier include de un solo archivo de la misma carpeta:\n"
+"%(line)s"
+
+#: rust/settings/src/input.rs
+msgid "The keyboard options can't be changed here: line %(line)s of %(file)s sets them and wins over this panel"
+msgstr "Las opciones del teclado no se pueden cambiar aquí: la línea %(line)s de %(file)s las define y prevalece sobre este panel"
+
+#: rust/settings/src/input.rs
+msgid "The keyboard options can't be changed here: Settings can't read %(file)s, which may set them"
+msgstr "Las opciones del teclado no se pueden cambiar aquí: Configuración no consigue leer %(file)s, que puede definirlas"
+
+#: rust/settings/src/input.rs
+msgid "The keyboard options can't be changed here: line %(line)s of %(file)s may set them, and Settings can't read it"
+msgstr "Las opciones del teclado no se pueden cambiar aquí: la línea %(line)s de %(file)s puede definirlas, y Configuración no consigue leerla"
+
+#: rust/settings/src/input.rs
+msgid "Set in %(file)s, which wins over this panel. Lines: %(lines)s"
+msgstr "Definido en %(file)s, que tiene prioridad sobre este panel. Líneas: %(lines)s"
 
 #: rust/settings/src/input.rs
 msgid "A setting for a single device in your Sway config wins over this panel for it: %(devices)s"
@@ -3722,11 +3743,11 @@ msgstr ""
 "Es posible que la configuración de su Sway no lea estos ajustes al iniciar sesión. Para conservarlos, añada esta línea:\n"
 "%(line)s"
 
-#: rust/settings/src/input.rs
+#: rust/settings/src/input.rs rust/settings/src/windows.rs
 msgid "Saved. Changes apply at the next login"
 msgstr "Guardado. Los cambios se aplican en el próximo inicio de sesión"
 
-#: rust/settings/src/input.rs
+#: rust/settings/src/input.rs rust/settings/src/windows.rs
 msgid ""
 "Saved, but not applied:\n"
 "%(error)s"
@@ -3767,8 +3788,41 @@ msgid "Add a layout…"
 msgstr "Añadir una distribución…"
 
 #: rust/settings/src/keyboard.rs
+msgid "Layout switch key"
+msgstr "Tecla de cambio de distribución"
+
+#: rust/settings/src/keyboard.rs rust/settings/src/windows.rs
+msgid "Custom"
+msgstr "Personalizado"
+
+#: rust/settings/src/keyboard.rs
 msgid "Use the system keyboard"
 msgstr "Usar el teclado del sistema"
+
+#: rust/settings/src/keyboard.rs
+msgid "Off"
+msgstr "Desactivada"
+
+#: rust/settings/src/keyboard.rs rust/settings/src/windows.rs
+msgctxt "key"
+msgid "None"
+msgstr "Ninguna"
+
+#: rust/settings/src/keyboard.rs
+msgid "Right Alt"
+msgstr "Alt derecho"
+
+#: rust/settings/src/keyboard.rs
+msgid "Right Ctrl"
+msgstr "Ctrl derecho"
+
+#: rust/settings/src/keyboard.rs
+msgid "Right Super"
+msgstr "Super derecho"
+
+#: rust/settings/src/keyboard.rs
+msgid "Menu"
+msgstr "Menú"
 
 #: rust/settings/src/keyboard.rs
 msgid "Keyboard layouts"
@@ -3789,6 +3843,22 @@ msgstr "Además del atajo de distribución, que está en la Ayuda"
 #: rust/settings/src/keyboard.rs
 msgid "Switch key"
 msgstr "Tecla de cambio"
+
+#: rust/settings/src/keyboard.rs
+msgid "Special keys"
+msgstr "Teclas especiales"
+
+#: rust/settings/src/keyboard.rs
+msgid "The Caps Lock key is"
+msgstr "La tecla Bloq Mayús es"
+
+#: rust/settings/src/keyboard.rs
+msgid "Compose key"
+msgstr "Tecla Compose"
+
+#: rust/settings/src/keyboard.rs
+msgid "To type characters like ñ or €"
+msgstr "Para escribir caracteres como ñ o €"
 
 #: rust/settings/src/keyboard.rs
 msgid "Typing"
@@ -3965,6 +4035,180 @@ msgstr "Festivos"
 #: rust/settings/src/region.rs
 msgid "A country code such as BR, or none. Empty: the language's country"
 msgstr "Un código de país, como BR, o none. Vacío: el país del idioma"
+
+#: rust/settings/src/windows.rs
+msgid "Settings can't read %(file)s, so it can't tell which of these settings the login will use"
+msgstr "Configuración no puede leer %(file)s, así que no sabe cuáles de estos ajustes se usarán al iniciar sesión"
+
+#: rust/settings/src/windows.rs
+msgid "the old line is still in 80-input.conf and wins: %(error)s"
+msgstr "la línea antigua sigue en 80-input.conf y tiene prioridad: %(error)s"
+
+#: rust/settings/src/windows.rs
+msgid "Sway Tweaks is saving; try again"
+msgstr "Sway Tweaks está guardando; inténtalo de nuevo"
+
+#: rust/settings/src/windows.rs
+msgid "The settings file can't take this change"
+msgstr "El archivo de ajustes no admite este cambio"
+
+#: rust/settings/src/windows.rs
+msgid "While it's held, the right button moves the window and the left one resizes it"
+msgstr "Mientras está pulsada, el botón derecho mueve la ventana y el izquierdo la redimensiona"
+
+#: rust/settings/src/windows.rs
+msgid "While it's held, the left button moves the window and the right one resizes it"
+msgstr "Mientras está pulsada, el botón izquierdo mueve la ventana y el derecho la redimensiona"
+
+#: rust/settings/src/windows.rs
+msgid "Custom: %(line)s"
+msgstr "Personalizado: %(line)s"
+
+#: rust/settings/src/windows.rs
+msgid "Set in %(file)s, line %(line)s, which wins over this setting"
+msgstr "Definido en %(file)s, línea %(line)s, que tiene prioridad sobre este ajuste"
+
+#
+#: rust/settings/src/windows.rs
+msgid "This arrangement needs %(program)s, which isn't installed"
+msgstr "Esta organización necesita %(program)s, que no está instalado"
+
+#: rust/settings/src/windows.rs
+msgid ""
+"Your Sway config may not read these settings. To use them, add this line to it, in place of any include of a single file from the same folder:\n"
+"%(line)s"
+msgstr ""
+"Es posible que la configuración de su Sway no lea estos ajustes. Para usarlos, añádale esta línea, en lugar de cualquier include de un solo archivo de la misma carpeta:\n"
+"%(line)s"
+
+#: rust/settings/src/windows.rs
+msgid "Restore"
+msgstr "Restaurar"
+
+#: rust/settings/src/windows.rs
+msgid "Width, in pixels"
+msgstr "Grosor, en píxeles"
+
+#: rust/settings/src/windows.rs
+msgid "Line"
+msgstr "Línea"
+
+#: rust/settings/src/windows.rs
+msgid "Title bar"
+msgstr "Barra de título"
+
+#: rust/settings/src/windows.rs
+msgid "No border"
+msgstr "Sin borde"
+
+#: rust/settings/src/windows.rs
+msgid "App windows"
+msgstr "Ventanas de las apps"
+
+#: rust/settings/src/windows.rs
+msgctxt "tiling"
+msgid "None"
+msgstr "Ninguna"
+
+#: rust/settings/src/windows.rs
+msgid "Spiral"
+msgstr "Espiral"
+
+#: rust/settings/src/windows.rs
+msgid "Main and stack"
+msgstr "Principal y pila"
+
+#: rust/settings/src/windows.rs
+msgid "Automatic tiling"
+msgstr "Organización automática"
+
+#: rust/settings/src/windows.rs
+msgid "Arrange new windows"
+msgstr "Organizar las ventanas nuevas"
+
+#: rust/settings/src/windows.rs
+msgid "None: each window opens next to the one in use"
+msgstr "Ninguna: cada ventana se abre junto a la que está en uso"
+
+#: rust/settings/src/windows.rs
+msgid "Borders"
+msgstr "Bordes"
+
+#: rust/settings/src/windows.rs
+msgid "A window alone on its workspace has no border"
+msgstr "Una ventana sola en su espacio de trabajo no tiene borde"
+
+#: rust/settings/src/windows.rs
+msgid "Style and width, in pixels"
+msgstr "Estilo y grosor, en píxeles"
+
+#: rust/settings/src/windows.rs
+msgid "Tiled windows"
+msgstr "Ventanas en mosaico"
+
+#: rust/settings/src/windows.rs
+msgid "Floating windows"
+msgstr "Ventanas flotantes"
+
+#: rust/settings/src/windows.rs
+msgid "Gaps"
+msgstr "Espaciados"
+
+#: rust/settings/src/windows.rs
+msgid "Between windows"
+msgstr "Entre las ventanas"
+
+#: rust/settings/src/windows.rs
+msgid "In pixels"
+msgstr "En píxeles"
+
+#: rust/settings/src/windows.rs
+msgid "In pixels, added to the one between windows"
+msgstr "En píxeles, sumado al de entre las ventanas"
+
+#: rust/settings/src/windows.rs
+msgid "At the screen edges"
+msgstr "En los bordes de la pantalla"
+
+#: rust/settings/src/windows.rs
+msgid "Keep the gaps"
+msgstr "Mantener el espaciado"
+
+#: rust/settings/src/windows.rs
+msgid "No gaps"
+msgstr "Sin espaciado"
+
+#: rust/settings/src/windows.rs
+msgid "Only the outer gaps"
+msgstr "Solo el espaciado exterior"
+
+#: rust/settings/src/windows.rs
+msgid "With a single window"
+msgstr "Con una sola ventana"
+
+#: rust/settings/src/windows.rs
+msgid "Opacity"
+msgstr "Opacidad"
+
+#: rust/settings/src/windows.rs
+msgid "The whole window, with its text and pictures. The bar, dock and popups have theirs in Appearance"
+msgstr "La ventana entera, con el texto y las imágenes. La de la barra, el dock y los popups está en Apariencia"
+
+#: rust/settings/src/windows.rs
+msgid "Always, even across screens"
+msgstr "Siempre, también entre pantallas"
+
+#: rust/settings/src/windows.rs
+msgid "Focus follows the mouse"
+msgstr "El foco sigue al ratón"
+
+#: rust/settings/src/windows.rs
+msgid "Key to move and resize"
+msgstr "Tecla para mover y redimensionar"
+
+#: rust/settings/src/windows.rs
+msgid "More options in Sway Tweaks"
+msgstr "Más opciones en Sway Tweaks"
 
 #: rust/theme-app/src/components.rs
 msgid "Square corners"

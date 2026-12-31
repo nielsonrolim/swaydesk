@@ -25,7 +25,7 @@ pub struct State {
 /// As duas camadas lidas. Um arquivo que falta ou não é TOML válido conta como vazio; o erro de um inválido fica
 /// em user_error e system_error, para o painel mostrá-lo no lugar dos interruptores (senão eles mostrariam os
 /// padrões, como se o usuário não tivesse dado nada).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Layers {
     pub user: toml::Table,
     pub system: toml::Table,

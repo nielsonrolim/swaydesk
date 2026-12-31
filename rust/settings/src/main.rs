@@ -8,12 +8,14 @@
 //! aberta e volta com o código que a primeira devolveu.
 mod about;
 mod apps;
+mod centered;
 mod desktop;
 mod input;
 mod keyboard;
 mod mouse;
 mod power;
 mod region;
+mod windows;
 
 use std::cell::RefCell;
 use std::process::ExitCode;
@@ -27,6 +29,11 @@ use swaydesk_settings_logic::{self as logic, ArgError, Kind, PanelInfo};
 use swaydesk_ui::settings::Panel;
 
 const APP_ID: &str = "org.swaydesktop.Settings"; // igual ao nome do .desktop: é como a dock acha o ícone
+/// O domínio do log de depuração (G_MESSAGES_DEBUG=swaydesk-settings)
+const LOG: &str = "swaydesk-settings";
+
+/// A cor de um aviso numa linha: o amarelo puxado para a cor do texto, para se ler no claro e no escuro.
+const WARNING_CSS: &str = "label.setting-warning { color: mix(#e5a50a, @theme_fg_color, 0.5); }\n";
 
 /// O conteúdo de cada painel próprio; os que ainda não existem são o aviso.
 fn builder(id: &str) -> fn() -> gtk4::Widget {
@@ -40,6 +47,7 @@ fn builder(id: &str) -> fn() -> gtk4::Widget {
         "mouse" => mouse::page,
         "power" => power::page,
         "region" => region::page,
+        "windows" => windows::page,
         _ => placeholder,
     }
 }
@@ -100,6 +108,8 @@ struct Window {
 }
 
 impl Window {
+    /// A janela, sem nenhum painel montado: o show monta o que vai aparecer. Montar aqui faria o primeiro da barra
+    /// mesmo com outro no --panel.
     fn new(app: &gtk4::Application) -> Rc<Window> {
         let window = gtk4::ApplicationWindow::new(app);
         window.set_default_size(900, 620);
@@ -128,7 +138,6 @@ impl Window {
                 this.on_panel_shown();
             }
         });
-        this.on_panel_shown();
         this
     }
 
@@ -139,6 +148,7 @@ impl Window {
         if let Some(page) = self.stack.visible_child().and_then(|c| c.downcast::<gtk4::Box>().ok()) {
             if page.first_child().is_none() && info.kind == Kind::Builtin {
                 let panel = Panel { id: info.id, build: builder(info.id) };
+                glib::g_debug!(LOG, "building the panel {}", panel.id);
                 page.append(&(panel.build)());
             }
         }
@@ -149,6 +159,8 @@ impl Window {
         if let Some(id) = panel {
             self.stack.set_visible_child_name(id);
         }
+        // O que já aparecia não dá o aviso do visible-child: o primeiro da barra, sem o --panel
+        self.on_panel_shown();
         self.window.present();
     }
 }
@@ -210,7 +222,8 @@ fn main() -> ExitCode {
     app.connect_startup(|_| {
         swaydesk_ui::follow_theme_stand_in();
         let provider = gtk4::CssProvider::new();
-        provider.load_from_string(&swaydesk_common::tokens::expand_for(&swaydesk_ui::theme_css(), swaydesk_common::config::load().look()));
+        let css = format!("{}{WARNING_CSS}", swaydesk_ui::theme_css());
+        provider.load_from_string(&swaydesk_common::tokens::expand_for(&css, swaydesk_common::config::load().look()));
         if let Some(display) = gtk4::gdk::Display::default() {
             gtk4::style_context_add_provider_for_display(&display, &provider, gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION);
         }
@@ -228,7 +241,8 @@ fn main() -> ExitCode {
                 return 2;
             }
         };
-        let existing = window.borrow().clone();
+        // Uma janela fechada já não é do aplicativo, que pode seguir de pé enquanto uma mudança termina de gravar
+        let existing = window.borrow().clone().filter(|current| current.window.application().is_some());
         let current = match existing {
             Some(current) => current,
             None => {

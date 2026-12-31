@@ -86,13 +86,59 @@ pub fn switch_of(options: &[String]) -> Switch {
     SWITCHES.into_iter().find(|s| s.option() == Some(grp.as_str())).unwrap_or(Switch::Other)
 }
 
-/// O xkb_options com a tecla escolhida: as opções que não são grp: ficam como estavam, na ordem.
+/// O xkb_options com a tecla escolhida: as opções que não são grp: ficam como estavam, na ordem. O Caps Lock tem um
+/// trabalho só: escolhido para trocar o layout, sai a opção que lhe dava outro.
 pub fn with_switch(options: &[String], switch: Switch) -> Vec<String> {
     if switch == Switch::Other {
         return options.to_vec();
     }
-    let mut out: Vec<String> = options.iter().filter(|o| !o.starts_with("grp:")).cloned().collect();
+    let taken = |o: &str| switch == Switch::CapsLock && (is_caps_lock(o) || o == "compose:caps");
+    let mut out: Vec<String> = options.iter().filter(|o| !o.starts_with("grp:") && !taken(o)).cloned().collect();
     out.extend(switch.option().map(str::to_string));
+    out
+}
+
+/// Uma tecla especial do painel: as opções do xkb que são dela e as que o painel oferece (a primeira, vazia: a tecla
+/// faz o de sempre).
+pub struct SpecialKey {
+    pub choices: &'static [&'static str],
+    owns: fn(&str) -> bool,
+}
+
+pub const CAPS_LOCK: SpecialKey = SpecialKey { choices: &["", "ctrl:nocaps", "caps:escape", "caps:none"], owns: is_caps_lock };
+
+pub const COMPOSE: SpecialKey = SpecialKey {
+    choices: &["", "compose:ralt", "compose:rctrl", "compose:rwin", "compose:menu"],
+    owns: |o| o.starts_with("compose:"),
+};
+
+/// Uma opção que muda o que o Caps Lock faz (fora a troca de layout, que é uma grp:).
+fn is_caps_lock(option: &str) -> bool {
+    option.starts_with("caps:") || matches!(option, "ctrl:nocaps" | "ctrl:swapcaps")
+}
+
+/// Se o Caps Lock é a tecla que troca o layout.
+pub fn caps_switches(options: &[String]) -> bool {
+    options.iter().any(|o| Some(o.as_str()) == Switch::CapsLock.option())
+}
+
+/// A escolha de uma tecla especial num xkb_options: a posição nas `choices`, ou None para uma opção que o painel não
+/// oferece (mostrada como personalizada, e mantida enquanto ninguém escolher outra).
+pub fn special_of(options: &[String], key: &SpecialKey) -> Option<usize> {
+    match options.iter().find(|o| (key.owns)(o)) {
+        None => Some(0),
+        Some(option) => key.choices.iter().position(|c| c == option),
+    }
+}
+
+/// O xkb_options com a escolha `at` da tecla: as outras opções ficam, na ordem. Um trabalho para o Caps Lock (também o
+/// de sempre) tira dele a troca de layout.
+pub fn with_special(options: &[String], key: &SpecialKey, at: usize) -> Vec<String> {
+    let Some(choice) = key.choices.get(at) else { return options.to_vec() };
+    let caps = (key.owns)("caps:none");
+    let taken = |o: &str| (key.owns)(o) || (caps && Some(o) == Switch::CapsLock.option());
+    let mut out: Vec<String> = options.iter().filter(|o| !taken(o)).cloned().collect();
+    out.extend(Some(choice).filter(|c| !c.is_empty()).map(|c| c.to_string()));
     out
 }
 
@@ -157,5 +203,57 @@ mod tests {
         for switch in SWITCHES {
             assert_eq!(switch_of(&with_switch(&current, switch)), switch);
         }
+    }
+
+    #[test]
+    fn the_caps_lock_and_compose_keys_are_read_from_the_options() {
+        assert_eq!(special_of(&opts(&[]), &CAPS_LOCK), Some(0));
+        assert_eq!(special_of(&opts(&["ctrl:nocaps"]), &CAPS_LOCK), Some(1));
+        assert_eq!(special_of(&opts(&["compose:ralt", "caps:escape"]), &CAPS_LOCK), Some(2));
+        assert_eq!(special_of(&opts(&["caps:none"]), &CAPS_LOCK), Some(3));
+        assert_eq!(special_of(&opts(&["caps:escape_shifted_capslock"]), &CAPS_LOCK), None, "not one the panel offers");
+        assert_eq!(special_of(&opts(&["ctrl:swapcaps"]), &CAPS_LOCK), None);
+        assert_eq!(special_of(&opts(&["grp:alt_shift_toggle"]), &COMPOSE), Some(0));
+        assert_eq!(special_of(&opts(&["compose:menu"]), &COMPOSE), Some(4));
+        assert_eq!(special_of(&opts(&["compose:caps"]), &COMPOSE), None);
+    }
+
+    #[test]
+    fn choosing_a_special_key_keeps_the_other_options() {
+        let current = opts(&["grp:alt_shift_toggle", "caps:escape", "lv3:ralt_switch"]);
+        assert_eq!(with_special(&current, &CAPS_LOCK, 1), opts(&["grp:alt_shift_toggle", "lv3:ralt_switch", "ctrl:nocaps"]));
+        assert_eq!(with_special(&current, &CAPS_LOCK, 0), opts(&["grp:alt_shift_toggle", "lv3:ralt_switch"]));
+        assert_eq!(with_special(&current, &COMPOSE, 1), opts(&["grp:alt_shift_toggle", "caps:escape", "lv3:ralt_switch", "compose:ralt"]));
+        assert_eq!(with_special(&current, &COMPOSE, 9), current, "not a choice: nothing changes");
+        // Duas da mesma tecla, escritas à mão: a escolha fica no lugar das duas
+        assert_eq!(with_special(&opts(&["caps:none", "ctrl:swapcaps"]), &CAPS_LOCK, 2), opts(&["caps:escape"]));
+        for key in [&CAPS_LOCK, &COMPOSE] {
+            for at in 0..key.choices.len() {
+                assert_eq!(special_of(&with_special(&current, key, at), key), Some(at));
+            }
+        }
+    }
+
+    #[test]
+    fn the_caps_lock_key_has_one_job_at_a_time() {
+        // Escolher um trabalho para o Caps Lock tira a troca de layout dele
+        let toggles = opts(&["compose:ralt", "grp:caps_toggle"]);
+        assert_eq!(with_special(&toggles, &CAPS_LOCK, 2), opts(&["compose:ralt", "caps:escape"]));
+        assert_eq!(switch_of(&with_special(&toggles, &CAPS_LOCK, 2)), Switch::Shortcut);
+        // Voltar ao Caps Lock comum também: é o que a lista diz que a tecla é
+        assert_eq!(with_special(&toggles, &CAPS_LOCK, 0), opts(&["compose:ralt"]));
+        // A Compose não disputa a tecla
+        assert_eq!(with_special(&toggles, &COMPOSE, 0), opts(&["grp:caps_toggle"]));
+        // E a troca de layout no Caps Lock tira o outro trabalho dele
+        for other in ["caps:escape", "caps:none", "ctrl:nocaps", "ctrl:swapcaps", "compose:caps"] {
+            assert_eq!(with_switch(&opts(&[other, "lv3:ralt_switch"]), Switch::CapsLock), opts(&["lv3:ralt_switch", "grp:caps_toggle"]), "{other}");
+        }
+        assert_eq!(with_switch(&opts(&["caps:escape"]), Switch::AltShift), opts(&["caps:escape", "grp:alt_shift_toggle"]));
+    }
+
+    #[test]
+    fn a_caps_lock_that_switches_layouts_is_shown_as_that() {
+        assert!(caps_switches(&opts(&["grp:caps_toggle"])));
+        assert!(!caps_switches(&opts(&["grp:alt_shift_toggle", "caps:escape"])));
     }
 }

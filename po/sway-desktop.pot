@@ -3038,6 +3038,10 @@ msgid "Could not save the layout"
 msgstr ""
 
 #: rust/displays/src/window.rs
+msgid "The file read at login was not changed"
+msgstr ""
+
+#: rust/displays/src/window.rs
 msgid "Could not turn VRR on for this monitor: %s"
 msgstr ""
 
@@ -3509,6 +3513,10 @@ msgid "Updates"
 msgstr ""
 
 #: rust/settings-logic/src/lib.rs
+msgid "Desktop"
+msgstr ""
+
+#: rust/settings-logic/src/lib.rs
 msgid "Appearance"
 msgstr ""
 
@@ -3518,10 +3526,6 @@ msgstr ""
 
 #: rust/settings-logic/src/lib.rs
 msgid "Power and lock"
-msgstr ""
-
-#: rust/settings-logic/src/lib.rs
-msgid "Desktop"
 msgstr ""
 
 #: rust/settings-logic/src/lib.rs rust/settings/src/apps.rs
@@ -3534,10 +3538,6 @@ msgstr ""
 
 #: rust/settings-logic/src/lib.rs
 msgid "Sound"
-msgstr ""
-
-#: rust/settings-logic/src/lib.rs
-msgid "Sway"
 msgstr ""
 
 #: rust/settings-logic/src/region.rs
@@ -3618,6 +3618,7 @@ msgstr ""
 
 #: rust/settings/src/apps.rs rust/settings/src/desktop.rs
 #: rust/settings/src/input.rs rust/settings/src/power.rs
+#: rust/settings/src/windows.rs
 msgid "Changes apply at once"
 msgstr ""
 
@@ -3625,7 +3626,7 @@ msgstr ""
 msgid "Terminal"
 msgstr ""
 
-#: rust/settings/src/desktop.rs
+#: rust/settings/src/desktop.rs rust/settings/src/windows.rs
 msgid "The change was saved, but not applied"
 msgstr ""
 
@@ -3690,7 +3691,25 @@ msgid "Keyboard shortcuts"
 msgstr ""
 
 #: rust/settings/src/input.rs
-msgid "Set in your 99-local.conf, which wins over this panel. Lines: %(lines)s"
+msgid ""
+"Your Sway config may not read all of these settings, so the keyboard options can't be changed here. To change them, add this line to it, in place of any include of a single file from the same folder:\n"
+"%(line)s"
+msgstr ""
+
+#: rust/settings/src/input.rs
+msgid "The keyboard options can't be changed here: line %(line)s of %(file)s sets them and wins over this panel"
+msgstr ""
+
+#: rust/settings/src/input.rs
+msgid "The keyboard options can't be changed here: Settings can't read %(file)s, which may set them"
+msgstr ""
+
+#: rust/settings/src/input.rs
+msgid "The keyboard options can't be changed here: line %(line)s of %(file)s may set them, and Settings can't read it"
+msgstr ""
+
+#: rust/settings/src/input.rs
+msgid "Set in %(file)s, which wins over this panel. Lines: %(lines)s"
 msgstr ""
 
 #: rust/settings/src/input.rs
@@ -3703,11 +3722,11 @@ msgid ""
 "%(line)s"
 msgstr ""
 
-#: rust/settings/src/input.rs
+#: rust/settings/src/input.rs rust/settings/src/windows.rs
 msgid "Saved. Changes apply at the next login"
 msgstr ""
 
-#: rust/settings/src/input.rs
+#: rust/settings/src/input.rs rust/settings/src/windows.rs
 msgid ""
 "Saved, but not applied:\n"
 "%(error)s"
@@ -3746,7 +3765,40 @@ msgid "Add a layout…"
 msgstr ""
 
 #: rust/settings/src/keyboard.rs
+msgid "Layout switch key"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs rust/settings/src/windows.rs
+msgid "Custom"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
 msgid "Use the system keyboard"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
+msgid "Off"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs rust/settings/src/windows.rs
+msgctxt "key"
+msgid "None"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
+msgid "Right Alt"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
+msgid "Right Ctrl"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
+msgid "Right Super"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
+msgid "Menu"
 msgstr ""
 
 #: rust/settings/src/keyboard.rs
@@ -3767,6 +3819,22 @@ msgstr ""
 
 #: rust/settings/src/keyboard.rs
 msgid "Switch key"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
+msgid "Special keys"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
+msgid "The Caps Lock key is"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
+msgid "Compose key"
+msgstr ""
+
+#: rust/settings/src/keyboard.rs
+msgid "To type characters like ñ or €"
 msgstr ""
 
 #: rust/settings/src/keyboard.rs
@@ -3941,6 +4009,177 @@ msgstr ""
 
 #: rust/settings/src/region.rs
 msgid "A country code such as BR, or none. Empty: the language's country"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Settings can't read %(file)s, so it can't tell which of these settings the login will use"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "the old line is still in 80-input.conf and wins: %(error)s"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Sway Tweaks is saving; try again"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "The settings file can't take this change"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "While it's held, the right button moves the window and the left one resizes it"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "While it's held, the left button moves the window and the right one resizes it"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Custom: %(line)s"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Set in %(file)s, line %(line)s, which wins over this setting"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "This arrangement needs %(program)s, which isn't installed"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid ""
+"Your Sway config may not read these settings. To use them, add this line to it, in place of any include of a single file from the same folder:\n"
+"%(line)s"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Restore"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Width, in pixels"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Line"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Title bar"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "No border"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "App windows"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgctxt "tiling"
+msgid "None"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Spiral"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Main and stack"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Automatic tiling"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Arrange new windows"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "None: each window opens next to the one in use"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Borders"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "A window alone on its workspace has no border"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Style and width, in pixels"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Tiled windows"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Floating windows"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Gaps"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Between windows"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "In pixels"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "In pixels, added to the one between windows"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "At the screen edges"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Keep the gaps"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "No gaps"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Only the outer gaps"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "With a single window"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Opacity"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "The whole window, with its text and pictures. The bar, dock and popups have theirs in Appearance"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Always, even across screens"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Focus follows the mouse"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "Key to move and resize"
+msgstr ""
+
+#: rust/settings/src/windows.rs
+msgid "More options in Sway Tweaks"
 msgstr ""
 
 #: rust/theme-app/src/components.rs

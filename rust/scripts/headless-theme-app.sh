@@ -79,7 +79,7 @@ mkdir -p /tmp/fx-bin
 printf '#!/bin/sh\nif [ "$1" = reload ]; then echo reload >> /tmp/reloads; exit 0; fi\nexec /usr/bin/swaymsg "$@"\n' > /tmp/fx-bin/swaymsg
 chmod +x /tmp/fx-bin/swaymsg
 swayfx=0 swayfx_version=
-app() { env G_DEBUG=fatal-criticals SWAYDESK_SWAYFX=$swayfx SWAYDESK_SWAYFX_VERSION=$swayfx_version PATH="/tmp/fx-bin:${APP_PATH:-$PATH}" SWAY_SYSTEM_ICONS=/tmp/no-system-icons SWAY_DESKTOP_SHARE=/repo/home/.local/share/sway-desktop SWAY_THEME_APP_IMPL=$impl "$HOME/.local/bin/sway-theme-app" >> /tmp/app.log 2>&1 & }
+app() { env G_MESSAGES_DEBUG=swaydesk-theme-app G_DEBUG=fatal-criticals SWAYDESK_SWAYFX=$swayfx SWAYDESK_SWAYFX_VERSION=$swayfx_version PATH="/tmp/fx-bin:${APP_PATH:-$PATH}" SWAY_SYSTEM_ICONS=/tmp/no-system-icons SWAY_DESKTOP_SHARE=/repo/home/.local/share/sway-desktop SWAY_THEME_APP_IMPL=$impl "$HOME/.local/bin/sway-theme-app" >> /tmp/app.log 2>&1 & }
 
 app
 for _ in $(seq $ticks); do [ "$(windows)" = 1 ] && break; sleep 0.1; done
@@ -197,7 +197,12 @@ else
 fi
 # A lista de ícones (Adwaita e Yaru, os dois falsos; o em uso é o Yaru, que a troca de tema achou na reserva):
 # abrir, escolher o Adwaita (a primeira linha) e Aplicar grava só os ícones
+# As faixas de ícones da lista só são lidas quando ela abre: fechada, ela mostra só o nome do tema
+! grep -q 'icon strip of' /tmp/app.log \
+  && ok "com a lista fechada, nenhuma faixa é montada" || fail "faixas montadas com a lista fechada: $(grep -o 'icon strip of .*' /tmp/app.log | sort | uniq -c)"
 pointer move $((wx + 291)) $((wy + 929)) sleep 100 click sleep 600
+grep -q 'icon strip of Yaru' /tmp/app.log && grep -q 'icon strip of Adwaita' /tmp/app.log \
+  && ok "a lista aberta monta as faixas" || fail "a lista aberta não montou as faixas: $(grep -o 'icon strip of .*' /tmp/app.log | sort | uniq -c)"
 shot 10-icones-lista
 pointer move $((wx + 100)) $((wy + 979)) sleep 100 click sleep 500
 apply_and_wait 'icon_theme = "Adwaita"'

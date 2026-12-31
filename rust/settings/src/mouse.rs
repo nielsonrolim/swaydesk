@@ -9,11 +9,11 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use gtk4::{gio, glib};
 use swaydesk_common::i18n::tr;
-use swaydesk_settings_logic::input::{Device, Setting};
+use swaydesk_settings_logic::input::{Device, InputConf, Setting};
 use swaydesk_settings_logic::mouse::live;
 
 use crate::desktop::heading;
-use crate::input::{effective, notes, snapshot, Applier, Snapshot};
+use crate::input::{after_each_save, keep_open, notes, saving, snapshot, Applier, Snapshot};
 use crate::region::line;
 
 /// Os controles de um tipo de dispositivo.
@@ -33,6 +33,8 @@ struct Section {
 struct Panel {
     applier: Rc<Applier>,
     snapshot: RefCell<Snapshot>,
+    /// Uma leitura velha não pinta por cima de uma mais nova
+    reading: Cell<u32>,
     sections: Vec<Section>,
     hint: gtk4::Label,
     filling: Cell<bool>,
@@ -40,19 +42,25 @@ struct Panel {
 
 impl Panel {
     fn refresh(self: &Rc<Self>) {
+        let turn = self.reading.get().wrapping_add(1);
+        self.reading.set(turn);
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let snapshot = gio::spawn_blocking(snapshot).await.unwrap_or_default();
-            let Some(panel) = weak.upgrade() else { return };
+            let Some(panel) = weak.upgrade().filter(|panel| panel.reading.get() == turn) else { return };
             *panel.snapshot.borrow_mut() = snapshot;
             panel.fill();
         });
     }
 
     fn fill(&self) {
+        // Uma escolha ainda não gravada fica nos controles: o painel é preenchido quando ela chegar ao arquivo
+        if saving() || self.sections.iter().any(|s| s.pending_speed.borrow().is_some()) {
+            return;
+        }
         self.filling.set(true);
         let snapshot = self.snapshot.borrow();
-        let files = effective(snapshot.main_config.as_deref());
+        let files = InputConf::of_commands(&snapshot.conf.commands);
         for section in &self.sections {
             let devices = live(&snapshot.inputs, section.device);
             // O touchpad só com um touchpad; o mouse sempre (vale para o que for plugado)
@@ -92,7 +100,7 @@ impl Panel {
             return;
         }
         let key = setting.key();
-        self.applier.change(&[(device, key)], |conf| conf.set(device, setting));
+        self.applier.change((device, key), move |conf| conf.set(device, setting));
     }
 }
 
@@ -157,6 +165,7 @@ pub fn page() -> gtk4::Widget {
     let panel = Rc::new(Panel {
         applier,
         snapshot: RefCell::default(),
+        reading: Cell::new(0),
         sections: vec![section(Device::Pointer), section(Device::Touchpad)],
         hint: hint.clone(),
         filling: Cell::new(false),
@@ -190,9 +199,10 @@ pub fn page() -> gtk4::Widget {
                 source.remove();
             }
             let accel = (scale.value() * 100.0).round() as i32;
-            let weak = Rc::downgrade(&panel);
+            // Forte, com a Central aberta: a velocidade é gravada também se a janela fechar antes
+            let (then, open) = (Rc::clone(&panel), keep_open());
             let id = glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
-                let Some(panel) = weak.upgrade() else { return };
+                let (panel, _open) = (then, open);
                 panel.sections[i].pending_speed.borrow_mut().take();
                 panel.set(device, Setting::Accel(accel));
             });
@@ -203,6 +213,8 @@ pub fn page() -> gtk4::Widget {
     // Embaixo: uma mensagem que aparece não empurra os controles
     content.append(&panel.applier.status);
 
+    let weak = Rc::downgrade(&panel);
+    after_each_save(move || weak.upgrade().map(|panel| panel.refresh()).is_some());
     let scroll = gtk4::ScrolledWindow::new();
     {
         // Um mouse ou touchpad pode chegar com a janela aberta: lido de novo a cada vez que a página aparece
@@ -211,6 +223,6 @@ pub fn page() -> gtk4::Widget {
     }
     scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
     scroll.set_vexpand(true);
-    scroll.set_child(Some(&content));
+    scroll.set_child(Some(&crate::centered::centered(&content)));
     scroll.upcast()
 }

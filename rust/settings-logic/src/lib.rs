@@ -2,7 +2,7 @@
 //! lateral, e os argumentos da linha de comando (`--panel <id>`).
 //!
 //! Os painéis próprios (Builtin) são montados pela Central; os de fora (External) só abrem um app que a distro
-//! já traz (o nm-connection-editor, o Blueman, o pavucontrol, o Sway Tweaks) e aparecem só quando o programa está no PATH:
+//! já traz (o nm-connection-editor, o Blueman, o pavucontrol) e aparecem só quando o programa está no PATH:
 //! nenhum deles é dependência do pacote.
 
 /// Marca um texto para o po/update (o `--keyword=n_` do xgettext) sem traduzi-lo: os títulos ficam numa tabela
@@ -16,6 +16,8 @@ pub mod layers;
 pub mod mouse;
 pub mod power;
 pub mod region;
+pub mod windows;
+pub mod windows_file;
 
 pub const fn n_(text: &'static str) -> &'static str {
     text
@@ -65,16 +67,19 @@ pub struct Need {
     pub package: &'static str,
 }
 
-/// Os painéis, na ordem da barra lateral.
+/// Os painéis, na ordem da barra lateral. O primeiro é o que abre sem o --panel: o Desktop, que não depende de outro
+/// pacote.
 pub const PANELS: &[PanelInfo] = &[
+    builtin("desktop", n_("Desktop"), "user-desktop", &[]),
     // O Aparência aplica com os modelos do swaydesk-theme-tool (que traz o swaydesk-theme); o Telas precisa do
     // serviço de perfis do swaydesk-displays, que aplica o layout ao plugar uma tela
     builtin_needs("appearance", n_("Appearance"), "preferences-desktop-appearance", &["theme"], "swaydesk-theme", "swaydesk-theme-tool"),
     builtin_needs("displays", n_("Displays"), "org.swaydesktop.Displays", &["screens", "monitors"], "swaydesk-displays", "swaydesk-displays"),
+    // O "sway" e o "tweaks" eram os nomes da entrada que abria o Sway Tweaks, até a 0.2.5
+    builtin("windows", n_("Windows"), "preferences-system-windows", &["sway", "tweaks"]),
     builtin("keyboard", n_("Keyboard"), "input-keyboard", &[]),
     builtin("mouse", n_("Mouse and touchpad"), "input-mouse", &["touchpad"]),
     builtin("power", n_("Power and lock"), "system-shutdown", &["lock"]),
-    builtin("desktop", n_("Desktop"), "user-desktop", &[]),
     builtin("default-apps", n_("Default apps"), "applications-other", &["apps"]),
     builtin("region", n_("Region"), "preferences-desktop-locale", &[]),
     builtin("about", n_("About"), "help-about", &[]),
@@ -82,9 +87,6 @@ pub const PANELS: &[PanelInfo] = &[
     external("network", n_("Network"), "network-wired", &["nm-connection-editor"], &[], "network-manager-gnome", "nm-connection-editor"),
     external("bluetooth", n_("Bluetooth"), "bluetooth", &["blueman-manager"], &[], "blueman", "blueman"),
     external("sound", n_("Sound"), "audio-volume-high", &["pavucontrol"], &["audio"], "pavucontrol", "pavucontrol"),
-    // O Sway Tweaks (0.2.2), app próprio num repositório à parte e instalável sem o Swaydesk: bordas, espaçamentos,
-    // foco e áreas de trabalho do Sway, e a organização automática
-    external("sway", n_("Sway"), "io.github.nielsonrolim.SwayTweaks", &["sway-tweaks"], &["tweaks"], "sway-tweaks", "sway-tweaks"),
 ];
 
 const fn builtin(id: &'static str, title: &'static str, icon: &'static str, aliases: &'static [&'static str]) -> PanelInfo {
@@ -293,11 +295,14 @@ mod tests {
     #[test]
     fn the_builtin_panels_follow_the_plan_order() {
         let ids: Vec<&str> = PANELS.iter().filter(|p| p.kind == Kind::Builtin).map(|p| p.id).collect();
-        assert_eq!(ids, ["appearance", "displays", "keyboard", "mouse", "power", "desktop", "default-apps", "region", "about"]);
+        // O Desktop primeiro, o que abre sem o --panel, e o Aparência logo depois (decisão do usuário, 0.2.4)
+        assert_eq!(ids, ["desktop", "appearance", "displays", "windows", "keyboard", "mouse", "power", "default-apps", "region", "about"]);
+        // O primeiro da barra, com qualquer programa ausente: a janela abre nele
+        assert_eq!(visible_panels(|_| false).first().map(|p| p.id), Some("desktop"));
     }
 
     #[test]
-    fn network_bluetooth_sound_and_sway_open_the_outside_apps() {
+    fn network_bluetooth_and_sound_open_the_outside_apps() {
         let external: Vec<(&str, &[&str])> = PANELS
             .iter()
             .filter_map(|p| match p.kind {
@@ -311,7 +316,6 @@ mod tests {
                 ("network", &["nm-connection-editor"][..]),
                 ("bluetooth", &["blueman-manager"][..]),
                 ("sound", &["pavucontrol"][..]),
-                ("sway", &["sway-tweaks"][..]),
             ]
         );
     }
@@ -336,6 +340,7 @@ mod tests {
         assert_eq!(find("displays").map(|p| p.id), Some("displays"));
         assert_eq!(find("theme").map(|p| p.id), Some("appearance"));
         assert_eq!(find("screens").map(|p| p.id), Some("displays"));
+        assert_eq!(find("sway").map(|p| p.id), Some("windows"), "the old name of the Sway Tweaks entry");
         assert_eq!(find("nope").map(|p| p.id), None);
     }
 
@@ -378,8 +383,6 @@ mod tests {
         // O apelido acha o mesmo pacote; um painel próprio não muda com a distro
         assert_eq!(deb("audio"), Some("pavucontrol"));
         assert_eq!(deb("displays"), Some("swaydesk-displays"));
-        // O Sway Tweaks (0.2.2): um app de fora, com o mesmo nome nas duas famílias
-        assert_eq!((deb("sway"), arch("sway"), deb("tweaks")), (Some("sway-tweaks"), Some("sway-tweaks"), Some("sway-tweaks")));
         assert_eq!(arch("appearance"), Some("swaydesk-theme-tool"));
     }
 

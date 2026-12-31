@@ -401,3 +401,152 @@ fn shortcut_profiles_from_the_repository() {
         }
     }
 }
+
+/// Os comandos, como "arquivo:número linha", e a posição de `file` entre eles.
+fn around(tmp: &Tmp, main: &Path, file: &str) -> (Vec<String>, Option<usize>) {
+    let text = fs::read_to_string(main).unwrap();
+    let parse::Around { commands, places, .. } = parse::commands_around(&text, main, &tmp.env(), &[&tmp.0.join(file)]);
+    let at = places[0];
+    let name = |p: &Path| p.file_name().unwrap().to_string_lossy().into_owned();
+    (commands.iter().map(|c| format!("{}:{} {}", name(&c.file), c.number, c.line)).collect(), at)
+}
+
+#[test]
+fn each_command_has_its_file_and_line_number() {
+    let tmp = Tmp::new();
+    let main = tmp.write("sway/config", "# one \\\nset $mod Mod4\n\ngaps inner \\\n  5\ninput * {\n  tap enabled\n}\nfloating_modifier $mod normal\ninclude config.d/*\n");
+    tmp.write("sway/config.d/99-local.conf", "\ngaps inner 10\n");
+    let (commands, _) = around(&tmp, &main, "sway/config.d/40-x.conf");
+    assert_eq!(commands, ["config:4 gaps inner   5", "config:7 input * tap enabled", "config:9 floating_modifier Mod4 normal", "99-local.conf:2 gaps inner 10"]);
+}
+
+#[test]
+fn the_place_of_a_file_is_known_before_it_exists() {
+    let tmp = Tmp::new();
+    let main = tmp.write("sway/config", "gaps inner 5\ninclude $XDG_TEST/sway/config.d/*\ngaps outer 1\n");
+    tmp.write("sway/config.d/10-a.conf", "gaps inner 6\n");
+    tmp.write("sway/config.d/99-local.conf", "gaps inner 10\n");
+    let ours = "sway/config.d/40-x.conf";
+    assert_eq!(around(&tmp, &main, ours).1, Some(2), "after 10-a.conf and before 99-local.conf");
+    // Com ele vazio, ou com linhas, a posição é a mesma: a do começo dele
+    tmp.write(ours, "");
+    assert_eq!(around(&tmp, &main, ours).1, Some(2));
+    tmp.write(ours, "gaps inner 7\n");
+    let (commands, at) = around(&tmp, &main, ours);
+    assert_eq!((commands[2].as_str(), at), ("40-x.conf:1 gaps inner 7", Some(2)));
+}
+
+#[test]
+fn a_file_the_config_does_not_read_has_no_place() {
+    let tmp = Tmp::new();
+    let ours = "sway/config.d/40-x.conf";
+    for text in ["gaps inner 5\n", "include config.d/*.sway\n", "include /nowhere/*\n", "include config.d/50-*\n"] {
+        let main = tmp.write("sway/config", text);
+        tmp.write("sway/config.d/99-local.conf", "gaps inner 10\n");
+        assert_eq!(around(&tmp, &main, ours).1, None, "{text}");
+    }
+    let main = tmp.write("sway/config", "include config.d/40-x.conf\n");
+    assert_eq!(around(&tmp, &main, ours).1, Some(0), "named, and still to be written");
+}
+
+#[test]
+fn each_file_has_its_own_place() {
+    let tmp = Tmp::new();
+    let places = |text: &str| {
+        let main = tmp.write("sway/config", text);
+        let files = ["sway/config.d/40-x.conf", "sway/config.d/80-y.conf"].map(|name| tmp.0.join(name));
+        parse::commands_around(text, &main, &tmp.env(), &[&files[0], &files[1]]).places
+    };
+    assert_eq!(places("gaps inner 5\ninclude config.d/40-x.conf\n"), [Some(1), None]);
+    assert_eq!(places("include config.d/80-y.conf\ngaps inner 5\n"), [None, Some(0)]);
+    tmp.write("sway/config.d/50-z.conf", "gaps outer 1\n");
+    assert_eq!(places("include config.d/*\n"), [Some(0), Some(1)]);
+}
+
+#[test]
+fn what_was_not_read_is_told() {
+    let tmp = Tmp::new();
+    let doubts = |text: &str| -> Vec<(usize, usize, bool)> {
+        let main = tmp.write("sway/config", text);
+        parse::commands_around(text, &main, &tmp.env(), &[]).doubts.iter().map(|d| (d.at, d.number, d.anything)).collect()
+    };
+    let big = "#".repeat(MAX_BYTES as usize + 1);
+    let named = tmp.write("sway/big.conf", &big).canonicalize().unwrap();
+    tmp.write("sway/small.conf", "gaps inner 5\n");
+    assert_eq!(doubts("gaps inner 5\ninclude big.conf\ninclude small.conf\n"), [(1, 0, true)], "the file, not the line");
+    let main = tmp.write("sway/config", "include big.conf\n");
+    assert_eq!(parse::commands_around("include big.conf\n", &main, &tmp.env(), &[]).doubts[0].file, named);
+    // Um arquivo do config.d desligado com um link para o /dev/null é um arquivo vazio
+    std::os::unix::fs::symlink("/dev/null", tmp.0.join("sway/off.conf")).unwrap();
+    assert_eq!(doubts("include off.conf\n"), []);
+    assert_eq!(doubts("include small.conf\ninclude none.conf\ninclude $HOME/none/*\n"), []);
+    assert_eq!(doubts("include $(echo small.conf)\n"), [(0, 1, true)]);
+    assert_eq!(doubts("bar {\n  position top\n}\ngaps inner 5\n"), [(0, 2, false)]);
+}
+
+/// Cada linha olha as seguintes atrás de uma chave: isso não pode copiar o resto do arquivo.
+#[test]
+fn a_long_file_is_read_in_a_moment() {
+    let tmp = Tmp::new();
+    let text = "gaps inner 5\n\n".repeat(30_000);
+    let main = tmp.write("sway/config", &text);
+    let start = std::time::Instant::now();
+    assert_eq!(parse::commands(&text, &main, &tmp.env()).len(), 30_000);
+    assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+}
+
+#[test]
+fn the_place_is_found_through_links() {
+    let tmp = Tmp::new();
+    let main = tmp.write("sway/config", "include config.d/*\n");
+    tmp.write("repo/config.d/10-a.conf", "gaps inner 6\n");
+    std::os::unix::fs::symlink(tmp.0.join("repo/config.d"), tmp.0.join("sway/config.d")).unwrap();
+    assert_eq!(around(&tmp, &main, "sway/config.d/40-x.conf").1, Some(1), "the folder is a link");
+    let real = tmp.write("repo/x.conf", "gaps inner 7\n");
+    std::os::unix::fs::symlink(real, tmp.0.join("repo/config.d/40-x.conf")).unwrap();
+    let (commands, at) = around(&tmp, &main, "sway/config.d/40-x.conf");
+    assert_eq!((commands[1].as_str(), at), ("x.conf:1 gaps inner 7", Some(1)), "the file is a link");
+}
+
+#[test]
+fn an_input_block_is_read_as_one_command_per_line() {
+    let tmp = Tmp::new();
+    let text = "set $kbd type:keyboard\ninput $kbd {\n  xkb_layout \"br\"\n  # note\n  xkb_options \"caps:none\"\n}\ninput \"1:1:A B\"\n{\n  tap enabled\n}\nbar {\n  gaps 5\n}\nmode x {\n  input * tap enabled\n}\nInput * accel_profile flat\n";
+    let main = tmp.write("sway/config", text);
+    let (commands, _) = around(&tmp, &main, "none");
+    assert_eq!(
+        commands,
+        [
+            "config:3 input type:keyboard xkb_layout \"br\"",
+            "config:5 input type:keyboard xkb_options \"caps:none\"",
+            "config:9 input \"1:1:A B\" tap enabled",
+            "config:17 Input * accel_profile flat",
+        ]
+    );
+}
+
+#[test]
+fn the_place_is_known_also_without_the_folder() {
+    let tmp = Tmp::new();
+    let ours = tmp.0.join("sway/config.d/40-x.conf");
+    let line = format!("gaps inner 5\ninclude {}\ngaps outer 1\n", ours.display());
+    let main = tmp.write("sway/config", &line);
+    assert_eq!(around(&tmp, &main, "sway/config.d/40-x.conf").1, Some(1), "the line the panel asks for");
+    let main = tmp.write("sway/config", "include config.d/*\n");
+    assert_eq!(around(&tmp, &main, "sway/config.d/40-x.conf").1, Some(0), "a pattern in a folder still to be made");
+    let main = tmp.write("sway/config", "include other.d/*\n");
+    assert_eq!(around(&tmp, &main, "sway/config.d/40-x.conf").1, None);
+}
+
+#[test]
+fn the_variables_are_the_ones_set_before_the_file() {
+    let tmp = Tmp::new();
+    let main = tmp.write("sway/config", "set $mod Mod4\nset $a \"x y\"\nset $b $a z\ninclude config.d/*\nset $mod Mod1\nset $late 1\n");
+    tmp.write("sway/config.d/40-x.conf", "set $own 1\n");
+    let text = fs::read_to_string(&main).unwrap();
+    let vars = parse::commands_around(&text, &main, &tmp.env(), &[&tmp.0.join("sway/config.d/40-x.conf")]).vars;
+    let mut vars: Vec<(&str, &str)> = vars.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
+    vars.sort();
+    // Com as aspas, que o Sway guarda no valor e só tira ao separar as palavras de um comando
+    assert_eq!(vars, [("$a", "\"x y\""), ("$b", "\"x y\" z"), ("$mod", "Mod4")]);
+}

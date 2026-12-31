@@ -2,7 +2,7 @@
 //! de Configurações. Na janela, o Aplicar e o Voltar ficam na barra de título, e o Esc com a busca vazia fecha;
 //! no painel, numa linha acima do conteúdo, e o Esc só limpa a busca.
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
@@ -20,6 +20,11 @@ use swaydesk_theme::{desktop as dc, fill, fill_one, papirus as sp, wallpaper_acc
 
 const SWATCH: i32 = 30;
 const INFO_SECONDS: u32 = 8;
+/// O domínio do log de depuração (G_MESSAGES_DEBUG=swaydesk-theme-app)
+const LOG: &str = "swaydesk-theme-app";
+/// O lado de cada ícone da faixa e o espaço entre eles
+const STRIP_ICON: i32 = 16;
+const STRIP_GAP: i32 = 4;
 /// A faixa de ícones de cada tema na lista: os mais diferentes entre os temas, a pasta primeiro
 const ICON_STRIP: [&str; 5] = ["folder", "user-home", "text-x-generic", "utilities-terminal", "preferences-system"];
 const CSS: &str = r#"
@@ -249,6 +254,8 @@ pub(crate) struct Page {
     effects: Rc<effects::EffectsSection>,
     /// Os temas de ícones da faixa, um por nome (a busca de cada ícone usa a herança do tema)
     icon_lookups: RefCell<HashMap<String, gtk4::IconTheme>>,
+    /// As linhas da lista de ícones à espera da faixa, montadas uma por vez (queue_strip)
+    strip_queue: RefCell<VecDeque<glib::WeakRef<gtk4::ListItem>>>,
     /// O Papirus da faixa: o que contrasta com o fundo da janela, não o do estilo escolhido
     strip_papirus: RefCell<String>,
     folders_note: gtk4::Label,
@@ -728,6 +735,7 @@ impl Page {
             components,
             effects,
             icon_lookups: RefCell::new(HashMap::new()),
+            strip_queue: RefCell::new(VecDeque::new()),
             strip_papirus: RefCell::new(String::new()),
             folders_note,
             css_note,
@@ -1212,18 +1220,29 @@ impl Page {
             .clone()
     }
 
-    /// Cada linha da lista: o nome e a faixa de ícones do tema (um ícone que ele não tem fica de fora).
+    /// Cada linha da lista: o nome e, quando ela aparece, a faixa de ícones do tema. O GTK liga as linhas da lista
+    /// ainda fechada, e ler os ícones de todos os temas ali atrasava a janela (0,8 s com 43 temas).
     fn set_icons_factory(&self) {
         let factory = gtk4::SignalListItemFactory::new();
-        factory.connect_setup(|_, item| {
+        let me = self.me.clone();
+        factory.connect_setup(move |_, item| {
             let Some(item) = item.downcast_ref::<gtk4::ListItem>() else { return };
             let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
             let label = gtk4::Label::new(None);
             label.set_xalign(0.0);
             row.append(&label);
-            let strip = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+            let strip = gtk4::Box::new(gtk4::Orientation::Horizontal, STRIP_GAP);
+            // O lugar da faixa inteira desde o começo: a lista aberta não muda de largura enquanto elas chegam
+            let icons = ICON_STRIP.len() as i32;
+            strip.set_size_request(icons * STRIP_ICON + (icons - 1) * STRIP_GAP, STRIP_ICON);
             row.append(&strip);
             item.set_child(Some(&row));
+            let (me, weak) = (me.clone(), item.downgrade());
+            row.connect_map(move |_| {
+                if let (Some(w), Some(item)) = (me.upgrade(), weak.upgrade()) {
+                    w.queue_strip(&item);
+                }
+            });
         });
         let me = self.me.clone();
         factory.connect_bind(move |_, item| {
@@ -1237,12 +1256,9 @@ impl Page {
             while let Some(child) = strip.first_child() {
                 strip.remove(&child);
             }
-            let lookup = w.icon_lookup(&id);
-            for name in ICON_STRIP.iter().filter(|n| lookup.has_icon(n)) {
-                let paintable = lookup.lookup_icon(name, &[], 16, w.root.scale_factor(), gtk4::TextDirection::None, gtk4::IconLookupFlags::empty());
-                let image = gtk4::Image::from_paintable(Some(&paintable));
-                image.set_pixel_size(16);
-                strip.append(&image);
+            strip.set_widget_name("");
+            if row.is_mapped() {
+                w.queue_strip(item);
             }
         });
         self.icons_dropdown.set_list_factory(Some(&factory));
@@ -1264,6 +1280,48 @@ impl Page {
             label.set_text(&w.icon_label(&id));
         });
         self.icons_dropdown.set_factory(Some(&name));
+    }
+
+    /// Põe uma linha à vista na fila das faixas. Uma por vez, com o laço livre: a janela aparece antes, e a lista
+    /// aberta responde enquanto as faixas chegam, de cima para baixo.
+    fn queue_strip(&self, item: &gtk4::ListItem) {
+        let idle = self.strip_queue.borrow().is_empty();
+        self.strip_queue.borrow_mut().push_back(item.downgrade());
+        if !idle {
+            return;
+        }
+        let me = self.me.clone();
+        glib::idle_add_local_full(glib::Priority::DEFAULT_IDLE, move || {
+            let Some(w) = me.upgrade() else { return glib::ControlFlow::Break };
+            // Fora da fila só depois de montada: com ela vazia, o próximo queue_strip começa outro idle
+            let next = w.strip_queue.borrow().front().cloned();
+            if let Some(item) = next.and_then(|i| i.upgrade()) {
+                w.fill_strip(&item);
+            }
+            let mut queue = w.strip_queue.borrow_mut();
+            queue.pop_front();
+            if queue.is_empty() { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+        });
+    }
+
+    /// A faixa de uma linha (um ícone que o tema não tem fica de fora), se ela ainda aparece e não a tem. O nome do
+    /// widget guarda de qual tema ela é: a lista reaproveita as linhas.
+    fn fill_strip(&self, item: &gtk4::ListItem) {
+        let Some(id) = item.item().and_downcast::<gtk4::StringObject>().map(|o| o.string().to_string()) else { return };
+        let Some(row) = item.child().and_downcast::<gtk4::Box>() else { return };
+        let Some(strip) = row.last_child().and_downcast::<gtk4::Box>() else { return };
+        if !row.is_mapped() || strip.widget_name() == id {
+            return;
+        }
+        glib::g_debug!(LOG, "icon strip of {id}");
+        let lookup = self.icon_lookup(&id);
+        for name in ICON_STRIP.iter().filter(|n| lookup.has_icon(n)) {
+            let paintable = lookup.lookup_icon(name, &[], STRIP_ICON, self.root.scale_factor(), gtk4::TextDirection::None, gtk4::IconLookupFlags::empty());
+            let image = gtk4::Image::from_paintable(Some(&paintable));
+            image.set_pixel_size(STRIP_ICON);
+            strip.append(&image);
+        }
+        strip.set_widget_name(&id);
     }
 
     fn on_icons_selected(&self) {

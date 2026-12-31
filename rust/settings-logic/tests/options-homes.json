@@ -1,0 +1,413 @@
+[
+ {
+  "name": "40 then 80, no list",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"caps:escape\"\n"
+  },
+  "sway_after": "caps:escape"
+ },
+ {
+  "name": "40 then 80, list in 40",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "grp:alt_shift_toggle",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle,caps:escape\"\n"
+  },
+  "sway_after": "grp:alt_shift_toggle,caps:escape"
+ },
+ {
+  "name": "40 then 80, list in 80",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "lv3:ralt_switch",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch,caps:escape\"\n}\n"
+  },
+  "sway_after": "lv3:ralt_switch,caps:escape"
+ },
+ {
+  "name": "40 then 80, empty list in the last one",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"\"\n}\n"
+  },
+  "sway": "",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"caps:escape\"\n}\n"
+  },
+  "sway_after": "caps:escape"
+ },
+ {
+  "name": "80 then 40, no list",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"caps:escape\"\n"
+  },
+  "sway_after": "caps:escape"
+ },
+ {
+  "name": "80 then 40, list in 40",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "grp:alt_shift_toggle",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle,caps:escape\"\n"
+  },
+  "sway_after": "grp:alt_shift_toggle,caps:escape"
+ },
+ {
+  "name": "80 then 40, list in 80",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "lv3:ralt_switch",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch,caps:escape\"\n}\n"
+  },
+  "sway_after": "lv3:ralt_switch,caps:escape"
+ },
+ {
+  "name": "80 then 40, empty list in the last one",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"grp:alt_shift_toggle\"\n}\n"
+  },
+  "sway": "",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"caps:escape\"\n"
+  },
+  "sway_after": "caps:escape"
+ },
+ {
+  "name": "40 then 80, a list in each",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "lv3:ralt_switch",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch,caps:escape\"\n}\n"
+  },
+  "sway_after": "lv3:ralt_switch,caps:escape"
+ },
+ {
+  "name": "80 then 40, a list in each",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "grp:alt_shift_toggle",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle,caps:escape\"\n"
+  },
+  "sway_after": "grp:alt_shift_toggle,caps:escape"
+ },
+ {
+  "name": "80 twice, 40 not read, no list",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/80-input.conf\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"caps:escape\"\n}\n"
+  },
+  "sway_after": "caps:escape"
+ },
+ {
+  "name": "80 twice, 40 not read, list in 80",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/80-input.conf\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "lv3:ralt_switch",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch,caps:escape\"\n}\n"
+  },
+  "sway_after": "lv3:ralt_switch,caps:escape"
+ },
+ {
+  "name": "only 80 read, no list",
+  "files": {
+   "config": "include config.d/80-input.conf\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"caps:escape\"\n}\n"
+  },
+  "sway_after": "caps:escape"
+ },
+ {
+  "name": "only 80 read, list in 80",
+  "files": {
+   "config": "include config.d/80-input.conf\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "lv3:ralt_switch",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch,caps:escape\"\n}\n"
+  },
+  "sway_after": "lv3:ralt_switch,caps:escape"
+ },
+ {
+  "name": "another file before both",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n",
+   "config.d/10-mine.conf": "input type:keyboard xkb_options \"compose:menu\"\n"
+  },
+  "sway": "compose:menu",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"compose:menu,caps:escape\"\n"
+  },
+  "sway_after": "compose:menu,caps:escape"
+ },
+ {
+  "name": "another file before both, list in 40",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n",
+   "config.d/10-mine.conf": "input type:keyboard xkb_options \"compose:menu\"\n"
+  },
+  "sway": "grp:alt_shift_toggle",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle,caps:escape\"\n"
+  },
+  "sway_after": "grp:alt_shift_toggle,caps:escape"
+ },
+ {
+  "name": "another file before both, list in 80",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n",
+   "config.d/10-mine.conf": "input type:keyboard xkb_options \"compose:menu\"\n"
+  },
+  "sway": "lv3:ralt_switch",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch,caps:escape\"\n}\n"
+  },
+  "sway_after": "lv3:ralt_switch,caps:escape"
+ },
+ {
+  "name": "another file between 40 and 80",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n",
+   "config.d/50-mine.conf": "input type:keyboard xkb_options \"compose:menu\"\n"
+  },
+  "sway": "compose:menu",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"compose:menu,caps:escape\"\n}\n"
+  },
+  "sway_after": "compose:menu,caps:escape"
+ },
+ {
+  "name": "another file between 40 and 80, list in 40",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n",
+   "config.d/50-mine.conf": "input type:keyboard xkb_options \"compose:menu\"\n"
+  },
+  "sway": "compose:menu",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"compose:menu,caps:escape\"\n}\n"
+  },
+  "sway_after": "compose:menu,caps:escape"
+ },
+ {
+  "name": "another file between 40 and 80, list in 80",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n",
+   "config.d/50-mine.conf": "input type:keyboard xkb_options \"compose:menu\"\n"
+  },
+  "sway": "lv3:ralt_switch",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch,caps:escape\"\n}\n"
+  },
+  "sway_after": "lv3:ralt_switch,caps:escape"
+ },
+ {
+  "name": "another file between 80 and 40",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n",
+   "config.d/10-mine.conf": "input type:keyboard xkb_options \"compose:menu\"\n"
+  },
+  "sway": "compose:menu",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"compose:menu,caps:escape\"\n"
+  },
+  "sway_after": "compose:menu,caps:escape"
+ },
+ {
+  "name": "another file after both",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n",
+   "config.d/99-local.conf": "input type:keyboard xkb_options \"compose:menu\"\n"
+  },
+  "sway": "compose:menu",
+  "locked": "config.d/99-local.conf:1"
+ },
+ {
+  "name": "another file after both, 80 first",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n",
+   "config.d/99-local.conf": "input type:keyboard xkb_options \"compose:menu\"\n"
+  },
+  "sway": "compose:menu",
+  "locked": "config.d/99-local.conf:1"
+ },
+ {
+  "name": "a line of the config after the include",
+  "files": {
+   "config": "include config.d/*\ninput type:keyboard xkb_options \"compose:menu\"\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "compose:menu",
+  "locked": "config:2"
+ },
+ {
+  "name": "a line of the config before the include",
+  "files": {
+   "config": "input type:keyboard xkb_options \"compose:menu\"\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "compose:menu",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"compose:menu,caps:escape\"\n"
+  },
+  "sway_after": "compose:menu,caps:escape"
+ },
+ {
+  "name": "another file before 80, 40 not read",
+  "files": {
+   "config": "input type:keyboard xkb_options \"compose:menu\"\ninclude config.d/80-input.conf\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "compose:menu",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"compose:menu,caps:escape\"\n}\n"
+  },
+  "sway_after": "compose:menu,caps:escape"
+ },
+ {
+  "name": "another file after 80, 40 not read",
+  "files": {
+   "config": "include config.d/80-input.conf\ninput type:keyboard xkb_options \"compose:menu\"\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "compose:menu",
+  "locked": "config:2"
+ },
+ {
+  "name": "a block in 40",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard {\n    xkb_options \"compose:menu\"\n}\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "compose:menu",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard {\n    xkb_options \"compose:menu\"\n}\ninput type:keyboard xkb_options \"compose:menu,caps:escape\"\n"
+  },
+  "sway_after": "compose:menu,caps:escape"
+ },
+ {
+  "name": "a block in 40, read last",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard {\n    xkb_options \"compose:menu\"\n}\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "compose:menu",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard {\n    xkb_options \"compose:menu\"\n}\ninput type:keyboard xkb_options \"compose:menu,caps:escape\"\n"
+  },
+  "sway_after": "compose:menu,caps:escape"
+ },
+ {
+  "name": "a block after our line in 40, then 80",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "input type:keyboard xkb_options \"grp:alt_shift_toggle\"\ninput type:keyboard {\n    xkb_options \"compose:menu\"\n}\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n"
+  },
+  "sway": "compose:menu",
+  "after": {
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"compose:menu,caps:escape\"\n}\n"
+  },
+  "sway_after": "compose:menu,caps:escape"
+ },
+ {
+  "name": "a block after our line in 40, read last",
+  "files": {
+   "config": "include config.d/80-input.conf\ninclude config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "input type:keyboard xkb_options \"grp:alt_shift_toggle\"\ninput type:keyboard {\n    xkb_options \"compose:menu\"\n}\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n    xkb_options \"lv3:ralt_switch\"\n}\n"
+  },
+  "sway": "compose:menu",
+  "locked": "config.d/40-sway-tweaks.conf:3"
+ },
+ {
+  "name": "the system keyboard changed at a login, after a choice",
+  "files": {
+   "config": "include config.d/*\n",
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle,compose:menu\"\n",
+   "config.d/80-input.conf": "input type:keyboard {\n    xkb_layout \"br,us\"\n    xkb_variant \",\"\n}\n",
+   "config.d/10-system-keyboard.conf": "input type:keyboard xkb_options \"grp:ctrl_shift_toggle\"\n"
+  },
+  "sway": "grp:alt_shift_toggle,compose:menu",
+  "after": {
+   "config.d/40-sway-tweaks.conf": "gaps inner 8\ninput type:keyboard xkb_options \"grp:alt_shift_toggle,compose:menu,caps:escape\"\n"
+  },
+  "sway_after": "grp:alt_shift_toggle,compose:menu,caps:escape"
+ }
+]

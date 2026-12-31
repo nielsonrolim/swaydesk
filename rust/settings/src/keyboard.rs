@@ -1,5 +1,6 @@
 //! O painel Teclado: os layouts e a ordem deles, a tecla que troca de layout, a repetição das teclas e o Num Lock
-//! no login. Grava só o que se muda aqui no 80-input.conf (input.rs) e aplica ao vivo; "Usar o teclado do
+//! no login, o que faz o Caps Lock e a tecla Compose. Grava só o que se muda aqui no 80-input.conf (input.rs), menos as
+//! opções do teclado, que moram no arquivo dividido com o Sway Tweaks, e aplica ao vivo; "Usar o teclado do
 //! sistema" tira os layouts e as opções do arquivo, e o 10-system-keyboard.conf (o teclado do sistema, que o
 //! login regrava) volta a valer. A tela de login sempre usa o teclado do sistema. As regras são do
 //! swaydesk-settings-logic (input, keyboard).
@@ -8,16 +9,20 @@ use std::rc::Rc;
 
 use gtk4::prelude::*;
 use gtk4::{gio, glib};
-use swaydesk_common::i18n::{layout_name, tr};
-use swaydesk_settings_logic::input::{system_layouts, Device, InputConf, Layout, Setting};
-use swaydesk_settings_logic::keyboard::{catalog, switch_of, with_switch, Choice, Switch, REGISTRIES, SWITCHES};
+use swaydesk_common::i18n::{layout_name, ptr, tr};
+use swaydesk_settings_logic::input::{system_layouts, Device, InputConf, Layout, Locked, Setting};
+use swaydesk_common::sway_conf;
+use swaydesk_settings_logic::keyboard::{
+    caps_switches, catalog, special_of, switch_of, with_special, with_switch, Choice, SpecialKey, Switch, CAPS_LOCK, COMPOSE, REGISTRIES,
+    SWITCHES,
+};
+use swaydesk_settings_logic::windows;
 
-use crate::desktop::{heading, with};
-use crate::input::{effective, notes, ours, snapshot, Applier, Snapshot};
+use crate::desktop::{heading, read, with};
+use crate::input::{after_each_save, keep_open, notes, options_of, ours, saving, snapshot, typing, locked_text, Applier, Snapshot};
 use crate::region::line;
 
 const LAYOUT_KEYS: [(Device, &str); 1] = [(Device::Keyboard, "xkb_layout")];
-const OPTION_KEYS: [(Device, &str); 1] = [(Device::Keyboard, "xkb_options")];
 
 fn switch_name(switch: Switch, options: &[String]) -> String {
     match switch {
@@ -57,11 +62,17 @@ struct Panel {
     applier: Rc<Applier>,
     snapshot: RefCell<Snapshot>,
     source: gtk4::Label,
+    /// Tudo dos layouts: parado enquanto a volta ao teclado do sistema não chega ao arquivo
+    layout_section: gtk4::Box,
     layouts: gtk4::ListBox,
+    /// Os layouts da lista: os escolhidos, também enquanto não estão gravados
+    shown: RefCell<Option<Vec<Layout>>>,
     system: gtk4::Button,
     switch: gtk4::DropDown,
     switches: RefCell<Vec<Switch>>,
     options: RefCell<Vec<String>>,
+    caps_lock: gtk4::DropDown,
+    compose: gtk4::DropDown,
     delay: gtk4::SpinButton,
     rate: gtk4::SpinButton,
     numlock: gtk4::Switch,
@@ -69,6 +80,10 @@ struct Panel {
     filling: Cell<bool>,
     /// A espera de cada campo numérico (o atraso, a velocidade): grava quando ele para de mudar
     pending_spin: [RefCell<Option<glib::SourceId>>; 2],
+    /// Um valor novo chegou no meio da digitação num campo: o painel é preenchido quando a pessoa sair dele
+    stale: Cell<bool>,
+    /// Uma leitura velha não pinta por cima de uma mais nova
+    reading: Cell<u32>,
 }
 
 impl Panel {
@@ -85,38 +100,49 @@ impl Panel {
 
     /// Lê o Sway fora da thread do GTK e preenche.
     fn refresh(self: &Rc<Self>) {
+        let turn = self.reading.get().wrapping_add(1);
+        self.reading.set(turn);
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let snapshot = gio::spawn_blocking(snapshot).await.unwrap_or_default();
-            let Some(panel) = weak.upgrade() else { return };
+            let Some(panel) = weak.upgrade().filter(|panel| panel.reading.get() == turn) else { return };
             *panel.snapshot.borrow_mut() = snapshot;
             panel.fill();
         });
     }
 
     fn current(&self) -> (InputConf, InputConf) {
-        (effective(self.snapshot.borrow().main_config.as_deref()), ours())
+        (InputConf::of_commands(&self.snapshot.borrow().conf.commands), ours())
     }
 
     fn fill(self: &Rc<Self>) {
+        // Uma escolha ainda não gravada fica nos controles: o painel é preenchido quando ela chegar ao arquivo
+        if saving() || self.pending_spin.iter().any(|p| p.borrow().is_some()) {
+            return;
+        }
         self.filling.set(true);
         let (now, mine) = self.current();
         let find = |conf: &InputConf, key: &str| conf.keyboard.iter().find(|s| s.key() == key).cloned();
         let layouts = system_layouts(&now, |name| std::env::var(name).ok());
-        let chosen = find(&mine, "xkb_layout").is_some() || find(&mine, "xkb_options").is_some();
+        let shared = InputConf::parse(&read(&sway_conf::config_d_file(windows::FILE)).unwrap_or_default());
+        let read = options_of(&self.snapshot.borrow().conf);
+        // Num arquivo que o config não lê, elas não valem, e o botão não as tira
+        let not_read = read == Err(Locked::NotRead);
+        let chosen = find(&mine, "xkb_layout").is_some() || (!not_read && [&mine, &shared].iter().any(|c| find(c, "xkb_options").is_some()));
         self.source.set_text(&if chosen { tr("Chosen here") } else { tr("The system keyboard") });
         self.system.set_visible(chosen);
 
-        while let Some(row) = self.layouts.first_child() {
-            self.layouts.remove(&row);
-        }
-        for (i, layout) in layouts.iter().enumerate() {
-            self.layouts.append(&self.layout_row(&layouts, i, &self.name_of(layout)));
-        }
+        self.show_layouts(layouts);
+        self.layout_section.set_sensitive(true);
 
-        let options = match find(&now, "xkb_options") {
-            Some(Setting::Options(list)) => list,
-            _ => Vec::new(),
+        for list in [&self.switch, &self.caps_lock, &self.compose] {
+            list.set_sensitive(read.is_ok());
+        }
+        let locked = read.as_ref().err().map(locked_text);
+        // A lista que uma linha da pessoa dá aparece, mesmo sem poder mudar
+        let options = match read {
+            Ok(list) | Err(Locked::Later { list, .. }) => list,
+            Err(_) => Vec::new(),
         };
         let current = switch_of(&options);
         let mut switches = SWITCHES.to_vec();
@@ -132,25 +158,47 @@ impl Panel {
         if self.switch.selected() != selected {
             self.switch.set_selected(selected);
         }
+        for (key, list) in [(&CAPS_LOCK, &self.caps_lock), (&COMPOSE, &self.compose)] {
+            select_special(list, key, &options);
+        }
         *self.switches.borrow_mut() = switches;
         *self.options.borrow_mut() = options;
 
-        if let Some(Setting::RepeatDelay(ms)) = find(&now, "repeat_delay") {
-            self.delay.set_value(f64::from(ms));
-        } else {
-            self.delay.set_value(600.0);
-        }
-        if let Some(Setting::RepeatRate(rate)) = find(&now, "repeat_rate") {
-            self.rate.set_value(f64::from(rate));
-        } else {
-            self.rate.set_value(25.0);
+        let delay = match find(&now, "repeat_delay") {
+            Some(Setting::RepeatDelay(ms)) => ms,
+            _ => 600,
+        };
+        let rate = match find(&now, "repeat_rate") {
+            Some(Setting::RepeatRate(rate)) => rate,
+            _ => 25,
+        };
+        for (spin, value) in [(&self.delay, delay), (&self.rate, rate)] {
+            if typing(spin) {
+                self.stale.set(true);
+            } else {
+                spin.set_value(f64::from(value));
+            }
         }
         self.numlock.set_active(matches!(find(&now, "xkb_numlock"), Some(Setting::NumLock(true))));
 
-        let hint = notes(&self.snapshot.borrow(), &[Device::Keyboard]);
-        self.hint.set_visible(hint.is_some());
-        self.hint.set_text(&hint.unwrap_or_default());
+        let hints: Vec<String> = locked.into_iter().chain(notes(&self.snapshot.borrow(), &[Device::Keyboard])).collect();
+        self.hint.set_visible(!hints.is_empty());
+        self.hint.set_text(&hints.join("\n\n"));
         self.filling.set(false);
+    }
+
+    /// A lista só é refeita quando muda: refeita, o botão em uso perderia o foco do teclado.
+    fn show_layouts(self: &Rc<Self>, layouts: Vec<Layout>) {
+        if self.shown.borrow().as_ref() == Some(&layouts) {
+            return;
+        }
+        while let Some(row) = self.layouts.first_child() {
+            self.layouts.remove(&row);
+        }
+        for (i, layout) in layouts.iter().enumerate() {
+            self.layouts.append(&self.layout_row(&layouts, i, &self.name_of(layout)));
+        }
+        *self.shown.borrow_mut() = Some(layouts);
     }
 
     /// Uma linha da lista: o nome e os botões subir, descer e tirar.
@@ -195,14 +243,21 @@ impl Panel {
     }
 
     fn set_layouts(self: &Rc<Self>, list: Vec<Layout>) {
-        self.applier.change(&LAYOUT_KEYS, |conf| conf.set(Device::Keyboard, Setting::Layouts(list)));
-        self.refresh();
+        let new = list.clone();
+        self.applier.change_all(&LAYOUT_KEYS, |conf| conf.set(Device::Keyboard, Setting::Layouts(new)));
+        // Já na lista, para a mudança seguinte partir desta; e depois do clique, que é num botão dela
+        let weak = Rc::downgrade(self);
+        glib::idle_add_local_once(move || {
+            if let Some(panel) = weak.upgrade() {
+                panel.show_layouts(list);
+            }
+        });
     }
 
     fn add_layout(self: &Rc<Self>, layout: Layout) {
-        let (now, _) = self.current();
         // Parte do teclado que vale, também o do XKB_DEFAULT_LAYOUT: adicionar não troca o do sistema pelo us
-        let mut list = system_layouts(&now, |name| std::env::var(name).ok());
+        let shown = self.shown.borrow().clone();
+        let mut list = shown.unwrap_or_else(|| system_layouts(&self.current().0, |name| std::env::var(name).ok()));
         if !list.contains(&layout) {
             list.push(layout);
             self.set_layouts(list);
@@ -210,20 +265,21 @@ impl Panel {
     }
 
     fn use_system(self: &Rc<Self>) {
-        let keys = [LAYOUT_KEYS[0], OPTION_KEYS[0]];
-        self.applier.change(&keys, |conf| {
-            conf.unset(Device::Keyboard, &Setting::Layouts(Vec::new()));
-            conf.unset(Device::Keyboard, &Setting::Options(Vec::new()));
-        });
-        self.refresh();
+        // Um layout adicionado agora partiria da lista que está saindo
+        self.layout_section.set_sensitive(false);
+        self.applier.system_keyboard(&LAYOUT_KEYS);
+    }
+
+    /// Muda as opções do teclado a partir das que valem na hora da gravação.
+    fn change_options(self: &Rc<Self>, edit: impl FnOnce(&[String]) -> Option<Vec<String>> + Send + 'static) {
+        self.applier.change_options(edit);
     }
 
     fn set(self: &Rc<Self>, key: &'static str, setting: Setting) {
         if self.filling.get() {
             return;
         }
-        self.applier.change(&[(Device::Keyboard, key)], |conf| conf.set(Device::Keyboard, setting));
-        self.refresh();
+        self.applier.change((Device::Keyboard, key), |conf| conf.set(Device::Keyboard, setting));
     }
 }
 
@@ -277,6 +333,32 @@ fn add_button(panel: &Rc<Panel>) -> gtk4::MenuButton {
     button
 }
 
+fn special_list(names: &[String]) -> gtk4::DropDown {
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    gtk4::DropDown::from_strings(&names)
+}
+
+/// Mostra a escolha de uma tecla especial. Uma opção que o painel não oferece (também o Caps Lock que troca o layout)
+/// ganha um item só enquanto vale.
+fn select_special(list: &gtk4::DropDown, key: &SpecialKey, options: &[String]) {
+    let Some(model) = list.model().and_downcast::<gtk4::StringList>() else { return };
+    let offered = key.choices.len() as u32;
+    let switches = key.choices == CAPS_LOCK.choices && caps_switches(options);
+    let extra = match special_of(options, key) {
+        _ if switches => Some(tr("Layout switch key")),
+        None => Some(tr("Custom")),
+        Some(_) => None,
+    };
+    let at = special_of(options, key).filter(|_| extra.is_none()).map_or(offered, |at| at as u32);
+    if let Some(name) = &extra {
+        model.splice(offered, model.n_items() - offered, &[name.as_str()]);
+    }
+    list.set_selected(at);
+    if extra.is_none() && model.n_items() > offered {
+        model.remove(offered);
+    }
+}
+
 fn boxed_list() -> gtk4::ListBox {
     let list = gtk4::ListBox::new();
     list.set_selection_mode(gtk4::SelectionMode::None);
@@ -318,17 +400,23 @@ pub fn page() -> gtk4::Widget {
         applier: applier.clone(),
         snapshot: RefCell::default(),
         source: gtk4::Label::new(None),
+        layout_section: gtk4::Box::new(gtk4::Orientation::Vertical, 12),
         layouts: boxed_list(),
+        shown: RefCell::default(),
         system: gtk4::Button::with_label(&tr("Use the system keyboard")),
         switch: gtk4::DropDown::from_strings(&[]),
         switches: RefCell::default(),
         options: RefCell::default(),
+        caps_lock: special_list(&[tr("Caps Lock"), "Ctrl".into(), "Esc".into(), tr("Off")]),
+        compose: special_list(&[ptr("key", "None"), tr("Right Alt"), tr("Right Ctrl"), tr("Right Super"), tr("Menu")]),
         delay: gtk4::SpinButton::with_range(100.0, 2000.0, 50.0),
         rate: gtk4::SpinButton::with_range(1.0, 100.0, 1.0),
         numlock: gtk4::Switch::new(),
         hint: hint.clone(),
         filling: Cell::new(false),
         pending_spin: Default::default(),
+        stale: Cell::new(false),
+        reading: Cell::new(0),
     });
 
     content.append(&heading(&tr("Keyboard layouts"), &tr("The login screen keeps the system keyboard")));
@@ -338,17 +426,24 @@ pub fn page() -> gtk4::Widget {
     panel.source.set_hexpand(true);
     source_line.append(&panel.source);
     source_line.append(&panel.system);
-    content.append(&source_line);
-    content.append(&panel.layouts);
+    panel.layout_section.append(&source_line);
+    panel.layout_section.append(&panel.layouts);
     let add = add_button(&panel);
     add.set_halign(gtk4::Align::Start);
-    content.append(&add);
+    panel.layout_section.append(&add);
+    content.append(&panel.layout_section);
 
     content.append(&heading(&tr("Switching layouts"), ""));
     let switching = boxed_list();
     let note = tr("Besides the layout shortcut, which is in the Help");
     append(&switching, &line(&tr("Switch key"), &note, &panel.switch));
     content.append(&switching);
+
+    content.append(&heading(&tr("Special keys"), ""));
+    let special = boxed_list();
+    append(&special, &line(&tr("The Caps Lock key is"), "", &panel.caps_lock));
+    append(&special, &line(&tr("Compose key"), &tr("To type characters like ñ or €"), &panel.compose));
+    content.append(&special);
 
     content.append(&heading(&tr("Typing"), ""));
     let typing = boxed_list();
@@ -373,13 +468,29 @@ pub fn page() -> gtk4::Widget {
         panel.switch.connect_selected_notify(move |dropdown| {
             let Some(panel) = weak.upgrade().filter(|p| !p.filling.get()) else { return };
             let Some(switch) = panel.switches.borrow().get(dropdown.selected() as usize).copied() else { return };
-            let options = with_switch(&panel.options.borrow(), switch);
-            panel.applier.change(&OPTION_KEYS, |conf| conf.set(Device::Keyboard, Setting::Options(options)));
-            panel.refresh();
+            panel.change_options(move |now| Some(with_switch(now, switch)));
+        });
+    }
+    for (key, list) in [(&CAPS_LOCK, &panel.caps_lock), (&COMPOSE, &panel.compose)] {
+        let weak = Rc::downgrade(&panel);
+        list.connect_selected_notify(move |list| {
+            let Some(panel) = weak.upgrade().filter(|p| !p.filling.get()) else { return };
+            let at = list.selected() as usize;
+            if at < key.choices.len() {
+                panel.change_options(move |now| Some(with_special(now, key, at)));
+            }
         });
     }
     let spins = [(panel.delay.clone(), "repeat_delay"), (panel.rate.clone(), "repeat_rate")];
     for (i, (spin, key)) in spins.into_iter().enumerate() {
+        let focus = gtk4::EventControllerFocus::new();
+        let weak = Rc::downgrade(&panel);
+        focus.connect_leave(move |_| {
+            if let Some(panel) = weak.upgrade().filter(|panel| panel.stale.take()) {
+                panel.refresh();
+            }
+        });
+        spin.add_controller(focus);
         let weak = Rc::downgrade(&panel);
         spin.connect_value_changed(move |spin| {
             let Some(panel) = weak.upgrade().filter(|p| !p.filling.get()) else { return };
@@ -387,9 +498,10 @@ pub fn page() -> gtk4::Widget {
                 source.remove();
             }
             let value = spin.value_as_int().max(0) as u32;
-            let weak = Rc::downgrade(&panel);
+            // Forte, com a Central aberta: o número é gravado também se a janela fechar antes
+            let (then, open) = (Rc::clone(&panel), keep_open());
             let id = glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
-                let Some(panel) = weak.upgrade() else { return };
+                let (panel, _open) = (then, open);
                 panel.pending_spin[i].borrow_mut().take();
                 let setting =
                     if key == "repeat_delay" { Setting::RepeatDelay(value) } else { Setting::RepeatRate(value) };
@@ -407,14 +519,27 @@ pub fn page() -> gtk4::Widget {
         });
     }
 
+    let weak = Rc::downgrade(&panel);
+    after_each_save(move || weak.upgrade().map(|panel| panel.refresh()).is_some());
     let scroll = gtk4::ScrolledWindow::new();
+    let weak = Rc::downgrade(&panel);
+    // O Sway Tweaks muda as mesmas opções
+    let monitors = crate::windows::watch(move || {
+        if let Some(panel) = weak.upgrade() {
+            panel.refresh();
+        }
+    });
     {
         // O Sway e os arquivos podem mudar com a janela aberta: lidos de novo a cada vez que a página aparece
         let panel = panel.clone();
-        scroll.connect_map(move |_| panel.refresh());
+        scroll.connect_map(move |_| {
+            // Os monitores vivem com a página
+            let _ = &monitors;
+            panel.refresh();
+        });
     }
     scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
     scroll.set_vexpand(true);
-    scroll.set_child(Some(&content));
+    scroll.set_child(Some(&crate::centered::centered(&content)));
     scroll.upcast()
 }

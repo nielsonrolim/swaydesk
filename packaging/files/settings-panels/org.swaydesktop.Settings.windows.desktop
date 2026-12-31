@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Windows
+Name[pt_BR]=Janelas
+Name[es]=Ventanas
+Comment=Borders, gaps and opacity of the windows, automatic tiling, and moving them with the mouse
+Comment[pt_BR]=Bordas, espaçamentos e opacidade das janelas, organização automática e o mouse para movê-las
+Comment[es]=Bordes, espaciados y opacidad de las ventanas, organización automática y el ratón para moverlas
+Exec=swaydesk-settings --panel windows
+TryExec=swaydesk-settings
+Icon=preferences-system-windows
+Terminal=false
+StartupNotify=false
+NoDisplay=true
+X-Swaydesk-Searchable=true
+Categories=GTK;Settings;DesktopSettings;
+OnlyShowIn=sway;
+Keywords=sway;border;gaps;opacity;tiling;focus;settings;
+Keywords[pt_BR]=sway;borda;espaçamento;opacidade;organização;foco;configurações;
+Keywords[es]=sway;borde;espaciado;opacidad;organización;foco;configuración;

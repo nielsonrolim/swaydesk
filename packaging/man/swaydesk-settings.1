@@ -8,8 +8,8 @@ swaydesk\-settings \- the Swaydesk Settings center
 .br
 .B swaydesk\-settings \-\-about
 .SH DESCRIPTION
-One window with a panel for each part of the desktop, listed in a sidebar: appearance, displays, keyboard,
-mouse and touchpad, power and lock, desktop, default apps, region and about. The About panel shows the
+One window with a panel for each part of the desktop, listed in a sidebar: desktop (where it opens),
+appearance, displays, windows, keyboard, mouse and touchpad, power and lock, default apps, region and about. The About panel shows the
 distribution, the kernel, Sway's version, the processor, the memory, the graphics, the disk use of / and the
 device name, with a Copy info button for bug reports, Help (when it is installed) and Website. Copy info
 copies the same report as
@@ -39,8 +39,12 @@ their own windows (see
 .BR swaydesk\-theme\-app (1)
 and
 .BR swaydesk\-displays (1));
-each panel appears only when its app is installed. The Keyboard panel picks the layouts and their order, the
-switch key, the repeat delay and rate, and Num Lock at login; Use the system keyboard drops its layouts, so the
+each panel appears only when its app is installed. The Windows panel sets the automatic tiling, the borders, the
+gaps, the opacity of the apps' windows, whether the focus follows the mouse, and the key that moves and resizes
+windows with it. These are the settings of Sway Tweaks, in the same file: the panel works without that app, and
+opens it when it is installed. A value set by a file read later is shown locked, with the file and the line, and
+Restore goes back to the value of the config. The Keyboard panel picks the layouts and their order, the
+switch key, what Caps Lock does, the Compose key, the repeat delay and rate, and Num Lock at login; Use the system keyboard drops its layouts, so the
 system keyboard of 10\-system\-keyboard.conf applies again (the login screen always uses it). The Mouse and touchpad panel
 sets the speed, natural scrolling and the left\-handed button, and, with a touchpad, tap to click and disable
 while typing; it shows the values Sway applies now. Both panels write only the keys changed there and apply
@@ -54,8 +58,9 @@ Its menu entry is org.swaydesktop.Settings, with an action for each panel.
 .SH OPTIONS
 .TP
 .BI \-\-panel " name"
-Open on this panel: appearance (or theme), displays (screens, monitors), keyboard, mouse (touchpad), power
-(lock), desktop, default\-apps (apps), region, about, network, bluetooth or sound (audio). For network,
+Open on this panel: desktop (the default), appearance (or theme), displays (screens, monitors),
+windows (sway, tweaks), keyboard, mouse
+(touchpad), power (lock), default\-apps (apps), region, about, network, bluetooth or sound (audio). For network,
 Bluetooth and sound, only the program of the panel is started.
 .TP
 .B \-\-about
@@ -73,6 +78,12 @@ The system layer: only its [enabled] table is read, under the user's file; never
 .I ~/.config/sway/config.d/80\-input.conf
 The keys changed in the Keyboard and Mouse and touchpad panels, read by Sway before 99\-local.conf, so a line
 there wins over them. Edits by hand are replaced at the next change in a panel.
+.TP
+.I ~/.config/sway/config.d/40\-sway\-tweaks.conf
+The settings of the Windows panel and the keyboard options (the switch key, Caps Lock and Compose), shared with
+Sway Tweaks. Only the lines of the setting that changes are written. Keyboard options already in 80\-input.conf
+are changed there, and so are those that another file read after this one sets.
+A file that is read\-only isn't changed.
 .TP
 .I ~/.config/mimeapps.list
 The default apps of the user; the system's, as in

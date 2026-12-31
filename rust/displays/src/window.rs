@@ -1106,8 +1106,9 @@ impl Page {
         }
         let items: Vec<(String, String, OutputConfig)> =
             outputs.iter().zip(keys).zip(edits).map(|((o, k), e)| (o.name.clone(), k, e)).collect();
-        if let Err(err) = conf::save(&conf::path(), &conf::render(&items)) {
-            message = format!("{}: {err}", tr("Could not save the layout"));
+        // O layout já está guardado, e volta com estas telas: só o arquivo do login ficou como estava
+        if let Err(err) = conf::save(&conf::path(), &conf::render(&items)).map_err(|err| err.to_string()) {
+            message = format!("{message}\n{}: {err}", tr("The file read at login was not changed"));
         }
         self.reload_and_save_main(message);
     }

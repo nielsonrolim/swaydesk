@@ -1709,6 +1709,7 @@ dependencies = [
  "serde_json",
  "swaydesk-common",
  "swaydesk-displays",
+ "swaydesk-help-logic",
  "swaydesk-settings-logic",
  "swaydesk-theme-app",
  "swaydesk-ui",
@@ -1719,8 +1720,10 @@ dependencies = [
 name = "swaydesk-settings-logic"
 version = "0.2.6"
 dependencies = [
+ "libc",
  "serde_json",
  "swaydesk-common",
+ "swaydesk-help-logic",
  "toml 0.8.23",
 ]
 

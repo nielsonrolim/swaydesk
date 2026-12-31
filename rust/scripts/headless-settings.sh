@@ -13,7 +13,7 @@
 # tests/run-all-tests.sh monta o seu)
 #
 # Os casos: um painel desconhecido sai com 2 antes do GTK (sem display nem barramento); a Central abre no
-# primeiro painel, com o app_id e o título certos; uma segunda chamada com --panel troca o painel da mesma
+# primeiro painel, com o app_id e o título certos, e monta só o painel que aparece; uma segunda chamada com --panel troca o painel da mesma
 # janela (o GtkApplication único) e volta; encaminhado pelo D-Bus à janela aberta (o tratador dela, que o binário
 # não alcança com um argumento errado), um painel desconhecido volta 2 e não mexe nela;
 # todo painel próprio abre pelo id e pelo apelido; o painel Aparência (a página do app Tema) aplica um tema; o painel Telas (a página do app Telas) respeita a trava da prévia de outro processo e segura a sua; um painel de fora sem o programa instalado (o aviso com o pacote da distro), e o Aparência ou o
@@ -177,12 +177,16 @@ bare_path=/tmp/barebin
 mkdir -p /tmp/no-system-icons
 export SWAY_DESKTOP_SHARE=/repo/home/.local/share/sway-desktop SWAY_SYSTEM_ICONS=/tmp/no-system-icons
 
-# 2. Abre no primeiro painel
-"$bin" >> /tmp/app.log 2>&1 &
+# 2. Abre no primeiro painel. O log de depuração diz cada painel montado: montar um que não aparece (o Aparência lê
+# todos os temas) atrasava a janela em mais de 1 s
+export G_MESSAGES_DEBUG=swaydesk-settings
+built() { grep -o 'building the panel [a-z-]*' "$1" | sed 's/.* //' | tr '\n' ' '; }
+"$bin" > /tmp/first.log 2>&1 &
 app=$!
 if wait_windows 1; then ok "abre uma janela com o app_id $app_id"; else fail "a janela não abriu"; cat /tmp/app.log; exit 1; fi
-wait_title "Appearance — Settings" && ok "abre no painel Appearance" || fail "título: '$(title)'"
-grim /out/settings-1-appearance.png 2>/dev/null
+wait_title "Desktop — Settings" && ok "abre no painel Desktop" || fail "título: '$(title)'"
+[ "$(built /tmp/first.log)" = "desktop " ] && ok "sem o --panel, só o Desktop é montado" || fail "montados ao abrir: '$(built /tmp/first.log)'"
+grim /out/settings-1-desktop.png 2>/dev/null
 # A mesma janela até o fim (o con_id do Sway): uma primária que caísse e abrisse outra também teria o título certo
 first=$(con_id)
 
@@ -295,6 +299,20 @@ timeout 10 "$bin" --panel desktop >> /tmp/app.log 2>&1
 wait_title "Desktop — Settings" && ok "--panel desktop" || fail "--panel desktop: '$(title)'"
 sleep 0.5
 grim /out/settings-4-desktop.png 2>/dev/null
+# O config.toml mudado por fora com a página já montada (ela é a primeira, montada ao abrir): ao voltar a ela, o
+# interruptor mostra o valor de agora, e o clique o inverte. Com o valor velho (ligado), o clique gravaria false
+timeout 10 "$bin" --panel region >> /tmp/app.log 2>&1; wait_title "Region — Settings"
+cp "$config_toml" /tmp/config.before
+printf '\n[enabled.bar]\nweather = false\n' >> "$config_toml"
+timeout 10 "$bin" --panel desktop >> /tmp/app.log 2>&1; wait_title "Desktop — Settings"; sleep 0.5
+pointer move $WEATHER_SWITCH sleep 100 click sleep 500
+[ "$(toml 't["enabled"]["bar"]["weather"]')" = True ] && ok "de volta ao Desktop, os interruptores seguem o config.toml de agora" \
+  || fail "o Desktop mostrou o valor velho: $(cat "$config_toml")"
+waited "sway-waybar restart" || fail "sem o sway-waybar restart: $(cat /tmp/calls)"
+# De volta ao arquivo de antes, relido do mesmo jeito
+timeout 10 "$bin" --panel region >> /tmp/app.log 2>&1; wait_title "Region — Settings"
+cp /tmp/config.before "$config_toml"; : > /tmp/calls
+timeout 10 "$bin" --panel desktop >> /tmp/app.log 2>&1; wait_title "Desktop — Settings"; sleep 0.5
 # Um módulo da barra: grava o [enabled.bar] e reabre a Waybar pelo sway-waybar restart
 pointer move $WEATHER_SWITCH sleep 100 click sleep 500
 [ "$(toml 't["enabled"]["bar"]["weather"]')" = False ] && ok "desligar o Tempo grava enabled.bar.weather = false" || fail "Tempo: $(cat "$config_toml")"
@@ -337,7 +355,26 @@ restarts_are "start end start end " && ok "um restart da barra por vez, e um a m
 # O Tempo volta a false, como antes deste caso
 click_weather False || fail "o Tempo não voltou a false: $(cat "$config_toml")"
 wait_for restarts_are "start end start end start end " || fail "restarts da barra: '$(tr '\n' ' ' < /tmp/restarts)'"
+# A barra que não reinicia: o aviso continua lá depois de ir a outro painel e voltar. A faixa do topo da página, onde
+# ele fica, tem de mudar com a falha e ser a mesma na volta
+top_strip() { grim -g '450,80 650x50' -t ppm - | sha256sum; }
+printf '#!/bin/sh\necho failed >> /tmp/calls\nexit 1\n' > "$HOME/.local/bin/sway-waybar"
+: > /tmp/calls
+no_error=$(top_strip)
+click_weather True || fail "o Tempo não ligou: $(cat "$config_toml")"
+waited failed; sleep 1
+with_error=$(top_strip)
+grim /out/settings-4-desktop-bar-failed.png 2>/dev/null
+timeout 10 "$bin" --panel region >> /tmp/app.log 2>&1; wait_title "Region — Settings"
+timeout 10 "$bin" --panel desktop >> /tmp/app.log 2>&1; wait_title "Desktop — Settings"; sleep 1
+grim /out/settings-4-desktop-bar-failed-back.png 2>/dev/null
+[ "$no_error" != "$with_error" ] && [ "$(top_strip)" = "$with_error" ] && ok "o aviso de que a barra não reiniciou fica ao voltar ao painel" \
+  || fail "o aviso da barra sumiu ao voltar ao painel (ou não apareceu)"
 printf '#!/bin/sh\necho "sway-waybar $*" >> /tmp/calls\n' > "$HOME/.local/bin/sway-waybar"
+# O Tempo volta a false; com o aviso na tela as linhas estão mais abaixo, e a mudança por fora o tira
+timeout 10 "$bin" --panel region >> /tmp/app.log 2>&1; wait_title "Region — Settings"
+sed -i 's/^weather = true/weather = false/' "$config_toml"; weather_is False || fail "o Tempo não voltou a false: $(cat "$config_toml")"
+timeout 10 "$bin" --panel desktop >> /tmp/app.log 2>&1; wait_title "Desktop — Settings"; sleep 0.5
 # As áreas por monitor (as linhas acima não mudam de altura): fora de uma sessão do Swaydesk, só grava, sem recarregar o Sway
 pointer move $WORKSPACES_SWITCH sleep 100 click sleep 500
 [ "$(toml 't["enabled"]["workspaces_per_monitor"]')" = False ] && ok "desligar as áreas por monitor grava a chave" || fail "áreas por monitor: $(cat "$config_toml")"
@@ -351,6 +388,15 @@ grim /out/settings-4-desktop-pinned.png 2>/dev/null
 [ "$(strip)" != "$before" ] && ok "a linha das áreas explica por que ficam desligadas, sem reabrir" || fail "a linha das áreas não mudou"
 rm "$areas"; sleep 1
 [ "$(strip)" = "$before" ] && ok "e a explicação some com o motivo" || fail "a explicação ficou"
+# Um programa que sai e volta com a janela aberta: a linha segue o que está instalado ao voltar à página
+back_to_desktop() {
+  timeout 10 "$bin" --panel region >> /tmp/app.log 2>&1; wait_title "Region — Settings"
+  timeout 10 "$bin" --panel desktop >> /tmp/app.log 2>&1; wait_title "Desktop — Settings"; sleep 0.5
+}
+mv "$HOME/.local/bin/sway-dock" /tmp/sway-dock.away; back_to_desktop
+pointer move $DOCK_SWITCH sleep 100 click sleep 500
+[ "$(toml 't["enabled"]["dock"]')" = False ] && ok "sem a dock instalada, a linha dela fica parada" || fail "ligou uma dock que não há: $(cat "$config_toml")"
+mv /tmp/sway-dock.away "$HOME/.local/bin/sway-dock"; back_to_desktop
 # O interruptor da dock (false do usuário): liga, e os comentários ficam
 pointer move $DOCK_SWITCH sleep 100 click sleep 500
 [ "$(toml 't["enabled"]["dock"]')" = True ] && ok "ligar a dock grava dock = true" || fail "dock: $(cat "$config_toml")"
@@ -574,20 +620,22 @@ waited_file() { for _ in $(seq $ticks); do grep -qF -- "$1" "$input_conf" 2>/dev
 /bin/swaydesk-vpointer sleep 3600000 & keeper=$!
 wtype -s 3600000 -k F24 & kbd=$!
 sleep 0.3
-PATH=/tmp/input-bin:$PATH "$bin" --panel keyboard >> /tmp/app.log 2>&1 &
+cat /tmp/first.log >> /tmp/app.log
+PATH=/tmp/input-bin:$PATH "$bin" --panel keyboard > /tmp/first.log 2>&1 &
 app=$!
 wait_title "Keyboard — Settings" && ok "--panel keyboard" || fail "--panel keyboard: '$(title)'"
+[ "$(built /tmp/first.log)" = "keyboard " ] && ok "com o --panel keyboard, só ele é montado" || fail "montados com o --panel keyboard: '$(built /tmp/first.log)'"
 sleep 1
 grim /out/settings-9-keyboard.png 2>/dev/null
 [ ! -e "$input_conf" ] && ok "abrir o painel não grava nada" || fail "o painel gravou ao abrir: $(cat "$input_conf")"
-pointer move 989 569 sleep 100 click sleep 300
+pointer move 989 749 sleep 100 click sleep 300
 waited_file "xkb_numlock enabled" && ok "o Num Lock grava xkb_numlock enabled" || fail "Num Lock: $(cat "$input_conf" 2>&1)"
-pointer move 996 450 sleep 100 click sleep 900
+pointer move 996 630 sleep 100 click sleep 900
 waited_file "repeat_delay 650" && ok "o + do atraso grava repeat_delay 650" || fail "atraso: $(cat "$input_conf" 2>&1)"
 [ "$(kbd_inputs repeat_delay)" = 650 ] && ok "o atraso vale na hora (GET_INPUTS)" || fail "GET_INPUTS repeat_delay: $(kbd_inputs repeat_delay)"
 grep -q "xkb_layout" "$input_conf" && fail "mudar o atraso gravou os layouts: $(cat "$input_conf")" || ok "o atraso não grava os layouts"
 # O atraso e logo a velocidade, dentro da espera do campo (400 ms): cada um tem a sua, e os dois são gravados
-pointer move 700 450 sleep 100 move 996 450 sleep 100 click sleep 100 move 996 509 sleep 100 click sleep 900
+pointer move 700 630 sleep 100 move 996 630 sleep 100 click sleep 100 move 996 690 sleep 100 click sleep 900
 waited_file "repeat_delay 700" && waited_file "repeat_rate 26" && ok "atraso e velocidade seguidos gravam os dois" || fail "seguidos: $(cat "$input_conf" 2>&1)"
 # Adicionar um layout pela busca: grava a lista toda e troca o keymap na hora
 pointer move 535 213 sleep 100 click sleep 600
@@ -603,7 +651,8 @@ waited_file 'xkb_layout "br,us"' && ok "subir grava xkb_layout \"br,us\"" || fai
 pointer move $USE_SYSTEM sleep 100 click sleep 900
 grep -q "xkb_layout" "$input_conf" && fail "Use the system keyboard deixou os layouts: $(cat "$input_conf")" || ok "Use the system keyboard tira os layouts"
 waited_file "repeat_delay 700" && ok "e mantém o resto" || fail "o resto sumiu: $(cat "$input_conf" 2>&1)"
-sent 'input type:keyboard xkb_layout "us"; input type:keyboard xkb_variant ""; input type:keyboard xkb_options ""' && ok "o teclado volta ao us na hora (sem arquivo nem XKB_DEFAULT_LAYOUT)" || fail "swaymsg: $(cat /tmp/swaymsg.log)"
+sent 'input type:keyboard xkb_layout "us"; input type:keyboard xkb_variant ""' && ok "o teclado volta ao us na hora (sem arquivo nem XKB_DEFAULT_LAYOUT)" || fail "swaymsg: $(cat /tmp/swaymsg.log)"
+grep -q "xkb_options" /tmp/swaymsg.log && fail "as opções foram ao Sway, que não lê o arquivo delas: $(cat /tmp/swaymsg.log)" || ok "as opções, num arquivo que o config não lê, ficam como estão"
 grep -q "xkb_numlock" /tmp/swaymsg.log && fail "o Num Lock foi ao vivo: $(cat /tmp/swaymsg.log)" || ok "o Num Lock não vai ao vivo (o Sway o recusa fora do config)"
 
 # 9c. O teclado do sistema vem do XKB_DEFAULT_LAYOUT (o Sway puro que o exporta), não do us: adicionar um layout
@@ -714,6 +763,7 @@ swaymsg "[app_id=\"$app_id\"] kill" > /dev/null
 wait_windows 0 || fail "a janela não fechou"
 kill $kbd $keeper 2>/dev/null
 
+cat /tmp/first.log >> /tmp/app.log
 grep -q "CRITICAL\|panicked" /tmp/app.log && { fail "avisos no log"; cat /tmp/app.log; }
 cp /tmp/app.log /out/app.log 2>/dev/null
 exit $failed

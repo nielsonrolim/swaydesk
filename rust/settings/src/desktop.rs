@@ -44,6 +44,11 @@ pub fn load() -> Layers {
     layers
 }
 
+/// Quais programas dos interruptores estão instalados.
+fn programs() -> Vec<bool> {
+    SWITCHES.iter().map(|info| installed(info.program)).collect()
+}
+
 fn installed(program: Program) -> bool {
     match program {
         Program::Component(launcher, binary) => paths::component(launcher, binary).is_file(),
@@ -167,6 +172,8 @@ fn when_text(how: Apply) -> String {
 
 struct Panel {
     layers: RefCell<Layers>,
+    /// Os programas dos interruptores que estavam instalados quando as linhas foram feitas
+    programs: RefCell<Vec<bool>>,
     message: gtk4::Label,
     switches: gtk4::ListBox,
     bar: gtk4::ListBox,
@@ -387,6 +394,7 @@ impl Panel {
 
     fn fill(self: &Rc<Self>) {
         self.filling.set(true);
+        *self.programs.borrow_mut() = programs();
         let (user_error, system_error) = {
             let layers = self.layers.borrow();
             (layers.user_error.clone(), layers.system_error.clone())
@@ -440,6 +448,7 @@ pub fn page() -> gtk4::Widget {
 
     let panel = Rc::new(Panel {
         layers: RefCell::new(Layers::default()),
+        programs: RefCell::default(),
         message,
         switches: list(),
         bar: list(),
@@ -513,7 +522,18 @@ pub fn page() -> gtk4::Widget {
         });
     }
     let scroll = gtk4::ScrolledWindow::new();
-    scroll.connect_map(move |_| keys_state());
+    // De novo a cada vez que a página aparece: ela é montada ao abrir a janela, e o config.toml pode ter mudado por fora
+    // desde então (o perfil de atalhos na Ajuda, uma edição à mão). E um programa pode ter sido instalado. Só refeita se mudou: refazer tira o aviso de uma
+    // mudança que falhou com o usuário já em outro painel (a barra que não reiniciou)
+    let weak = Rc::downgrade(&panel);
+    scroll.connect_map(move |_| {
+        if let Some(panel) = weak.upgrade() {
+            if load() != *panel.layers.borrow() || programs() != *panel.programs.borrow() {
+                panel.reload();
+            }
+        }
+        keys_state();
+    });
     scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
     scroll.set_vexpand(true);
     scroll.set_child(Some(&content));

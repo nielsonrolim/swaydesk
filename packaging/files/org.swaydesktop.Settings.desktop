@@ -19,7 +19,19 @@ OnlyShowIn=sway;
 Keywords=preferences;configuration;control;panel;
 Keywords[pt_BR]=preferências;configuração;controle;painel;
 Keywords[es]=preferencias;ajustes;control;panel;
-Actions=keyboard;mouse;power;desktop;default-apps;region;about;
+Actions=desktop;windows;keyboard;mouse;power;default-apps;region;about;
+
+[Desktop Action desktop]
+Name=Desktop
+Name[pt_BR]=Desktop
+Name[es]=Escritorio
+Exec=swaydesk-settings --panel desktop
+
+[Desktop Action windows]
+Name=Windows
+Name[pt_BR]=Janelas
+Name[es]=Ventanas
+Exec=swaydesk-settings --panel windows
 
 [Desktop Action keyboard]
 Name=Keyboard
@@ -38,12 +50,6 @@ Name=Power and lock
 Name[pt_BR]=Energia e bloqueio
 Name[es]=Energía y bloqueo
 Exec=swaydesk-settings --panel power
-
-[Desktop Action desktop]
-Name=Desktop
-Name[pt_BR]=Desktop
-Name[es]=Escritorio
-Exec=swaydesk-settings --panel desktop
 
 [Desktop Action default-apps]
 Name=Default apps

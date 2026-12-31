@@ -22,15 +22,10 @@ pub fn config_d_file_from(xdg: Option<&OsStr>, home: Option<&OsStr>, name: &str)
     base.join("sway").join("config.d").join(name)
 }
 
-/// Grava num temporário e troca de nome. Recusa (sem gravar) um `config.d`, um `sway` ou uma pasta de config
-/// que é link para dentro de um repositório git: nos dotfiles, um `config.d` ligado ao repositório deixaria o
-/// arquivo gerado dentro dele. Um link mais acima (o `/home → /var/home` do Silverblue, uma pasta pessoal noutro
+/// Recusa um `config.d` (`dir`), um `sway` ou uma pasta de config que é link para dentro de um repositório git: nos
+/// dotfiles, um `config.d` ligado ao repositório deixaria o arquivo gerado dentro dele. Um link mais acima (o `/home → /var/home` do Silverblue, uma pasta pessoal noutro
 /// disco) e uma pasta pessoal que é ela mesma um repositório são do usuário: grava.
-pub fn save(file: &Path, text: &str) -> std::io::Result<()> {
-    let Some(dir) = file.parent() else {
-        return Err(std::io::Error::other(format!("{}: no folder", file.display())));
-    };
-    std::fs::create_dir_all(dir)?;
+pub fn refuse_git_link(dir: &Path) -> std::io::Result<()> {
     // O config.d, o sway e a pasta de config (o ~/.config ou o XDG_CONFIG_HOME)
     for folder in dir.ancestors().take(3) {
         let linked = std::fs::symlink_metadata(folder).is_ok_and(|m| m.file_type().is_symlink());
@@ -45,6 +40,21 @@ pub fn save(file: &Path, text: &str) -> std::io::Result<()> {
                 real.display()
             )));
         }
+    }
+    Ok(())
+}
+
+/// Grava num temporário e troca de nome, se a pasta não é um link para dentro de um repositório git
+/// (`refuse_git_link`). Um arquivo só de leitura fica como está: a troca de nome o substituiria mesmo assim, com as
+/// linhas que a pessoa pôs nele.
+pub fn save(file: &Path, text: &str) -> std::io::Result<()> {
+    let Some(dir) = file.parent() else {
+        return Err(std::io::Error::other(format!("{}: no folder", file.display())));
+    };
+    std::fs::create_dir_all(dir)?;
+    refuse_git_link(dir)?;
+    if std::fs::metadata(file).is_ok_and(|meta| meta.permissions().readonly()) {
+        return Err(std::io::Error::other(format!("{} is read-only: not replacing it", file.display())));
     }
     let tmp = file.with_extension(format!("conf.{}.tmp", std::process::id()));
     let result = (|| {
@@ -126,6 +136,19 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         TempDir(dir)
+    }
+
+    #[test]
+    fn a_read_only_file_is_not_replaced() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp("read-only");
+        let file = dir.0.join("80-input.conf");
+        std::fs::write(&file, "# mine\n").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o444)).unwrap();
+        let error = save(&file, "new\n").unwrap_err().to_string();
+        assert!(error.contains("80-input.conf") && error.contains("read-only"), "{error}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "# mine\n");
+        assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 1, "no temporary file stays");
     }
 
     #[test]

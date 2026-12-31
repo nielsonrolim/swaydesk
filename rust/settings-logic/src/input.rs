@@ -4,6 +4,10 @@
 //! nome XKB só com letras, números e `_-:()`), porque um erro de sintaxe num arquivo do config.d faz o Sway
 //! recusar o config inteiro no login. O mesmo texto de uma linha vai ao vivo pelo `swaymsg`.
 
+use std::path::{Path, PathBuf};
+
+use swaydesk_help_logic::parse::{commands, commands_around, read_limited, Command, Doubt, Env};
+
 pub const FILE_NAME: &str = "80-input.conf";
 
 /// O tipo de dispositivo de um bloco (`input type:<tipo>`).
@@ -137,7 +141,7 @@ impl Device {
 }
 
 /// O comando do `swaymsg` que põe as chaves pedidas (tipo, nome da chave do Sway) como os arquivos dizem
-/// (`effective`, com o config principal e todo o config.d, o nosso incluído); uma chave que nenhum arquivo dá volta
+/// (`of_commands`, do config inteiro, o nosso incluído); uma chave que nenhum arquivo dá volta
 /// ao padrão: o do Sway e do libinput, e para o teclado o do ambiente (XKB_DEFAULT_LAYOUT, _VARIANT, _OPTIONS,
 /// que o Sway usa sem xkb_layout num arquivo), senão o us. O tap, o dwt e o Num Lock não têm padrão fixo (o
 /// touchpad decide): sem arquivo, ficam como estão. O Num Lock nunca vai: o Sway o recusa fora do config.
@@ -184,8 +188,7 @@ fn default(device: Device, key: &str, env: &impl Fn(&str) -> Option<String>) -> 
         }
         (Device::Keyboard, "xkb_options") => {
             let from_env = env("XKB_DEFAULT_OPTIONS")
-                .filter(|o| !o.is_empty())
-                .and_then(|o| valid(Setting::Options(o.split(',').map(str::to_string).collect())));
+                .and_then(|o| valid(Setting::Options(options_of(&o))));
             from_env.unwrap_or(Setting::Options(Vec::new()))
         }
         (Device::Keyboard, "repeat_delay") => Setting::RepeatDelay(600),
@@ -260,12 +263,30 @@ impl InputConf {
         text
     }
 
-    /// As chaves que valem na sessão: as dos arquivos do config.d, na ordem do `include` (a última vale, como no
-    /// Sway), nos blocos `input type:<tipo>` e `input *` (um bloco de um dispositivo só fica de fora).
-    pub fn effective(confs: &[String]) -> InputConf {
+    /// As chaves válidas dos comandos do config (`parse::commands`), a última de cada vale, como no Sway: as do
+    /// `input type:<tipo>` e do `input *` (as de um dispositivo só ficam de fora).
+    pub fn of_commands(commands: &[Command]) -> InputConf {
         let mut conf = InputConf::default();
-        for text in confs {
-            conf.read(text);
+        for command in commands {
+            let Some((criteria, key, value)) = input_line(command) else { continue };
+            for device in devices_of(&criteria) {
+                let setting = match key.as_str() {
+                    "xkb_variant" => None,
+                    // O xkb_variant do mesmo arquivo, onde estiver (o último vale). Um xkb_layout sem variante no arquivo
+                    // dele volta às padrão aqui, mas o Sway junta campo a campo e manteria a de um arquivo anterior: só
+                    // conta num arquivo feito à mão, porque o render grava os dois juntos
+                    "xkb_layout" => (device == Device::Keyboard).then(|| {
+                        let variant = commands.iter().rev().filter(|c| c.file == command.file).find_map(|c| {
+                            input_line(c).filter(|(c, k, _)| *c == criteria && k == "xkb_variant").map(|(_, _, v)| v)
+                        });
+                        layouts_of(&value, variant.as_deref())
+                    }),
+                    _ => setting_of(&key, &value, device),
+                };
+                if let Some(setting) = setting.filter(|s| s.sway().is_ok()) {
+                    conf.set(device, setting);
+                }
+            }
         }
         conf
     }
@@ -274,91 +295,174 @@ impl InputConf {
     /// (`devices`: o teclado no Teclado, o mouse e o touchpad no Mouse e touchpad): valem mais que o painel para
     /// aquele dispositivo, e o painel avisa. Um `type:` que o painel não conhece (type:tablet_tool) é um tipo, não um
     /// dispositivo. Na ordem em que aparecem, sem repetir.
-    pub fn device_specific(confs: &[String], devices: &[Device]) -> Vec<String> {
+    pub fn device_specific(commands: &[Command], devices: &[Device]) -> Vec<String> {
         let keys: Vec<&str> = devices.iter().flat_map(|d| d.keys().iter().copied()).collect();
         let mut out: Vec<String> = Vec::new();
-        for (criteria, statements) in confs.iter().flat_map(|text| blocks(text)) {
+        for (criteria, key, _) in commands.iter().filter_map(input_line) {
             let one_device = criteria != "*" && !criteria.starts_with("type:");
-            if one_device && statements.iter().any(|(k, _)| keys.contains(&k.as_str())) && !out.contains(&criteria) {
+            if one_device && keys.contains(&key.as_str()) && !out.contains(&criteria) {
                 out.push(criteria);
             }
         }
         out
     }
 
-    /// As linhas (a partir de 1) do arquivo do usuário (o 99-local.conf, lido depois do nosso) que dão uma chave dos
-    /// tipos do painel: vencem o que se escolhe nele. Um bloco de um dispositivo só fica de fora (o
-    /// `device_specific`).
+    /// As linhas que dão uma chave dos tipos do painel: lidas depois do nosso arquivo, vencem o que se escolhe nele. Um
+    /// bloco de um dispositivo só fica de fora (o `device_specific`).
+    pub fn panel_lines<'a>(commands: &'a [Command], devices: &[Device]) -> Vec<&'a Command> {
+        let ours = |command: &&Command| {
+            input_line(command).is_some_and(|(criteria, key, _)| {
+                devices_of(&criteria).iter().any(|d| devices.contains(d) && d.keys().contains(&key.as_str()))
+            })
+        };
+        commands.iter().filter(ours).collect()
+    }
+
+    /// Os números das [`InputConf::panel_lines`] do arquivo do usuário, só do texto dele.
     pub fn user_lines(text: &str, devices: &[Device]) -> Vec<usize> {
-        let mut out = Vec::new();
-        for (criteria, statements) in numbered_blocks(text) {
-            let hit: Vec<Device> = devices_of(&criteria).into_iter().filter(|d| devices.contains(d)).collect();
-            for (line, key, _) in statements {
-                if hit.iter().any(|d| d.keys().contains(&key.as_str())) {
-                    out.push(line);
-                }
-            }
-        }
-        out
+        let file = Path::new(swaydesk_common::sway_conf::USER_FILE);
+        let commands = commands(text, file, &Env::default());
+        InputConf::panel_lines(&commands, devices).into_iter().filter(|c| c.file == file).map(|c| c.number).collect()
     }
 
     /// Lê o arquivo que o `render` gravou; o que não for uma chave válida de um bloco nosso fica de fora.
     pub fn parse(text: &str) -> InputConf {
-        let mut conf = InputConf::default();
-        conf.read(text);
-        conf
+        InputConf::of_commands(&commands(text, Path::new(FILE_NAME), &Env::default()))
     }
+}
 
-    /// Junta as chaves válidas de um texto do config do Sway às que já tem.
-    fn read(&mut self, text: &str) {
-        for (criteria, statements) in blocks(text) {
-            let devices = devices_of(&criteria);
-            for (key, value) in &statements {
-                let setting = |device| match key.as_str() {
-                    "xkb_variant" => None,
-                    // O xkb_variant do bloco, onde estiver (o último vale). Um xkb_layout sem variante num bloco
-                    // volta às padrão aqui, mas o Sway junta campo a campo e manteria a de um bloco anterior: só
-                    // conta num arquivo feito à mão, porque o render grava os dois juntos
-                    "xkb_layout" => {
-                        let variants =
-                            statements.iter().rev().find(|(k, _)| k == "xkb_variant").map(|(_, v)| v.as_str());
-                        (device == Device::Keyboard).then(|| layouts_of(value, variants))
-                    }
-                    _ => setting_of(key, value, device),
-                };
-                for &device in &devices {
-                    if let Some(setting) = setting(device).filter(|s| s.sway().is_ok()) {
-                        self.set(device, setting);
-                    }
+/// Uma linha do config que pode dar as opções do teclado e que não se consegue ler.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unread {
+    pub file: PathBuf,
+    /// 0: o arquivo inteiro.
+    pub number: usize,
+}
+
+/// As opções do teclado que valem: as da última linha que as dá e, sem nenhuma, as do ambiente (XKB_DEFAULT_OPTIONS).
+/// Só um config lido inteiro diz que não há nenhuma: uma linha que não se entende e fala delas, ou um arquivo que não se
+/// leu, depois da última é um erro, e nunca uma lista vazia, que apagaria a da pessoa na gravação seguinte.
+pub fn options_now(commands: &[Command], doubts: &[Doubt], env: impl Fn(&str) -> Option<String>) -> Result<Vec<String>, Unread> {
+    for at in (0..=commands.len()).rev() {
+        if let Some(doubt) = doubts.iter().rev().find(|d| d.at == at && (d.anything || names_options(&d.line))) {
+            return Err(Unread { file: doubt.file.clone(), number: doubt.number });
+        }
+        let Some(command) = at.checked_sub(1).map(|before| &commands[before]) else { break };
+        let unread = || Unread { file: command.file.clone(), number: command.number };
+        match input_line(command) {
+            Some((criteria, key, _)) if key == "xkb_options" => {
+                if !devices_of(&criteria).contains(&Device::Keyboard) {
+                    continue; // de um dispositivo só
                 }
+                return valid_options(command).ok_or_else(unread);
             }
+            _ if names_options(&command.line) => return Err(unread()),
+            _ => {}
         }
     }
+    Ok(match default(Device::Keyboard, "xkb_options", &env) {
+        Some(Setting::Options(list)) => list,
+        _ => Vec::new(),
+    })
 }
 
-/// Os blocos `input` de um texto do config do Sway: o critério (sem as aspas) e as linhas `chave valor` (o valor
-/// sem as aspas). As três formas do Sway: `input <c> {` … `}`, a chave na linha de baixo, e `input <c> chave valor`.
-fn blocks(text: &str) -> Vec<(String, Vec<(String, String)>)> {
-    let plain = |statements: Vec<Numbered>| statements.into_iter().map(|(_, k, v)| (k, v)).collect();
-    numbered_blocks(text).into_iter().map(|(criteria, statements)| (criteria, plain(statements))).collect()
+/// Por que as opções do teclado não podem mudar no painel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Locked {
+    Line(Unread),
+    /// O config não lê o 80-input.conf, ou deixa de fora um 40-sway-tweaks.conf que fala delas: gravar num dos dois
+    /// apagaria, quando o config passar a lê-los, as que estão no outro.
+    NotRead,
+    /// Uma linha que venceria a do painel onde quer que ele a gravasse, e a lista que ela dá.
+    Later { line: Unread, list: Vec<String> },
 }
 
-/// Uma linha de um bloco: o número dela no texto (a partir de 1), a chave e o valor.
-type Numbered = (usize, String, String);
+/// Os "teclados" do kernel que são botões do computador: têm sempre este nome, e ninguém digita neles.
+const BUTTONS: [&str; 3] = ["0:1:Power_Button", "0:3:Sleep_Button", "0:6:Video_Bus"];
 
-/// Os `blocks`, com o número de cada linha (o leitor do `swaydesk_common::sway_conf`); uma linha sem valor fica
-/// de fora.
-fn numbered_blocks(text: &str) -> Vec<(String, Vec<Numbered>)> {
-    swaydesk_common::sway_conf::numbered_blocks(text, "input")
-        .into_iter()
-        .map(|(criteria, lines)| {
-            let statements = lines
-                .into_iter()
-                .filter_map(|(number, line)| statement(&line).map(|(key, value)| (number, key, value)))
-                .collect();
-            (criteria, statements)
+/// Com uma lista de opções só dele em cada teclado ligado (`keyboards`: os identificadores do Sway), a do painel não vale em
+/// nenhum: a linha de um deles, e a lista dela. No login, o Sway põe o bloco do teclado por cima do `type:keyboard`, em qualquer ordem. Um
+/// aparelho que não se conhece conta como teclado: aí o painel segue livre, e o aviso do dispositivo já diz o que há.
+pub fn own_options(commands: &[Command], keyboards: &[&str]) -> Option<(Unread, Vec<String>)> {
+    let own = |keyboard: &&&str| {
+        commands.iter().rev().find_map(|command| {
+            let (criteria, key, _) = input_line(command)?;
+            let list = valid_options(command).filter(|_| key == "xkb_options" && criteria == **keyboard)?;
+            Some((Unread { file: command.file.clone(), number: command.number }, list))
         })
-        .collect()
+    };
+    let keyboards: Vec<&&str> = keyboards.iter().filter(|id| !BUTTONS.contains(*id)).collect();
+    keyboards.iter().map(own).collect::<Option<Vec<_>>>()?.into_iter().next()
+}
+
+/// As opções que valem, se o painel pode mudá-las. `input_read`: o config lê o 80-input.conf. `left_out`: ele não lê o
+/// 40-sway-tweaks.conf, que as pode dar ([`may_give_options`]).
+pub fn options_to_change(
+    commands: &[Command],
+    doubts: &[Doubt],
+    input_read: bool,
+    left_out: bool,
+    env: impl Fn(&str) -> Option<String>,
+) -> Result<Vec<String>, Locked> {
+    // Antes de uma linha que não se lê: tirar as opções, que ela não impede, também mudaria o arquivo que falta
+    if !input_read || left_out {
+        return Err(Locked::NotRead);
+    }
+    options_now(commands, doubts, env).map_err(Locked::Line)
+}
+
+/// Se um arquivo que o config não lê fala das opções do teclado. Um que não se abre ou não se entende conta como sim.
+pub fn may_give_options(file: &Path) -> bool {
+    let Some(text) = read_limited(file) else {
+        return !std::fs::metadata(file).is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound);
+    };
+    let read = commands_around(&text, file, &Env::from_process(), &[]);
+    read.commands.iter().any(|c| names_options(&c.line)) || read.doubts.iter().any(|d| d.anything || names_options(&d.line))
+}
+
+/// As opções que a linha dá a todos os teclados.
+pub(crate) fn options_given(command: &Command) -> Option<Vec<String>> {
+    let (criteria, key, value) = input_line(command)?;
+    (key == "xkb_options" && devices_of(&criteria).contains(&Device::Keyboard)).then(|| options_of(&value))
+}
+
+/// Se a linha dá as opções a todos os teclados.
+pub fn gives_options(command: &Command) -> bool {
+    options_given(command).is_some()
+}
+
+/// Se a linha fala das opções do teclado, de um jeito qualquer: também com o nome entre aspas, ou numa linha do `input`
+/// com uma barra invertida, que pode escondê-lo. O comando de um `bindswitch` só roda ao ler o config com o --reload.
+fn names_options(line: &str) -> bool {
+    let first = line.split_whitespace().next().unwrap_or_default();
+    if first.eq_ignore_ascii_case("bindswitch") && !line.split_whitespace().any(|word| word == "--reload") {
+        return false;
+    }
+    let plain: String = line.to_ascii_lowercase().chars().filter(|c| !matches!(c, '"' | '\'' | '\\')).collect();
+    plain.contains("xkb_options") || (first.eq_ignore_ascii_case("input") && line.contains('\\'))
+}
+
+/// A lista de uma linha `input ... xkb_options`. None: com mais de uma palavra no valor, que o Sway recusa, ou um nome que o
+/// painel não gravaria.
+fn valid_options(command: &Command) -> Option<Vec<String>> {
+    let [_, _, _, value] = command.words.as_slice() else { return None };
+    Some(options_of(value)).filter(|list| Setting::Options(list.clone()).sway().is_ok())
+}
+
+/// Os nomes de um xkb_options, como o xkb os lê: sem os espaços em volta.
+fn options_of(value: &str) -> Vec<String> {
+    value.split(',').map(str::trim).filter(|o| !o.is_empty()).map(str::to_string).collect()
+}
+
+/// O critério, a chave em minúsculas e o valor de um `input <critério> chave valor`, também dos que vêm de um bloco. Um
+/// comentário no fim não é do valor.
+fn input_line(command: &Command) -> Option<(String, String, String)> {
+    let [first, criteria, key, value @ ..] = command.words.as_slice() else { return None };
+    if !first.eq_ignore_ascii_case("input") || value.is_empty() {
+        return None;
+    }
+    let value: Vec<&str> = value.iter().map(String::as_str).take_while(|word| !word.starts_with('#')).collect();
+    Some((criteria.clone(), key.to_ascii_lowercase(), value.join(" ")))
 }
 
 /// Os tipos de um critério do `input`: um tipo, todos (`*`) ou nenhum (um dispositivo só, pelo identificador).
@@ -370,14 +474,6 @@ fn devices_of(criteria: &str) -> Vec<Device> {
         "type:touchpad" => vec![Device::Touchpad],
         _ => Vec::new(),
     }
-}
-
-/// `chave valor` de uma linha, o valor sem as aspas em volta.
-fn statement(line: &str) -> Option<(String, String)> {
-    let (key, value) = line.split_once(char::is_whitespace)?;
-    let value = value.trim();
-    let value = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(value);
-    Some((key.to_string(), value.to_string()))
 }
 
 /// Os layouts de um xkb_layout e do xkb_variant do mesmo bloco (sem ele, ou com outra contagem, as variantes
@@ -401,10 +497,7 @@ fn setting_of(key: &str, value: &str, device: Device) -> Option<Setting> {
     };
     let pointing = matches!(device, Device::Pointer | Device::Touchpad);
     match key {
-        "xkb_options" if device == Device::Keyboard => {
-            let options = if value.is_empty() { vec![] } else { value.split(',').map(str::to_string).collect() };
-            Some(Setting::Options(options))
-        }
+        "xkb_options" if device == Device::Keyboard => Some(Setting::Options(options_of(value))),
         "repeat_delay" if device == Device::Keyboard => value.parse().ok().map(Setting::RepeatDelay),
         "repeat_rate" if device == Device::Keyboard => value.parse().ok().map(Setting::RepeatRate),
         "xkb_numlock" if device == Device::Keyboard => flag.map(Setting::NumLock),
@@ -446,6 +539,16 @@ mod tests {
                 Setting::DisableWhileTyping(true),
             ],
         }
+    }
+
+    /// Os comandos de cada texto, um por arquivo, na ordem.
+    fn read(confs: &[String]) -> Vec<Command> {
+        let one = |(i, text): (usize, &String)| commands(text, Path::new(&format!("/none/{i}.conf")), &Env::default());
+        confs.iter().enumerate().flat_map(one).collect()
+    }
+
+    fn effective(confs: &[String]) -> InputConf {
+        InputConf::of_commands(&read(confs))
     }
 
     fn line(setting: Setting) -> String {
@@ -568,7 +671,7 @@ mod tests {
                      input type:keyboard xkb_options compose:ralt\n\
                      input type:keyboard\n{\n    xkb_numlock enabled\n}\n";
         let ours = "input type:keyboard {\n    repeat_rate 40\n}\n";
-        let conf = InputConf::effective(&[local.to_string(), ours.to_string()]);
+        let conf = effective(&[local.to_string(), ours.to_string()]);
         assert_eq!(
             conf.keyboard,
             vec![
@@ -581,7 +684,7 @@ mod tests {
         );
         // O último vale, como no Sway
         let later = "input type:keyboard {\n    xkb_layout \"de\"\n    repeat_delay 500\n}\n";
-        let conf = InputConf::effective(&[local.to_string(), later.to_string()]);
+        let conf = effective(&[local.to_string(), later.to_string()]);
         assert_eq!(conf.keyboard[0], layouts(&[("de", "")]));
         assert_eq!(conf.keyboard[1], Setting::RepeatDelay(500));
     }
@@ -597,15 +700,15 @@ mod tests {
     #[test]
     fn the_variant_of_a_block_counts_wherever_it_is() {
         let before = "input type:keyboard {\n    xkb_variant abnt2,intl\n    xkb_layout br,us\n}\n";
-        assert_eq!(InputConf::effective(&[before.into()]).keyboard, vec![layouts(&[("br", "abnt2"), ("us", "intl")])]);
+        assert_eq!(effective(&[before.into()]).keyboard, vec![layouts(&[("br", "abnt2"), ("us", "intl")])]);
         let twice = "input type:keyboard {\n    xkb_layout br\n    xkb_variant nodeadkeys\n    xkb_variant abnt2\n}\n";
-        assert_eq!(InputConf::effective(&[twice.into()]).keyboard, vec![layouts(&[("br", "abnt2")])]);
+        assert_eq!(effective(&[twice.into()]).keyboard, vec![layouts(&[("br", "abnt2")])]);
     }
 
     #[test]
     fn a_block_for_one_device_does_not_count() {
         let text = "input \"1:1:AT_Translated_Set_2_keyboard\" {\n    xkb_layout fr\n}\ninput type:touchpad tap enabled\n";
-        let conf = InputConf::effective(&[text.to_string()]);
+        let conf = effective(&[text.to_string()]);
         assert!(conf.keyboard.is_empty());
         assert_eq!(conf.touchpad, vec![Setting::Tap(true)]);
     }
@@ -698,16 +801,16 @@ mod tests {
                 .to_string(),
         ];
         assert_eq!(
-            InputConf::device_specific(&confs, &[Device::Keyboard]),
+            InputConf::device_specific(&read(&confs), &[Device::Keyboard]),
             vec!["1:1:AT_Translated_Set_2_keyboard".to_string()],
             "the Keyboard panel names only keyboard keys"
         );
         assert_eq!(
-            InputConf::device_specific(&confs, &[Device::Pointer, Device::Touchpad]),
+            InputConf::device_specific(&read(&confs), &[Device::Pointer, Device::Touchpad]),
             vec!["1739:52804:SYNA_Touchpad".to_string()],
             "scroll_factor isn't a panel key, and type:tablet_tool is a type, not one device"
         );
-        assert!(InputConf::device_specific(&["input type:keyboard xkb_layout br\n".into()], &[Device::Keyboard]).is_empty());
+        assert!(InputConf::device_specific(&read(&["input type:keyboard xkb_layout br\n".into()]), &[Device::Keyboard]).is_empty());
     }
 
     #[test]
