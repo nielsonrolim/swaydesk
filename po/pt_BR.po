@@ -3596,7 +3596,7 @@ msgstr "Ajuda"
 msgid "Website"
 msgstr "Site"
 
-#: rust/settings/src/about.rs
+#: rust/settings/src/about.rs rust/theme-app/src/outside.rs
 msgid "Copied"
 msgstr "Copiado"
 
@@ -4266,6 +4266,10 @@ msgstr "Com os cantos retos, o padrão %s conta como 0"
 msgid "SwayFX effects"
 msgstr "Efeitos do SwayFX"
 
+#: rust/theme-app/src/outside.rs
+msgid "Copy"
+msgstr "Copiar"
+
 #: rust/theme-app/src/page.rs
 msgid "Light and dark"
 msgstr "Claro e escuro"
@@ -4446,6 +4450,22 @@ msgstr "Dois arquivos de configuração do Sway"
 #: rust/theme/src/setup.rs
 msgid "System keyboard (%s): written again at each login. Choose another one in Settings or in 99-local.conf"
 msgstr "Teclado do sistema (%s): regravado a cada login. Escolha outro nas Configurações ou no 99-local.conf"
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: to use the theme's colors, put this in %(file)s, which is missing or empty."
+msgstr "WezTerm: para usar as cores do tema, ponha isto em %(file)s, que não existe ou está vazio."
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: to use the theme's colors, add this to %(file)s, just before \"return config\". The colors and tabs you set there still win."
+msgstr "WezTerm: para usar as cores do tema, acrescente isto a %(file)s, logo antes de \"return config\". As cores e as abas que você define lá continuam valendo."
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: to use the theme's colors, set color_scheme = \"Swaydesk\" in the settings that %(file)s returns."
+msgstr "WezTerm: para usar as cores do tema, ponha color_scheme = \"Swaydesk\" nos ajustes que o %(file)s devolve."
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: for the theme's colors in the tabs too, keep the settings of %(file)s in a variable named config and end the file with \"return config\". The Theme app then shows the line to add."
+msgstr "WezTerm: para as abas também usarem as cores do tema, guarde os ajustes do %(file)s numa variável chamada config e termine o arquivo com \"return config\". O app Tema mostra então a linha a acrescentar."
 
 #: rust/theme/src/themes.rs
 msgid "invalid %(key)s: %(value)s"

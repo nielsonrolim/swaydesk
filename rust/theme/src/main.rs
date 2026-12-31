@@ -188,11 +188,23 @@ fn set_effect(key: &str, value: &str) -> ExitCode {
     }
 }
 
+/// O que falta no wezterm.lua, com as linhas a copiar: no app Tema, isso fica na seção dos apps de fora
+fn print_wezterm() {
+    match st::wezterm_missing(&load_config(&config::path()).0) {
+        Ok(Some((note, lines))) => println!("{}", format!("{note}\n{lines}").trim_end()),
+        Ok(None) => {}
+        Err(err) => eprintln!("{}: wezterm: {err}", command_name()),
+    }
+}
+
 fn set_theme_app(app: &str, on: bool) -> ExitCode {
     match st::locked(|| st::apply_theme_app(app, on)).and_then(|r| r) {
         Ok(applied) => {
             for note in &applied.notes {
                 println!("{note}");
+            }
+            if app == "wezterm" {
+                print_wezterm();
             }
             if !applied.failures.is_empty() {
                 eprintln!("{}", fill_one(&tr("Could not update: %s"), &applied.failures.join(", ")));
@@ -243,6 +255,7 @@ fn report(theme: &str, applied: Applied) -> ExitCode {
     for note in &applied.notes {
         println!("{note}");
     }
+    print_wezterm();
     if !applied.failures.is_empty() {
         eprintln!("{}", fill_one(&tr("Could not update: %s"), &applied.failures.join(", ")));
         return ExitCode::from(1);
@@ -345,6 +358,9 @@ fn init() -> ExitCode {
         // Uma falha aqui só avisa: o login segue
         if let Err(err) = st::refresh_foot(&config) {
             eprintln!("{}: foot: {err}", command_name());
+        }
+        if let Err(err) = st::refresh_wezterm(&config) {
+            eprintln!("{}: wezterm: {err}", command_name());
         }
         st::init_dconf(&config)
     });

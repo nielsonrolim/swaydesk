@@ -16,6 +16,11 @@ pub struct OutsideApps {
     pub section: gtk4::Box,
     list: gtk4::Box,
     note: gtk4::Label,
+    /// O que falta no wezterm.lua, à vista enquanto faltar; sem linhas a copiar, só o aviso
+    wezterm: gtk4::Box,
+    wezterm_note: gtk4::Label,
+    wezterm_lines: gtk4::Label,
+    wezterm_copy: gtk4::Button,
     switches: RefCell<Vec<(&'static str, gtk4::Switch)>>,
     /// Enchendo as linhas (o load): a troca do interruptor não é uma escolha
     updating: Cell<bool>,
@@ -40,8 +45,61 @@ impl OutsideApps {
         note.set_visible(false);
         note.add_css_class("dim-label");
         section.append(&note);
+        let wezterm = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+        wezterm.set_visible(false);
+        let text = || {
+            let label = gtk4::Label::new(None);
+            label.set_xalign(0.0);
+            label.set_wrap(true);
+            label.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+            label.set_max_width_chars(40);
+            label.set_selectable(true);
+            wezterm.append(&label);
+            label
+        };
+        let wezterm_note = text();
+        wezterm_note.add_css_class("dim-label");
+        let wezterm_lines = text();
+        wezterm_lines.add_css_class("monospace");
+        let copy = gtk4::Button::with_label(&tr("Copy"));
+        copy.set_halign(gtk4::Align::Start);
+        let lines = wezterm_lines.clone();
+        copy.connect_clicked(move |button| {
+            button.clipboard().set_text(&format!("{}\n", lines.text()));
+            button.set_label(&tr("Copied"));
+            let weak = button.downgrade();
+            glib::timeout_add_local_once(std::time::Duration::from_secs(2), move || {
+                if let Some(button) = weak.upgrade() {
+                    button.set_label(&tr("Copy"));
+                }
+            });
+        });
+        wezterm.append(&copy);
+        section.append(&wezterm);
         section.set_visible(false);
-        Rc::new(OutsideApps { section, list, note, switches: RefCell::new(Vec::new()), updating: Cell::new(false) })
+        let me = Rc::new(OutsideApps {
+            section,
+            list,
+            note,
+            wezterm,
+            wezterm_note,
+            wezterm_lines,
+            wezterm_copy: copy,
+            switches: RefCell::new(Vec::new()),
+            updating: Cell::new(false),
+        });
+        // O wezterm.lua muda no editor da pessoa: de volta à janela, o aviso é conferido
+        let weak = Rc::downgrade(&me);
+        me.section.connect_root_notify(move |section| {
+            let Some(window) = section.root().and_downcast::<gtk4::Window>() else { return };
+            let weak = weak.clone();
+            window.connect_is_active_notify(move |window| {
+                if let Some(me) = weak.upgrade().filter(|_| window.is_active()) {
+                    me.check_wezterm(&load_config(&config::path()).0);
+                }
+            });
+        });
+        me
     }
 
     /// As linhas dos apps instalados agora, com os interruptores como a config os deixa.
@@ -80,8 +138,25 @@ impl OutsideApps {
         for ((_, switch), (_, _, on)) in self.switches.borrow().iter().zip(&rows) {
             switch.set_active(*on);
         }
+        self.check_wezterm(config);
         self.section.set_visible(!rows.is_empty());
         self.updating.set(false);
+    }
+
+    fn check_wezterm(&self, config: &Config) {
+        let installed = self.switches.borrow().iter().any(|(app, _)| *app == "wezterm");
+        // Um wezterm.lua que não se lê: sem o aviso (a linha de comando dá o erro)
+        let missing = if installed { st::wezterm_missing(config).unwrap_or_default() } else { None };
+        self.wezterm.set_visible(missing.is_some());
+        let (note, lines) = missing.unwrap_or_default();
+        // O mesmo texto não é posto de novo: tiraria a seleção da pessoa
+        for (label, text) in [(&self.wezterm_note, &note), (&self.wezterm_lines, &lines)] {
+            if label.text() != *text {
+                label.set_text(text);
+            }
+        }
+        self.wezterm_lines.set_visible(!lines.is_empty());
+        self.wezterm_copy.set_visible(!lines.is_empty());
     }
 
     fn on_toggled(self: &Rc<Self>, app: &'static str, on: bool) {

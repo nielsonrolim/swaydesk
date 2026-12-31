@@ -2,13 +2,13 @@
 # Rodada curta: o contêiner sai (--rm) ao fim do teste, e nada dele fica no ar. O host vê os processos dele, com o
 # seu UID (o pgrep -u da sessão também os acha): uma grade, uma dock ou um lock esquecido confunde a sua sessão.
 # Testa o app Tema do Desktop (Rust e Python) num Sway headless, com o ponteiro virtual (swaydesk-vpointer).
-# Roda dentro do contêiner swaydesk-smoke:debian13, com o repositório em /repo, os binários em /bin e uma
+# Roda dentro do contêiner swaydesk-smoke:debian13-qalc (o Copiar precisa do wl-paste), com o repositório em /repo, os binários em /bin e uma
 # pasta gravável em /out (as capturas):
 #
 #   docker run --rm --memory 10g --memory-swap 10g -u $(id -u):$(id -g) -v /etc/passwd:/etc/passwd:ro \
 #     -v $PWD:/repo:ro -v $PWD/rust/target/debian13/release/swaydesk-theme-app:/bin/swaydesk-theme-app:ro \
 #     -v $PWD/rust/target/debian13/release/swaydesk-vpointer:/bin/swaydesk-vpointer:ro \
-#     -v /tmp/out:/out swaydesk-smoke:debian13 /repo/rust/scripts/headless-theme-app.sh [rust|python]
+#     -v /tmp/out:/out swaydesk-smoke:debian13-qalc /repo/rust/scripts/headless-theme-app.sh [rust|python]
 #
 # Temas falsos em ~/.themes: a família Mint-Y (escuro teal e azul, claro teal) e o Arc-Dark, de fora. Os
 # casos: o app sobe com a versão pedida e o app_id certo; abrir de novo não abre outra janela; escolher o
@@ -21,7 +21,8 @@
 # 0.6 de mentira (e um swaymsg que conta os reloads), a seção aparece, e uma rajada de passos no campo dos cantos dá uma
 # gravação e um reload só; no SwayFX 0.5, a linha das animações some (as capturas). Com o kitty e o btop falsos no
 # PATH, a seção dos apps de fora mostra os dois, e o interruptor do kitty grava enabled.theme_apps.kitty (só na versão
-# em Rust). Sai com 1 se algum caso falhar.
+# em Rust). Com o WezTerm, o Copiar do que falta no
+# wezterm.lua, e o aviso conferido de novo quando a janela volta a ter o foco. Sai com 1 se algum caso falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
 impl=${1:-rust}
@@ -432,6 +433,40 @@ then
 else
   fail "a prévia ficou com o papel antigo"
 fi
+fi
+# As linhas que faltam no wezterm.lua: à vista desde a abertura, com o Copiar; com elas no arquivo, o aviso some (as capturas)
+if [ "$impl" = rust ]; then
+swayfx=0 swayfx_version=
+printf 'gtk_theme = "Arc-Dark"\n[enabled.theme_apps]\nwezterm = true\n' > "$HOME/.config/swaydesk/config.toml"
+rm -f /tmp/fake-apps/*; printf '#!/bin/sh\nexit 0\n' > /tmp/fake-apps/wezterm; chmod +x /tmp/fake-apps/wezterm
+hold_keyboard  # sem um teclado, o GTK não dá a janela por ativa
+trap 'kill $keeper $keyboard 2>/dev/null' EXIT  # o hold_keyboard troca o trap de cima
+APP_PATH=/tmp/fake-apps:$PATH reopen
+pointer move $((wx + 600)) $((wy + 400)) sleep 100 scroll 20 sleep 500
+shot 22-wezterm-linhas
+lua=$HOME/.config/wezterm/wezterm.lua
+mkdir -p "${lua%/*}"
+copy() { pointer move $((wx + 689)) $((wy + 1353)) sleep 100 click sleep 300; }
+away_and_back() { swaymsg -q workspace longe; sleep 0.5; swaymsg -q workspace back_and_forth; sleep 0.8; }
+copy
+shot 23-wezterm-copiado
+timeout 5 wl-paste -n > "$lua"
+if [ "$(sed -n 1p "$lua")" = "local wezterm = require 'wezterm'" ] && grep -qx 'config.color_scheme = "Swaydesk"' "$lua" \
+  && grep -q '^pcall(function() .* end)$' "$lua" && [ "$(tail -n 1 "$lua")" = "return config" ]; then
+  ok "sem o wezterm.lua, o Copiar dá um arquivo inteiro"
+else
+  fail "o Copiar do WezTerm: $(cat "$lua")"
+fi
+# De volta à janela com o arquivo gravado, o aviso some: o clique no lugar do Copiar não copia mais
+away_and_back
+shot 24-wezterm-completo
+wl-copy marca; copy
+if [ "$(timeout 5 wl-paste -n)" = marca ]; then ok "o aviso do WezTerm some quando a janela volta a ter o foco"; else fail "o aviso do WezTerm ficou, com o arquivo já completo"; fi
+# Um arquivo sem a variável config: só a explicação, sem o Copiar (a captura)
+printf 'return {\n  font_size = 12,\n}\n' > "$lua"
+away_and_back
+pointer move $((wx + 600)) $((wy + 400)) sleep 100 scroll 20 sleep 500
+shot 25-wezterm-sem-config
 fi
 grep -q "CRITICAL\|Traceback\|panicked" /tmp/app.log && { fail "avisos no log"; cat /tmp/app.log; }
 kill "$pid" 2>/dev/null

@@ -3596,7 +3596,7 @@ msgstr "Ayuda"
 msgid "Website"
 msgstr "Sitio web"
 
-#: rust/settings/src/about.rs
+#: rust/settings/src/about.rs rust/theme-app/src/outside.rs
 msgid "Copied"
 msgstr "Copiado"
 
@@ -4266,6 +4266,10 @@ msgstr "Con las esquinas rectas, el valor predeterminado %s cuenta como 0"
 msgid "SwayFX effects"
 msgstr "Efectos de SwayFX"
 
+#: rust/theme-app/src/outside.rs
+msgid "Copy"
+msgstr "Copiar"
+
 #: rust/theme-app/src/page.rs
 msgid "Light and dark"
 msgstr "Claro y oscuro"
@@ -4447,6 +4451,22 @@ msgstr "Dos archivos de configuración de Sway"
 #: rust/theme/src/setup.rs
 msgid "System keyboard (%s): written again at each login. Choose another one in Settings or in 99-local.conf"
 msgstr "Teclado del sistema (%s): se vuelve a escribir en cada inicio de sesión. Elija otro en Configuración o en 99-local.conf"
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: to use the theme's colors, put this in %(file)s, which is missing or empty."
+msgstr "WezTerm: para usar los colores del tema, ponga esto en %(file)s, que no existe o está vacío."
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: to use the theme's colors, add this to %(file)s, just before \"return config\". The colors and tabs you set there still win."
+msgstr "WezTerm: para usar los colores del tema, añade esto a %(file)s, justo antes de \"return config\". Los colores y las pestañas que defines ahí siguen valiendo."
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: to use the theme's colors, set color_scheme = \"Swaydesk\" in the settings that %(file)s returns."
+msgstr "WezTerm: para usar los colores del tema, ponga color_scheme = \"Swaydesk\" en los ajustes que %(file)s devuelve."
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: for the theme's colors in the tabs too, keep the settings of %(file)s in a variable named config and end the file with \"return config\". The Theme app then shows the line to add."
+msgstr "WezTerm: para que las pestañas también usen los colores del tema, guarde los ajustes de %(file)s en una variable llamada config y termine el archivo con \"return config\". La aplicación Tema mostrará entonces la línea que hay que añadir."
 
 #: rust/theme/src/themes.rs
 msgid "invalid %(key)s: %(value)s"

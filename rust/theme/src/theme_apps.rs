@@ -3,7 +3,9 @@
 
 use std::ffi::OsStr;
 use std::path::Path;
+use std::sync::LazyLock;
 
+use regex::Regex;
 use swaydesk_common::config_edit::{self, Edit, Value};
 use swaydesk_common::settings_center::on_path;
 
@@ -217,7 +219,67 @@ pub fn alacritty_theme(p: &TerminalPalette) -> String {
     format!("{}\n", text.trim_end_matches('\n'))
 }
 
-pub fn wezterm_theme(p: &TerminalPalette) -> String {
+/// O que falta no wezterm.lua para o WezTerm usar as cores.
+#[derive(Debug, PartialEq)]
+pub enum WeztermGap {
+    /// Ele não existe, ou não tem nada: o arquivo inteiro
+    File(String),
+    /// Ele termina em `return config`: as linhas a pôr antes dele
+    Lines(String),
+    /// Ele guarda os ajustes de outro jeito, e as linhas dariam erro nele: falta o esquema de cores
+    Scheme,
+    /// O mesmo, já com o esquema: faltam as abas
+    Tabs,
+}
+
+/// O que falta no wezterm.lua (`scheme`: o arquivo do esquema, com ~). A barra de abas padrão ignora as abas do esquema
+/// e só lê as do config.colors: a segunda linha as põe lá, sem tirar o que a pessoa já definiu e sem erro quando o arquivo
+/// não existe (o interruptor desligado). Ela não falta com a barra simples, sem barra, nem com abas próprias.
+pub fn wezterm_gap(lua: &str, scheme: &str) -> Option<WeztermGap> {
+    static TABS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\btab_bar\s*=|\b(?:use_fancy|enable)_tab_bar\s*=\s*false\b").unwrap());
+    static LOCAL_TABS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\blocal\s+tab_bar\b").unwrap());
+    static CONFIG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^(?:local\s+)?config\s*=[^=]").unwrap());
+    static RETURN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^return\s+config\s*;?\s*\z").unwrap());
+    let code = lua_code(lua);
+    let mut lines = Vec::new();
+    let no_scheme = !code.contains("Swaydesk");
+    if no_scheme {
+        lines.push("config.color_scheme = \"Swaydesk\"".to_string());
+    }
+    if !TABS.is_match(&LOCAL_TABS.replace_all(&code, "local")) {
+        let text = |path: &str| format!("'{}'", path.replace('\\', "\\\\").replace('\'', "\\'"));
+        let path = scheme.strip_prefix('~').map_or_else(|| text(scheme), |rest| format!("w.home_dir .. {}", text(rest)));
+        lines.push(format!("pcall(function() local w = require('wezterm'); local s = w.color.load_scheme({path}); \
+                            local c = config.colors or {{}}; c.tab_bar = c.tab_bar or s.tab_bar; config.colors = c end)"));
+    }
+    let lines = lines.join("\n");
+    if lines.is_empty() {
+        None
+    } else if code.trim().is_empty() {
+        Some(WeztermGap::File(format!("local wezterm = require 'wezterm'\nlocal config = wezterm.config_builder()\n\n{lines}\n\nreturn config")))
+    } else if CONFIG.is_match(&code) && RETURN.is_match(&code) {
+        Some(WeztermGap::Lines(lines))
+    } else {
+        Some(if no_scheme { WeztermGap::Scheme } else { WeztermGap::Tabs })
+    }
+}
+
+/// O Lua sem os comentários (de linha e de bloco). Os textos entre aspas ficam: um `--` neles não é um comentário.
+fn lua_code(lua: &str) -> String {
+    static PARTS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"--\[=*\[(?s:.*?)\]=*\]|--[^\n]*|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')"#).unwrap()
+    });
+    PARTS.replace_all(lua, "$1").into_owned()
+}
+
+/// Onde começam as abas no esquema do WezTerm: até aqui, ele é o que se gravava até a 0.2.5
+pub const WEZTERM_TABS: &str = "\n[colors.tab_bar]\n";
+
+/// O esquema do WezTerm, com as cores das abas (as do kitty). O texto da aba sob o ponteiro é a cor do fundo: a do texto
+/// daria só 2,5:1 sobre o cinza, e o cinza tem 4,5:1 com o fundo em toda paleta. As tabelas das abas vêm no fim: antes,
+/// o ansi e o brights cairiam na última delas.
+pub fn wezterm_theme(p: &TerminalPalette, accent: &str, on_accent: &str) -> String {
     let array = |colors: &[String]| format!("[{}]", colors.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", "));
     let rows = [
         ("foreground", &p.foreground),
@@ -228,11 +290,20 @@ pub fn wezterm_theme(p: &TerminalPalette) -> String {
         ("selection_fg", &p.selection_foreground),
         ("selection_bg", &p.selection_background),
     ];
+    let tabs = [
+        ("active_tab", accent, on_accent),
+        ("inactive_tab", &p.background, &p.foreground),
+        ("inactive_tab_hover", &p.ansi[8], &p.background),
+        ("new_tab", &p.background, &p.foreground),
+        ("new_tab_hover", accent, on_accent),
+    ];
     format!(
-        "{HEAD}[metadata]\nname = \"Swaydesk\"\n\n[colors]\n{}ansi = {}\nbrights = {}\n",
+        "{HEAD}[metadata]\nname = \"Swaydesk\"\n\n[colors]\n{}ansi = {}\nbrights = {}\n{WEZTERM_TABS}background = \"{}\"\n{}",
         rows.iter().map(|(k, v)| format!("{k} = \"{v}\"\n")).collect::<String>(),
         array(&p.ansi[..8]),
-        array(&p.ansi[8..])
+        array(&p.ansi[8..]),
+        p.background,
+        tabs.iter().map(|(tab, bg, fg)| format!("\n[colors.tab_bar.{tab}]\nbg_color = \"{bg}\"\nfg_color = \"{fg}\"\n")).collect::<String>()
     )
 }
 
@@ -409,11 +480,41 @@ mod tests {
         let alacritty: toml::Table = alacritty_theme(&p).parse().unwrap();
         assert_eq!(alacritty["colors"]["normal"]["black"].as_str(), Some(p.ansi[0].as_str()));
         assert_eq!(alacritty["colors"]["bright"]["white"].as_str(), Some(p.ansi[15].as_str()));
-        let wezterm: toml::Table = wezterm_theme(&p).parse().unwrap();
+        let wezterm: toml::Table = wezterm_theme(&p, "#e82127", "#ffffff").parse().unwrap();
         assert_eq!(wezterm["metadata"]["name"].as_str(), Some("Swaydesk"));
+        // O ansi e o brights ficam em [colors]: depois das tabelas das abas, cairiam na última delas
+        assert_eq!(wezterm["colors"]["ansi"][0].as_str(), Some(p.ansi[0].as_str()));
         assert_eq!(wezterm["colors"]["brights"][7].as_str(), Some(p.ansi[15].as_str()));
+        let tab_bar = wezterm["colors"].get("tab_bar").expect("no [colors.tab_bar]");
+        assert_eq!(tab_bar["background"].as_str(), Some(p.background.as_str()));
+        for (tab, bg, fg) in [
+            ("active_tab", "#e82127", "#ffffff"),
+            ("new_tab_hover", "#e82127", "#ffffff"),
+            ("inactive_tab", &p.background, &p.foreground),
+            ("new_tab", &p.background, &p.foreground),
+            ("inactive_tab_hover", &p.ansi[8], &p.background),
+        ] {
+            assert_eq!((tab_bar[tab]["bg_color"].as_str(), tab_bar[tab]["fg_color"].as_str()), (Some(bg), Some(fg)), "{tab}");
+        }
         let btop = btop_theme(&p, "#e82127");
         assert!(btop.contains("theme[hi_fg]=\"#e82127\"\n") && btop.contains(&format!("theme[main_bg]=\"{}\"\n", p.background)));
+    }
+
+    // Todas as paletas prontas, e o gerador numa grade de destaques: a aba sob o ponteiro tem 4,5:1 nos dois estilos
+    #[test]
+    fn the_hovered_wezterm_tab_is_readable_in_every_palette() {
+        let mut accents: Vec<String> = crate::terminal_palette::presets().iter().map(|p| p.accent.clone()).collect();
+        let steps = || (0..=255).step_by(51);
+        accents.extend(steps().flat_map(|r| steps().flat_map(move |g| steps().map(move |b| format!("#{r:02x}{g:02x}{b:02x}")))));
+        for accent in &accents {
+            for dark in [true, false] {
+                let p = crate::terminal_palette::for_accent(dark, accent);
+                let scheme: toml::Table = wezterm_theme(&p, accent, "#ffffff").parse().unwrap();
+                let tab = &scheme["colors"]["tab_bar"]["inactive_tab_hover"];
+                let ratio = crate::terminal_palette::contrast(tab["fg_color"].as_str().unwrap(), tab["bg_color"].as_str().unwrap());
+                assert!(ratio >= 4.5, "{accent} dark={dark}: {ratio:.2}");
+            }
+        }
     }
 
     #[test]

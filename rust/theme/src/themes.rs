@@ -1006,9 +1006,14 @@ fn wezterm_lua() -> PathBuf {
     if home.exists() { home } else { dc::config_home().join("wezterm/wezterm.lua") }
 }
 
-/// O WezTerm: só o esquema em colors/ (a pasta que ele já lê). O wezterm.lua é do usuário: a nota diz a linha.
-fn update_wezterm(palette: &TerminalPalette, on: bool, notes: &mut Vec<String>) -> Result<Option<bool>, std::io::Error> {
-    let scheme = dc::config_home().join("wezterm/colors/swaydesk.toml");
+fn wezterm_scheme() -> PathBuf {
+    dc::config_home().join("wezterm/colors/swaydesk.toml")
+}
+
+/// O WezTerm: só o esquema em colors/ (a pasta que ele já lê). O wezterm.lua é do usuário: o wezterm_missing diz o
+/// que falta nele, na linha de comando e na seção dos apps de fora, e não na mensagem do Aplicar.
+fn update_wezterm(colors: &Palette, palette: &TerminalPalette, on: bool) -> Result<Option<bool>, std::io::Error> {
+    let scheme = wezterm_scheme();
     if !on {
         let had_scheme = scheme.exists();
         if had_scheme {
@@ -1018,13 +1023,48 @@ fn update_wezterm(palette: &TerminalPalette, on: bool, notes: &mut Vec<String>) 
         return Ok(had_scheme.then_some(true));
     }
     note_missing(&[&scheme])?;
-    dc::write_file(&dc::resolved(&scheme), &ta::wezterm_theme(palette))?;
-    let lua = wezterm_lua();
-    if !read_or_empty(&lua)?.contains("Swaydesk") {
-        notes.push(fill(&tr("WezTerm: to use the theme's colors, add this line to %(file)s: %(line)s"),
-                        &[("file", &ta::home_path(&lua, &home())), ("line", "config.color_scheme = \"Swaydesk\"")]));
-    }
+    dc::write_file(&dc::resolved(&scheme), &ta::wezterm_theme(palette, &colors.accent, &colors.on_accent))?;
     Ok(Some(true))
+}
+
+/// O que falta no wezterm.lua para o WezTerm usar as cores: o aviso e o texto a copiar (vazio, se as linhas não cabem no
+/// arquivo). None: nada falta, ou o interruptor está desligado.
+pub fn wezterm_missing(config: &Config) -> Result<Option<(String, String)>, std::io::Error> {
+    if !config.theme_app("wezterm") {
+        return Ok(None);
+    }
+    let lua = wezterm_lua();
+    let gap = ta::wezterm_gap(&read_or_empty(&lua)?, &ta::home_path(&wezterm_scheme(), &home()));
+    let note = |text: String| fill(&text, &[("file", &ta::home_path(&lua, &home()))]);
+    Ok(gap.map(|gap| match gap {
+        ta::WeztermGap::File(text) => (note(tr("WezTerm: to use the theme's colors, put this in %(file)s, which is missing or empty.")), text),
+        ta::WeztermGap::Lines(text) => (
+            note(tr("WezTerm: to use the theme's colors, add this to %(file)s, just before \"return config\". The colors and tabs you set there still win.")),
+            text,
+        ),
+        ta::WeztermGap::Scheme => (note(tr("WezTerm: to use the theme's colors, set color_scheme = \"Swaydesk\" in the settings that %(file)s returns.")), String::new()),
+        ta::WeztermGap::Tabs => (
+            note(tr("WezTerm: for the theme's colors in the tabs too, keep the settings of %(file)s in a variable named config and end the file with \"return config\". The Theme app then shows the line to add.")),
+            String::new(),
+        ),
+    }))
+}
+
+/// No login, um esquema gravado até a 0.2.5 ganha as cores das abas, sem esperar a próxima troca de tema. Só o arquivo
+/// igual ao que ela gravava com o tema em uso: um editado pelo usuário, ou apagado, fica como está.
+pub fn refresh_wezterm(config: &Config) -> Result<(), std::io::Error> {
+    if !config.theme_app("wezterm") {
+        return Ok(());
+    }
+    let colors = config::palette(config);
+    let palette = crate::terminal_palette::for_accent(dc::theme_dark(config), &colors.accent);
+    let text = ta::wezterm_theme(&palette, &colors.accent, &colors.on_accent);
+    let scheme = wezterm_scheme();
+    let old = read_or_empty(&scheme)?;
+    if text.split_once(ta::WEZTERM_TABS).is_some_and(|(before, _)| before == old) {
+        dc::write_file(&dc::resolved(&scheme), &text)?;
+    }
+    Ok(())
 }
 
 static BTOP_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?m)^color_theme[ \t]*=[ \t]*"(.*)"[ \t]*$"#).unwrap());
@@ -1096,7 +1136,7 @@ fn theme_app_update(app: &str, config: &Config, colors: &Palette, notes: &mut Ve
         "herdr" => update_herdr(colors, on),
         "alacritty" => update_alacritty(&palette, on, notes),
         "ghostty" => update_ghostty(&palette, on),
-        "wezterm" => update_wezterm(&palette, on, notes),
+        "wezterm" => update_wezterm(colors, &palette, on),
         "foot" => update_foot(&palette, on),
         "btop" => update_btop(colors, &palette, on, notes),
         _ => Ok(None),

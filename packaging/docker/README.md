@@ -9,7 +9,7 @@ the base distribution image (`debian:13`, `ubuntu:26.04`, `archlinux`).
 | `swaydesk-build:debian13` | `build-debian13.Dockerfile` | `cargo build`/`cargo test` of `rust/` for Debian 13 |
 | `swaydesk-build:arch` | `build-arch.Dockerfile` | `makepkg` of `packaging/arch/PKGBUILD`, the Rust tests on Arch, and the Python test files that need Arch (`pacman`'s `vercmp`, `jq`) |
 | `swaydesk-smoke:debian13` | `smoke-debian13.Dockerfile` | the headless Sway tests, `rust/scripts/headless-*.sh` |
-| `swaydesk-smoke:debian13-qalc` | `smoke-debian13-qalc.Dockerfile` | `rust/scripts/headless-drawer-qalc.sh` (the smoke image plus qalc and wl-clipboard) |
+| `swaydesk-smoke:debian13-qalc` | `smoke-debian13-qalc.Dockerfile` | `rust/scripts/headless-drawer-qalc.sh` and `headless-theme-app.sh` (the smoke image plus qalc and wl-clipboard) |
 | `swaydesk-smoke:debian13-gsettings` | `smoke-debian13-gsettings.Dockerfile` | `rust/scripts/headless-dark-windows.sh` (the smoke image plus the GSettings schemas and `gsettings`, for a session theme change with the window open) |
 | `swaydesk-smoke:debian13-rofi` | `smoke-debian13-rofi.Dockerfile` | `rust/scripts/headless-launcher.sh` (the smoke image plus rofi 1.7, Xwayland and jq) |
 

@@ -3585,7 +3585,7 @@ msgstr ""
 msgid "Website"
 msgstr ""
 
-#: rust/settings/src/about.rs
+#: rust/settings/src/about.rs rust/theme-app/src/outside.rs
 msgid "Copied"
 msgstr ""
 
@@ -4238,6 +4238,10 @@ msgstr ""
 msgid "SwayFX effects"
 msgstr ""
 
+#: rust/theme-app/src/outside.rs
+msgid "Copy"
+msgstr ""
+
 #: rust/theme-app/src/page.rs
 msgid "Light and dark"
 msgstr ""
@@ -4402,6 +4406,22 @@ msgstr ""
 #. TRANSLATORS: the title of ~/.config/sway/config.d/10-system-keyboard.conf; %s is the file the keyboard comes from
 #: rust/theme/src/setup.rs
 msgid "System keyboard (%s): written again at each login. Choose another one in Settings or in 99-local.conf"
+msgstr ""
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: to use the theme's colors, put this in %(file)s, which is missing or empty."
+msgstr ""
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: to use the theme's colors, add this to %(file)s, just before \"return config\". The colors and tabs you set there still win."
+msgstr ""
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: to use the theme's colors, set color_scheme = \"Swaydesk\" in the settings that %(file)s returns."
+msgstr ""
+
+#: rust/theme/src/themes.rs
+msgid "WezTerm: for the theme's colors in the tabs too, keep the settings of %(file)s in a variable named config and end the file with \"return config\". The Theme app then shows the line to add."
 msgstr ""
 
 #: rust/theme/src/themes.rs
