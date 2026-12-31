@@ -5,8 +5,8 @@
 //! $XDG_RUNTIME_DIR/sway-osd-bar.state e manda SIGUSR1 ao PID de sway-osd-bar.pid. Ao receber, este
 //! programa lê o estado, aparece por SHOW_MS e se esconde de novo. Escondida, a janela some de vez: na
 //! próxima vez abre na tela com o foco. No "layout", o que aparece é lido do Sway na hora, e não o que o atalho pediu; se a
-//! tecla não mudou nada, o cartão diz o layout em uso, como o volume no máximo. Lê as cores ao abrir: a troca de tema o
-//! encerra, e o laço do config do Sway o abre de novo. --check: só confere que o binário carrega.
+//! tecla não mudou nada, o cartão diz o layout em uso, como o volume no máximo. A troca de tema muda as cores
+//! dele na hora, sem o encerrar. --check: só confere que o binário carrega.
 use std::cell::{Cell, RefCell};
 use std::fs::File;
 use std::io::Write;

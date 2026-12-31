@@ -1,11 +1,11 @@
-# Swaydesk: the on-screen volume and brightness bar.
+# Swaydesk: the on-screen volume, brightness and layout indicator.
 # For a session other than Swaydesk's (plain Sway, niri, Hyprland with uwsm...); the package doesn't enable
 # it. With graphical-session.target (niri, uwsm): systemctl --user enable --now swaydesk-osd. Plain Sway never
 # reaches that target: the component's snippet starts the unit and stops it when Sway exits,
 # /usr/share/swaydesk/sway/config.d/50-swaydesk-osd.conf. It never starts inside the Swaydesk session, whose
 # Sway config runs the component itself (SWAYDESK_SESSION: sway-session sets it, sway-env-cleanup unsets it)
 [Unit]
-Description=Swaydesk: the on-screen volume and brightness bar
+Description=Swaydesk: the on-screen volume, brightness and layout indicator
 Documentation=man:swaydesk-osd-bar(1)
 PartOf=graphical-session.target
 After=graphical-session.target

@@ -10,7 +10,9 @@
 #     swaydesk-smoke:debian13 /repo/rust/scripts/headless-osd-layout.sh
 #
 # Os casos: cada layout aparece e some; na tela em foco; a tecla apertada depressa para no último; uma janela solta não
-# mostra nada; a janela que muda de tela ou fecha, e o volume logo em seguida; e o layout muda sem o indicador. Sai com 1 se algum falhar.
+# mostra nada; a janela que muda de tela ou fecha, e o volume logo em seguida; e o layout muda sem o indicador. No fim, o Claro, o Misto e
+# o Escuro, trocados com o indicador aberto: o fundo do cartão e o contraste. OSD_MODE=light|mixed|dark roda os outros casos num deles. Sai
+# com 1 se algum falhar.
 set -u
 . /repo/rust/scripts/lib-wait.sh
 OSD_BG=${OSD_BG:-#202024}
@@ -18,7 +20,15 @@ export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/xdg LANG=${OSD_LANG:-C.UTF-8}
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share" "$HOME/.config/swaydesk" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 ln -s /repo/home/.local/share/locale "$HOME/.local/share/locale"
 cp /repo/home/.local/bin/sway-osd "$HOME/.local/bin/"
-[ -z "${OSD_MODE:-}" ] || printf 'mode = "%s"\n' "$OSD_MODE" > "$HOME/.config/swaydesk/config.toml"
+# O estilo, como o app Tema o grava: Claro, Misto (janelas claras, o resto escuro) ou Escuro
+look() {
+  case $1 in
+    light) set -- Adwaita true ;; mixed) set -- Adwaita false ;; dark) set -- Adwaita-dark false ;;
+    *) echo "OSD_MODE: light, mixed or dark, not '$1'" >&2; exit 2 ;;
+  esac
+  printf 'gtk_theme = "%s"\nlight_components = %s\n' "$1" "$2" > "$HOME/.config/swaydesk/config.toml"
+}
+[ -z "${OSD_MODE:-}" ] || look "$OSD_MODE"
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_HEADLESS_OUTPUTS=2
 cat > /tmp/sway.conf <<C
 output * resolution 1280x720
@@ -152,7 +162,11 @@ for _ in 1 2 3; do
   swaymsg -q '[title="^quatro$"] focus'; swaymsg -q focus parent
   swaymsg -q 'layout splitv; exec ~/.local/bin/sway-osd layout'
   check "principal e pilha, grupo em foco: o cartão aparece" last_card /tmp/now.png
-  check "e termina no layout em volta do grupo" cmp -s /tmp/arranged.png /tmp/now.png; wait_for there ""
+  check "e termina no layout em volta do grupo" cmp -s /tmp/arranged.png /tmp/now.png
+  # Falhou uma vez em cerca de 120, sem causa achada: o que explica a próxima
+  cmp -s /tmp/arranged.png /tmp/now.png || { cp /tmp/arranged.png /out/grupo-esperado.png; cp /tmp/now.png /out/grupo-visto.png
+    swaymsg -r -t get_tree > /out/grupo-arvore.json; cat /tmp/main-stack.log; }
+  wait_for there ""
 done
 swaymsg -q '[title="^(quatro|cinco)$"] kill'; sleep 1
 kill $stack; wait $stack 2>/dev/null
@@ -195,6 +209,32 @@ swaymsg -q floating disable; sleep 0.5; clear2=$(spot 1820)
 echo "volume 70" > "$XDG_RUNTIME_DIR/sway-osd-bar.state"; kill -USR1 $(cat "$XDG_RUNTIME_DIR/sway-osd-bar.pid")
 check "o volume continua aparecendo" wait_for there HEADLESS-2
 sleep 0.3; grim -o HEADLESS-2 "/out/osd-${OSD_NAME:-escuro}-volume.png"
+# O estilo trocado com o indicador aberto: o cartão seguinte já vem nele, e legível
+card_is() {  # claro ou escuro: a cor mais comum em volta do nome do layout, e o maior contraste dela com ele
+  python3 - "$1" "$2" <<'PY'
+import sys
+from collections import Counter
+data = open(sys.argv[2], "rb").read().split(maxsplit=4)
+pixels = data[4] if data[3] == b"255" else b""
+colors = Counter(zip(pixels[::3], pixels[1::3], pixels[2::3]))
+def light(color):
+    parts = [c / 255 for c in color]
+    parts = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+back = colors.most_common(1)[0][0]
+ratio = max((max(light(c), light(back)) + 0.05) / (min(light(c), light(back)) + 0.05) for c in colors)
+print("        o fundo do cartão: #%02x%02x%02x, contraste %.1f:1" % (*back, ratio))
+sys.exit(not ((light(back) > 0.6 if sys.argv[1] == "claro" else light(back) < 0.05) and ratio >= 4.5))
+PY
+}
+swaymsg -q '[title="^um$"] focus'; swaymsg -q focus output HEADLESS-1
+# Sempre as Abas, para o nome ficar no mesmo lugar: a captura é só dele, sem o desenho nem o fundo da tela
+for want in light:claro mixed:escuro light:claro dark:escuro; do
+  wait_for there ""; look "${want%:*}"; sleep 1; swaymsg -q layout tabbed; "$HOME/.local/bin/sway-osd" layout
+  check "${want%:*}: o cartão aparece" wait_for there HEADLESS-1
+  sleep 0.3; grim -t ppm -g "652,588 36x32" /tmp/look.ppm; grim -o HEADLESS-1 "/out/osd-look-${want%:*}.png"
+  check "${want%:*}: o cartão fica ${want#*:}, e legível" card_is "${want#*:}" /tmp/look.ppm
+done
 check "sem avisos no log" [ "$(grep -v 'Locale not supported\|session bus\|gtk-interface-color-scheme\|fallback\|^$' /tmp/osd.log | grep -c 'WARNING\|CRITICAL\|panicked')" = 0 ]
 [ $failed = 0 ] || cat /tmp/osd.log
 kill $bar $keeper 2>/dev/null

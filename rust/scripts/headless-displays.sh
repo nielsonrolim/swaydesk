@@ -20,6 +20,8 @@ mkdir -p "$HOME/.config/sway/config.d" && mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_HEADLESS_OUTPUTS=2 LANG=C.UTF-8
 printf 'output HEADLESS-1 resolution 1280x800 position 0 0\noutput HEADLESS-2 resolution 1024x768 position 1280 0\n' > /tmp/sway.conf
 printf 'include %s/.config/sway/config.d/*\n' "$HOME" >> /tmp/sway.conf
+# Os casos contam linhas destes registros, que só crescem: os de uma rodada anterior na mesma pasta entrariam na conta
+rm -f /out/daemon.log /out/second.log /out/app.log
 sway -c /tmp/sway.conf > /out/sway.log 2>&1 &
 wait_sway
 export WAYLAND_DISPLAY=wayland-1 SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock)
