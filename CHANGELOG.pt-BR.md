@@ -29,7 +29,7 @@ Componentes claros para um tema claro, e um arranjo principal e pilha que acompa
 
 ### Limitações conhecidas
 
-- **Se todos os monitores forem desligados ou desconectados ao mesmo tempo com uma notificação na tela, na primeira vez depois do login ela não volta para a tela.** Ela continua na central de notificações. A tela que só apaga por inatividade não é afetada.
+- **No Debian 13, se todos os monitores forem desligados ou desconectados ao mesmo tempo com uma notificação na tela, na primeira vez depois do login ela não volta para a tela.** Ela continua na central de notificações. A tela que só apaga por inatividade não é afetada.
 - **Com uma notificação já na tela, o primeiro clique em outra que chega debaixo do ponteiro parado ainda pode ir para a janela de baixo.** Mexer um pouco o ponteiro antes evita.
 - **Depois que um monitor desliga e liga com um menu, um popup ou a troca de janelas aberta, às vezes nenhuma janela fica com o teclado.** Clique numa janela para continuar digitando; se não bastar, vá para outra área de trabalho e volte. Não é novo.
 - **Se uma janela fecha sozinha com a tela bloqueada, logo depois de o monitor em uso desligar, o teclado pode estar no outro monitor quando você volta.** Só com o arranjo principal e pilha. Clique na janela que estava usando. Não é novo.

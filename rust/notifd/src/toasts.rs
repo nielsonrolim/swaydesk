@@ -139,6 +139,7 @@ impl Recheck {
         window.set_namespace("sway-notifd-nudge");
         window.add_css_class("nudge");
         window.set_size_request(1, 1);
+        survive_closing(&window);
         window.set_default_size(1, 1);
         window.connect_realize(|window| {
             let Some(surface) = window.surface() else { return };
@@ -205,6 +206,12 @@ fn after_first_paint(window: &gtk4::Window, then: impl FnOnce() + 'static) {
     *pending.borrow_mut() = Some((handler, then));
 }
 
+/// Sem monitor onde pôr a superfície, o Sway a fecha, e o gtk4-layer-shell antes da 1.3 (o do Debian 13) passa isso à janela
+/// como um pedido de fechar, que a destruiria. Ela fica: é uma só na vida do daemon, e volta a ser mapeada com o próximo monitor ou o próximo aviso.
+fn survive_closing(window: &gtk4::Window) {
+    window.connect_close_request(|_| glib::Propagation::Stop);
+}
+
 /// Um monitor que sai leva a superfície junto, e o Sway 1.10 não a fecha nem a põe de volta: com um aviso na tela,
 /// a janela é mapeada de novo a cada mudança de monitores (sem nenhum, espera o próximo).
 fn remap_on_output_change(window: &gtk4::Window) {
@@ -258,6 +265,7 @@ impl ToastWindow {
         window.set_namespace("sway-notifd");
         let stack = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
         window.set_child(Some(&stack));
+        survive_closing(&window);
         remap_on_output_change(&window);
         recheck_when_mapped(&window);
         ToastWindow { window, stack, cards: RefCell::new(HashMap::new()), service }

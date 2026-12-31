@@ -29,7 +29,7 @@ Light components for a light theme, and a main-and-stack arrangement that keeps 
 
 ### Known limitations
 
-- **If all monitors are turned off or unplugged at the same time while a notification is on the screen, the first time after logging in it doesn't come back to the screen.** It stays in the notification center. A screen that only goes dark when idle isn't affected.
+- **On Debian 13, if all monitors are turned off or unplugged at the same time while a notification is on the screen, the first time after logging in it doesn't come back to the screen.** It stays in the notification center. A screen that only goes dark when idle isn't affected.
 - **With one notification already on screen, the first click on another that arrives under a resting pointer can still go to the window underneath.** Moving the pointer a little first avoids it.
 - **After a monitor goes off and on with a menu, popup or the window switcher open, sometimes no window has the keyboard.** Click a window to go on typing; if that isn't enough, switch to another workspace and back. This isn't new.
 - **If a window closes by itself with the screen locked, just after the monitor in use goes off, the keyboard can be on the other monitor when you come back.** Only with main and stack. Click the window you were using. This isn't new.

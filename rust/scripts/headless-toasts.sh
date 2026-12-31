@@ -260,6 +260,26 @@ notify clear; sleep 1; vp move 1240 25; notify notify "Depois" "corpo" >/dev/nul
 expect "dois monitores saem juntos: o aviso seguinte fecha com um clique" "" "$(notify list)"
 stop
 
+# Todos os monitores saem juntos com o aviso na tela, logo depois de o daemon subir: ele volta com eles, também na 2ª vez
+swaymsg create_output >/dev/null; sleep 1
+second=$(swaymsg -t get_outputs -r | python3 -c 'import json,sys; print([o["name"] for o in json.load(sys.stdin) if o["name"] != "HEADLESS-1"][-1])')
+swaymsg "output $second resolution 1280x720 position 1280 0" >/dev/null; layout=2560x720; sleep 1
+for order in "HEADLESS-1 $second" "$second HEADLESS-1"; do
+  start
+  for time in 1 2; do
+    vp move 640 400; notify notify "Volta" "corpo" --critical >/dev/null; sleep 1 # crítico: não some sozinho num computador lento
+    swaymsg "output HEADLESS-1 disable; output $second disable" >/dev/null; sleep 1
+    swaymsg "$(for o in $order; do printf 'output %s enable; ' "$o"; done)" >/dev/null; sleep 2
+    swaymsg "output HEADLESS-1 position 0 0; output $second position 1280 0" >/dev/null; sleep 0.5
+    # O aviso sai na saída em foco, e o Sway escolhe qual: um clique no X de cada monitor
+    for x in 1240 2520; do vp move "$x" 25; vp click; done
+    expect "todos os monitores saem e voltam ($order, vez $time): o aviso volta" "" "$(notify list)"
+    notify clear; sleep 0.5
+  done
+  stop
+done
+swaymsg "output $second unplug" >/dev/null; layout=1280x720; sleep 1
+
 # O monitor desligado e religado com o ponteiro parado no X: o aviso volta, e um clique o fecha
 start
 vp move 640 400
