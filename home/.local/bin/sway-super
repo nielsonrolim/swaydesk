@@ -1,20 +1,30 @@
 #!/usr/bin/env bash
-# uso: sway-super press|release|used
+# uso: sway-super press|release|used|yield
 # Super sozinho abre a grade de apps (sway-drawer). O --release do Sway não vê o mouse:
 # depois de arrastar uma janela com Super+clique, soltar o Super abriria a grade.
 # press guarda workspace + janela em foco + posição/tamanho; release só abre se nada mudou.
-# used: os atalhos de Super+rolagem avisam por aqui, mesmo que o workspace não mude.
-# Limite: um Super+clique que não muda nada (ou arrastar de volta ao lugar) não é visível
-# aqui, porque o floating_modifier do Sway não passa por um atalho; a grade abre nesse caso.
+# used: os atalhos do mouse com o Super (rolagem e botões, no keys/base.conf) avisam por aqui, mesmo que nada mude
+# na tela (um clique, um arraste solto na mesma janela). A comparação ainda cobre o que não avisa: o arraste com
+# mais um modificador e os atalhos do próprio usuário. Limite do Sway: sobre a barra, a dock ou um menu, nenhum atalho de
+# mouse roda, e um Super+clique (ou a rolagem) que não muda nada ali ainda abre a grade.
+# yield: a cada leitura do config, tira o nosso atalho de um botão que os arquivos do usuário citam. O clique devolvido
+# conta como um segundo botão, e um atalho dele ao soltar (--release) ou com dois botões não rodaria. O Sway não conta
+# quais atalhos existem, e ler o config direito é trabalho dele: aqui basta o nome do botão, em qualquer linha, e um
+# --inhibited do usuário, em qualquer linha, faz não ceder nada (quem precisar tira o nosso com um unbindsym). Ceder à
+# toa só traz de volta a grade depois de um Super+clique que não muda nada. Não vê um arquivo incluído de outra pasta, e o
+# ~/.config/sway/config só conta quando é o que o Sway carregou (o Sway dos pacotes lê o deles).
 # O Super de um atalho (Super+2) roda o press e não o release, e deixa um estado que já não vale.
 
 state="${XDG_RUNTIME_DIR:-/tmp}/sway-super.state"
+used="$state.used"
 
+# Com 1 s para cada pergunta: com o Sway travado, um press à espera dele faria o release ignorar cada toque
 snapshot() {
     local ws
     # Com a grade aberta o teclado é dela e nenhuma janela tem foco: o estado ainda precisa existir
-    ws=$(swaymsg -t get_workspaces | jq -r '.[] | select(.focused) | .name') || return 1
-    swaymsg -t get_tree | jq -c --arg ws "$ws" '
+    ws=$(timeout 1 swaymsg -t get_workspaces | jq -r '.[] | select(.focused) | .name')
+    [ -n "$ws" ] || return 1
+    timeout 1 swaymsg -t get_tree | jq -c --arg ws "$ws" '
         (first(recurse(.nodes[]?, .floating_nodes[]?) | select(.focused)) // null) as $f
         | [$ws, $f.id, $f.rect.x, $f.rect.y, $f.rect.width, $f.rect.height]'
 }
@@ -23,8 +33,33 @@ snapshot() {
 # e a grade abriria sozinha depois de desbloquear. Os bloqueios do sway-lock e os outros usuais
 locked() { pgrep -u "$UID" -x 'swaydesk-lock|sway-lock-gtk|swaylock|gtklock|hyprlock|waylock' >/dev/null; }
 
-# Um press ainda rodando: num toque rápido, ou com a máquina ocupada, o release começa antes de ele gravar
-pressing() { pgrep -u "$UID" -f 'sway-super press$' >/dev/null; }
+# Quando o processo nasceu, em centésimos de segundo desde o boot. O Sway cria os processos na ordem das teclas, e o exec não
+# muda esta hora: um press que nasceu depois de um release é do toque seguinte, por mais que os dois demorem a rodar. No mesmo
+# centésimo conta como deste toque: nenhum dedo solta e aperta o Super tão depressa
+born() {
+    local line fields
+    { read -r line <"/proc/$1/stat"; } 2>/dev/null || return 1
+    read -ra fields <<<"${line##*) }"
+    echo "${fields[19]}"
+}
+
+# A deste script. O sh do Debian (o dash) não vira o script: abre-o num filho, e com a máquina cheia o filho do release pode nascer
+# antes do filho do press. Quem o Sway cria na ordem das teclas é o sh, que espera pelo filho: a hora que vale é a dele
+my_birth() {
+    local args=()
+    { mapfile -d '' -t args <"/proc/$PPID/cmdline"; } 2>/dev/null
+    if [[ ${args[0]:-} =~ ^(.*/)?sh$ && ${args[1]:-} = -c ]]; then born "$PPID"; else born $$; fi
+}
+
+# Um press deste toque (nascido até $1) ainda rodando: num toque rápido, ou com a máquina ocupada, o release começa antes de
+# ele gravar
+pressing() {
+    local pid at
+    for pid in $(pgrep -u "$UID" -f 'sway-super press$'); do
+        at=$(born "$pid") && [ "$at" -le "$1" ] && return 0
+    done
+    return 1
+}
 
 case "${1:-}" in
     press)
@@ -33,7 +68,7 @@ case "${1:-}" in
         locked && exit 0
         # Aparece inteiro de uma vez: o release nunca lê pela metade
         tmp="$state.$$"
-        if snapshot >"$tmp"; then
+        if { my_birth && snapshot; } >"$tmp"; then
             mv -f "$tmp" "$state"
         else
             rm -f "$tmp"
@@ -41,26 +76,51 @@ case "${1:-}" in
         ;;
     release)
         if locked; then
-            rm -f "$state"
+            rm -f "$state" "$used"
             exit 0
         fi
+        me=$(my_birth)
         # Só depois de o press acabar o estado é o deste toque; até 1 s, que a grade não abra tarde demais.
         # Sem press nem estado, mais 0,2 s: o press pode ter acabado de nascer
         end=$((${EPOCHREALTIME//[.,]/} + 1000000)) tries=0
-        while pressing || { [ ! -s "$state" ] && [ "$((tries += 1))" -le 10 ]; }; do
+        while pressing "$me" || { [ ! -s "$state" ] && [ "$((tries += 1))" -le 10 ]; }; do
             [ "${EPOCHREALTIME//[.,]/}" -lt "$end" ] || exit 0
             sleep 0.02
         done
-        [ -s "$state" ] || exit 0
-        before=$(cat "$state")
+        # Um estado do toque seguinte (o Super apertado de novo logo depois de um arraste) fica para o release dele
+        { read -r at && read -r before; } 2>/dev/null <"$state" || exit 0
+        [ "$at" -le "$me" ] || exit 0
         rm -f "$state"
+        # O mouse foi usado depois do press deste toque; um aviso mais velho sobrou de um Super+clique seguido de um atalho
+        mark=$(cat "$used" 2>/dev/null)
+        [ "${mark:-0}" -le "$at" ] || exit 0
         [ "$(snapshot)" = "$before" ] && exec "$(dirname "$0")/sway-drawer"
         ;;
     used)
+        # A hora do aviso, para o release comparar com a do press, que pode ainda não ter gravado. Aparece inteiro, como o estado
+        my_birth >"$used.$$" && mv -f "$used.$$" "$used"
         rm -f "$state"
         ;;
+    yield)
+        # O ~/.config literal, como no include do sway/config. Na pasta keys, só estes perfis são nossos
+        skip='.*/keys/\(base\|swaydesk\|i3\|sway\|hyprland\|niri\|dwm\)\.conf'
+        loaded=$(swaymsg -t get_version 2>/dev/null | jq -r '.loaded_config_file_name // empty' 2>/dev/null)
+        [ -z "$loaded" ] || [ "$loaded" -ef ~/.config/sway/config ] || skip="$skip\|$HOME/\.config/sway/config"
+        mine() { find -L ~/.config/sway /etc/sway/config.d -type f ! -regex "$skip" -exec "$@" {} + 2>/dev/null; }
+        # O que é do usuário: sem comentários, os unbindsym dele e a nossa própria linha, inteira (uma cópia do base.conf)
+        ours='bindsym --whole-window --inhibited --locked \$mod\+button([123]) seat - cursor press button\1; exec \$bin/sway-super used'
+        text=$(mine sed -E "/^[[:space:]]*(#|unbindsym[[:space:]])/d; \\%^$ours\$%d")
+        # Uma cópia da nossa linha com outra ação já tomou o lugar dela, e o unbindsym tiraria a do usuário. O --inhibited não
+        # serve para nada num atalho de mouse, e só o nosso o tem: com ele em qualquer linha do usuário, não tira nada
+        [[ $text != *--inhibited* ]] || exit 0
+        for button in 'button1|BTN_LEFT|272' 'button2|BTN_MIDDLE|274' 'button3|BTN_RIGHT|273'; do
+            grep -qiwE "$button" <<<"$text" || continue
+            swaymsg -q -- "unbindsym --whole-window --inhibited --locked Mod4+${button%%|*}" >/dev/null 2>&1
+        done
+        exit 0
+        ;;
     *)
-        echo "usage: sway-super press|release|used" >&2
+        echo "usage: sway-super press|release|used|yield" >&2
         exit 2
         ;;
 esac

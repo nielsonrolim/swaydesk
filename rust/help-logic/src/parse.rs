@@ -443,6 +443,12 @@ impl Parser<'_> {
         if command.is_empty() {
             return;
         }
+        // O clique com o Super que só avisa o sway-super e volta para o Sway (keys/base.conf) não é um atalho
+        if command.starts_with("seat - cursor press ") && command.ends_with("/sway-super used") {
+            st.pending = None;
+            st.open = None;
+            return;
+        }
         let bind = Bind {
             kind,
             keys: keys.to_string(),

@@ -402,6 +402,20 @@ fn shortcut_profiles_from_the_repository() {
     }
 }
 
+#[test]
+fn a_click_handed_back_to_sway_is_not_a_shortcut() {
+    // O $mod+button1 do keys/base.conf só avisa o sway-super e devolve o clique; um atalho do usuário aparece
+    let text = "## Pass\nbindsym --whole-window --inhibited Mod4+button1 seat - cursor press button1; exec ~/.local/bin/sway-super used\n\
+                bindsym Mod4+button4 workspace prev\n";
+    let entries = parse_text(text);
+    let keys: Vec<_> = entries.iter().flat_map(|e| &e.binds).map(|b| b.keys.as_str()).collect();
+    assert_eq!(keys, ["Mod4+button4"]);
+    assert_eq!(entries[0].description, None);
+    assert_eq!(parse_text("bindsym Mod4+button1 exec mine\n").len(), 1);
+    // Clicar pelo teclado, num atalho do usuário, é um atalho
+    assert_eq!(parse_text("## Click\nbindsym Mod4+F5 seat - cursor press button1; seat - cursor release button1\n").len(), 1);
+}
+
 /// Os comandos, como "arquivo:número linha", e a posição de `file` entre eles.
 fn around(tmp: &Tmp, main: &Path, file: &str) -> (Vec<String>, Option<usize>) {
     let text = fs::read_to_string(main).unwrap();
