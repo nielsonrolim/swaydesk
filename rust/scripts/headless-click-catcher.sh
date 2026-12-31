@@ -68,8 +68,8 @@ export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock)
 swaydesk-vpointer --size 2560x720 sleep 3600000 & keeper=$!
 P() { swaydesk-vpointer --size 2560x720 "$@"; }
 mapped() { for _ in $(seq $ticks); do [ "$(grep -c 'catcher: mapped ' /tmp/click.log)" -ge "$1" ] && return 0; sleep 0.1; done; return 1; }
-begin() { sleep 60 & target=$!; SWAYDESK_UI_DEBUG=1 "$catcher" "$@" --pid "$target" > /tmp/click.log 2>&1 & pid=$!; }
-ended() { for _ in $(seq 20); do kill -0 "$1" 2>/dev/null || return 0; sleep 0.1; done; return 1; }
+begin() { sleep infinity & target=$!; SWAYDESK_UI_DEBUG=1 "$catcher" "$@" --pid "$target" > /tmp/click.log 2>&1 & pid=$!; }
+ended() { for _ in $(seq $ticks); do kill -0 "$1" 2>/dev/null || return 0; sleep 0.1; done; return 1; }
 P move 600 300; begin --dim; mapped 2; sleep 0.3
 P move 600 300 click; ended "$target" && ended "$pid" && ok "um clique fora encerra o processo e o catcher" || fail "o clique não encerrou"
 P move 1900 300; begin --dim; mapped 2; sleep 0.3
