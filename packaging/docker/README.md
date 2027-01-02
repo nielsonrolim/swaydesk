@@ -12,7 +12,7 @@ the base distribution image (`debian:13`, `ubuntu:26.04`, `archlinux`).
 | `swaydesk-smoke:debian13-qalc` | `smoke-debian13-qalc.Dockerfile` | `rust/scripts/headless-drawer-qalc.sh` and `headless-theme-app.sh` (the smoke image plus qalc and wl-clipboard) |
 | `swaydesk-smoke:debian13-gsettings` | `smoke-debian13-gsettings.Dockerfile` | `rust/scripts/headless-dark-windows.sh` (the smoke image plus the GSettings schemas and `gsettings`, for a session theme change with the window open) |
 | `swaydesk-smoke:debian13-rofi` | `smoke-debian13-rofi.Dockerfile` | `rust/scripts/headless-launcher.sh` (the smoke image plus rofi 1.7, Xwayland and jq) |
-| `swaydesk-smoke:arch` | `smoke-arch.Dockerfile` | `rust/scripts/headless-contrast.sh` again, with Arch's GTK 4 |
+| `swaydesk-smoke:arch` | `smoke-arch.Dockerfile` | `headless-contrast.sh` and `headless-light-mode.sh` again with Arch's GTK 4; `headless-topbar.sh` and `headless-output-gone.sh` on Arch's Sway (by hand) |
 
 ## Making them
 

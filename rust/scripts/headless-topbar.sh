@@ -1,6 +1,7 @@
 #!/bin/bash
 # Rodada curta: o contêiner sai (--rm) ao fim do teste, e nada dele fica no ar.
-# Testa a barra superior (swaydesk-topbar) num Sway headless, dentro do contêiner swaydesk-smoke:debian13:
+# Testa a barra superior (swaydesk-topbar) num Sway headless, dentro do contêiner swaydesk-smoke:debian13 (ou da
+# swaydesk-smoke:arch, com os binários do Arch):
 #   docker run --rm -v <repo>:/repo:ro -v <bin>/swaydesk-topbar:/bin/swaydesk-topbar:ro \
 #     -v <bin>/swaydesk-vpointer:/bin/swaydesk-vpointer:ro swaydesk-smoke:debian13 /repo/rust/scripts/headless-topbar.sh
 # Uma barra de 26 px por tela, telas que saem e voltam (também todas), os módulos (com programas falsos no ~/.local/bin:

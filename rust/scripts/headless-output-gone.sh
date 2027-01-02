@@ -3,6 +3,8 @@
 # Uma superfície com o teclado exclusivo cuja saída some (monitor desligado e ligado, cabo): o Sway 1.10 não a fecha
 # nem a move, e ela ficava sem ser vista, com o teclado. Menu da sessão, painel de captura, popup de clipboard, popup
 # de Bluetooth, grade, alternador e menu da dock fecham e devolvem o teclado; a confirmação fecha também (como o Cancelar).
+# No Sway 1.12 uma superfície pode, em vez disso, ir para uma tela e seguir à vista. Também no Arch (swaydesk-smoke:arch,
+# com os binários do Arch).
 # Os binários que a suíte monta: swaydesk-session-menu swaydesk-capture swaydesk-clipboard-popup
 # swaydesk-bluetooth-popup swaydesk-drawer swaydesk-switcher swaydesk-dock swaydesk-vpointer.
 # Sai com 1 se algum caso falhar. Roda em swaydesk-smoke:debian13:
@@ -206,7 +208,9 @@ kill $dock; wait $dock 2>/dev/null
 # A confirmação do lançador (--wait) fecha com a saída dela, como o Cancelar
 open_on_1 "$menu" --confirm poweroff --wait
 blink
-check "confirmação --wait: fecha com a saída" dead $pid
+# No 1.10 ela tem de fechar (como o Cancelar); do 1.12 em diante o Sway a pode levar para uma tela, à vista
+if swaymsg -t get_version | grep -q '1\.10'; then check "confirmação --wait: fecha com a saída" dead $pid
+else closed_or_visible "confirmação --wait" $pid; fi
 check "confirmação --wait: nada roda" no_actions
 kill $pid 2>/dev/null; wait $pid 2>/dev/null
 
