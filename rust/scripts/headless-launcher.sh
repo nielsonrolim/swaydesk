@@ -40,6 +40,7 @@ window.present()
 entry.grab_focus()
 GLib.MainLoop().run()
 PY
+printf 'import gi\ngi.require_version("Gtk", "4.0")\nfrom gi.repository import GLib, Gtk\nGtk.init()\nw = Gtk.Window(title="other")\nw.set_child(Gtk.Label(label="other"))\nw.present()\nGLib.MainLoop().run()\n' > /tmp/other.py
 python3 /tmp/typed.py > /tmp/typed.log 2>&1 &
 new_keyboard() { [ -z "${keeper:-}" ] || { kill $keeper; wait $keeper 2>/dev/null; }; wtype -s 3600000 -k F24 & keeper=$!; }
 new_keyboard
@@ -170,6 +171,44 @@ if command -v swaylock > /dev/null; then
     rofi_up && bad "bloqueio, $s: o lançador está na tela ao desbloquear" || ok "bloqueio, $s: nenhum lançador ao desbloquear"
     wait_for types ee && ok "bloqueio, $s: o teclado volta à janela" || bad "bloqueio, $s: o teclado não volta à janela"
   done
+fi
+# Dois monitores: o lançador abre no que está em foco, com a área vazia, com uma janela Wayland ou uma do X. O
+# catcher escurece as duas telas: fecha-se antes da captura, e só o rofi muda a imagem
+if [ -z "$wayland" ]; then  # o rofi do Wayland escolhe a tela ele mesmo, e o sway-launcher não o muda
+clean; swaymsg -q create_output
+swaymsg -q "output HEADLESS-1 position 0 0, output HEADLESS-2 resolution 1280x720 position 1280 0"; sleep 1
+shot() { grim -o HEADLESS-$1 -t ppm - | md5sum; }
+opens_on() {  # opens_on N: com o foco na tela N, só a imagem dela muda
+  local a b on=
+  a=$(shot 1); b=$(shot 2)
+  swaymsg -q exec "sway-launcher toggle"; wait_for rofi_up || return 1; sleep 1
+  pkill -u "$me" -f swaydesk-click-catcher; sleep 0.5
+  [ "$a" = "$(shot 1)" ] || on=1; [ "$b" = "$(shot 2)" ] || on="$on 2"
+  pkill -u "$me" -x rofi; wait_for rofi_gone; sleep 0.5
+  [ "$on" = "$1" ] || [ "$on" = " $1" ] || { echo "         mudou: ${on:-nenhuma}"; return 1; }
+}
+for kind in empty wayland x11; do
+  pids=
+  if [ $kind != empty ]; then
+    for n in 1 2; do
+      swaymsg -q "focus output HEADLESS-$n, workspace $((n + 6))"
+      if [ $kind = x11 ]; then
+        swaymsg -q exec "env GDK_BACKEND=x11 python3 /tmp/other.py"
+      else
+        python3 /tmp/other.py > /dev/null 2>&1 &
+      fi
+      sleep 1.5
+    done
+    pids=other.py
+  fi
+  for n in 1 2 1; do
+    swaymsg -q "focus output HEADLESS-$n"; [ $kind = empty ] && swaymsg -q "workspace $((n + 2))"; sleep 0.5
+    opens_on $n && ok "dois monitores, $kind, foco na tela $n: o lançador abre nela" || bad "dois monitores, $kind, foco na tela $n: o lançador abre em outra"
+  done
+  [ -z "$pids" ] || pkill -u "$me" -f /tmp/other.py
+  sleep 0.5
+done
+swaymsg -q output HEADLESS-2 disable; swaymsg -q workspace 1; sleep 0.5
 fi
 # O menu da sessão não cede: o lançador não abre preso por cima dele
 [ -z $wayland ] || exit $fail
