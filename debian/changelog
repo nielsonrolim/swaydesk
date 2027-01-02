@@ -1,6 +1,17 @@
 swaydesk (0.2.7-1) UNRELEASED; urgency=medium
 
   * Version 0.2.7 in development.
+  * swaydesk-displays: with an external monitor on, closing the laptop's lid
+    turns the laptop screen off without a saved layout too, and opening it
+    brings the screen and its windows back. The laptop screen comes on if the
+    monitor is unplugged.
+  * swaydesk-displays: a layout kept with the lid closed no longer saves the
+    laptop screen as turned off. A change still waiting in the app stays on
+    its own screen when another one turns on or off.
+  * swaydesk-displays: turning a screen off in Displays, or by closing the
+    lid, no longer makes Sway crash when that screen comes back. It happened
+    with a sticky window or an empty workspace in use there and a full-screen
+    window on another screen.
 
  -- Nielson Rolim <nielsonrolim@users.noreply.github.com>  Sat, 02 Jan 2027 00:50:47 -0300
 
