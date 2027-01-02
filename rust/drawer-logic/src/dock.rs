@@ -33,6 +33,24 @@ pub fn shown_path(run: &Path) -> PathBuf {
     run.join("sway-drawer.shown")
 }
 
+/// A grade acabou de aparecer (ou de sair): se foi o que o último toque no Super pediu (a hora e `open`, `close` ou `any`, gravados
+/// pelo `sway-super`), anota a hora do pedido e a de agora, em centésimos de segundo desde o boot. Até lá é ela que muda o teclado de
+/// dono no meio do toque seguinte. Num arquivo à parte: o pedido de um toque que chega agora nunca se perde. Um `any` são dois toques
+/// seguidos, e o segundo ainda pode estar por fazer: fica por anotar.
+pub fn settle(run: &Path, appeared: bool) {
+    let Ok(request) = fs::read_to_string(run.join("sway-super.state.asked")) else { return };
+    let Some((at, what)) = request.trim_end().split_once(' ') else { return };
+    let met = run.join("sway-super.state.asked.met");
+    let already = fs::read_to_string(&met).is_ok_and(|text| text.split(' ').next() == Some(at)); // vale a primeira vez
+    if what != if appeared { "open" } else { "close" } || already {
+        return;
+    }
+    let Some(now) = fs::read_to_string("/proc/uptime").ok().and_then(|up| Some(up.split_whitespace().next()?.replace('.', ""))) else { return };
+    // Aparece inteiro de uma vez. Num erro o pedido vale até ao limite de tempo do sway-super
+    let new = met.with_extension("new");
+    let _ = fs::write(&new, format!("{at} {now}\n")).and_then(|()| fs::rename(&new, &met));
+}
+
 /// As áreas publicadas pela dock. Sem o arquivo, ou com uma linha estranha, a linha não conta.
 pub fn read_area(run: &Path) -> Vec<Rect> {
     let Ok(text) = fs::read_to_string(area_path(run)) else { return vec![] };
@@ -135,5 +153,31 @@ mod tests {
         assert!(!is_pinned(&ids, "kitty"));
         assert!(pinned_ids_mtime(&dir).is_some());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_the_request_that_was_met_gets_the_time() {
+        let dir = std::env::temp_dir().join(format!("swaydesk-settle-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (asked, met) = (dir.join("sway-super.state.asked"), dir.join("sway-super.state.asked.met"));
+        settle(&dir, true); // sem pedido nenhum
+        assert!(!met.exists());
+        let cases =
+            [("open", true, true), ("open", false, false), ("close", false, true), ("close", true, false), ("any", true, false), ("any", false, false)];
+        for (at, (what, appeared, expected)) in (100..).zip(cases) {
+            // O arquivo do pedido anterior ainda está lá
+            fs::write(&asked, format!("{at} {what}\n")).unwrap();
+            settle(&dir, appeared);
+            let text = fs::read_to_string(&met).unwrap();
+            let (of, time) = text.trim_end().split_once(' ').unwrap();
+            assert_eq!(of == at.to_string(), expected, "{what}, appeared: {appeared}");
+            assert!(time.parse::<u64>().unwrap() > 0);
+            assert_eq!(fs::read_to_string(&asked).unwrap(), format!("{at} {what}\n")); // o pedido fica como estava
+            // A hora é a da primeira vez
+            fs::write(&met, format!("{of} 7\n")).unwrap();
+            settle(&dir, appeared);
+            assert_eq!(fs::read_to_string(&met).unwrap(), format!("{of} 7\n"));
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

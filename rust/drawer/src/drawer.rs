@@ -471,6 +471,12 @@ impl Drawer {
             d.w.entry.set_enable_undo(true);
         });
 
+        // Com o teclado, a grade acabou de aparecer
+        w.window.connect_is_active_notify(|window| {
+            if window.is_active() {
+                dock::settle(&resident::runtime_dir(), true);
+            }
+        });
         let d = self.clone();
         w.window.connect_close_request(move |_| {
             d.hide();
@@ -1978,7 +1984,10 @@ impl Drawer {
         self.w.name_popover.popdown();
         self.s.borrow_mut().grid_return = None;
         self.w.window.set_visible(false);
+        // Já: o load_apps, mais abaixo, demora, e até o Sway saber dela a grade que já não se vê ficaria com o teclado
+        gtk4::prelude::WidgetExt::display(&self.w.window).flush();
         remove_shown();
+        dock::settle(&resident::runtime_dir(), false);
         self.file_generation.fetch_add(1, Ordering::SeqCst); // cancela uma busca de arquivos em andamento
         // O GTK solta o que usou para desenhar, mas a glibc guarda a memória livre no processo:
         // devolve ao sistema, um pouco depois, quando a janela já saiu da tela

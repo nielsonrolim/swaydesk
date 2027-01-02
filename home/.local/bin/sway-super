@@ -17,16 +17,69 @@
 
 state="${XDG_RUNTIME_DIR:-/tmp}/sway-super.state"
 used="$state.used"
+asked="$state.asked"
 
-# Com 1 s para cada pergunta: com o Sway travado, um press à espera dele faria o release ignorar cada toque
+# A grade está aberta, por ela mesma: anota-se num arquivo antes de tomar o teclado, e tira-o ao sair
+grid_shown() {
+    local pid
+    { read -r pid <"${state%/*}/sway-drawer.shown"; } 2>/dev/null && kill -0 "$pid" 2>/dev/null
+}
+
+# Com 1 s para a pergunta: com o Sway travado, um press à espera dele faria o release ignorar cada toque.
+# Dá o espaço, a última janela da ordem de foco (num espaço vazio, ele mesmo) e, no fim, quem tem o foco: o id, ou "grid" ou null
+# quando o teclado é da grade ou de outra camada (um popup da barra, um menu da dock), que não mudam a ordem. O Sway não diz de
+# qual. Sem resposta, sai com erro
 snapshot() {
-    local ws
-    # Com a grade aberta o teclado é dela e nenhuma janela tem foco: o estado ainda precisa existir
-    ws=$(timeout 1 swaymsg -t get_workspaces | jq -r '.[] | select(.focused) | .name')
-    [ -n "$ws" ] || return 1
-    timeout 1 swaymsg -t get_tree | jq -c --arg ws "$ws" '
-        (first(recurse(.nodes[]?, .floating_nodes[]?) | select(.focused)) // null) as $f
-        | [$ws, $f.id, $f.rect.x, $f.rect.y, $f.rect.width, $f.rect.height]'
+    local tree layer=null
+    # Antes e depois da pergunta: a grade pode sair, ou aparecer, enquanto o Sway responde
+    grid_shown && layer='"grid"'
+    tree=$(timeout 1 swaymsg -t get_tree) || return
+    grid_shown && layer='"grid"'
+    jq -ce --argjson layer "$layer" '
+        (first(recurse(.nodes[]?, .floating_nodes[]?) | select(.focused)) // {id: $layer} | .id) as $focused
+        | [recurse(.focus[0] as $id | (.nodes[]?, .floating_nodes[]?) | select(.id == $id))]
+        | (map(select(.type == "workspace")) | first // empty) as $ws | last
+        | [$ws.name, .id, .rect.x, .rect.y, .rect.width, .rect.height, $focused]' <<<"$tree"
+}
+
+# Nada mudou do retrato do press ($1) para o do release ($2). $3: a hora em que o press nasceu
+same() {
+    local what met now from=${1##*,} to=${2##*,}
+    if [[ $from = [n\"]* && $to = [n\"]* ]]; then
+        # Com o teclado numa camada nos dois, só o espaço conta: a janela de trás pode mudar sozinha
+        [ "${1%,*,*,*,*,*,*}" = "${2%,*,*,*,*,*,*}" ] || return
+    else
+        [ "${1%,*}" = "${2%,*}" ] || return
+    fi
+    [ "$from" != "$to" ] || return 0
+    # A grade do toque anterior, lenta, que só aparece ou sai no meio deste. Só se o pedido dele não estava feito quando este
+    # começou: um Super+clique que abre um popup, ou que fecha a grade, muda o foco do mesmo jeito, e ali nenhum atalho de mouse
+    # nos avisa
+    asked_lately && [ "${met:-$now}" -gt "$3" ] || return
+    [[ "$what $to" = @(open|any)' "grid"]' || "$what $from" = @(close|any)' "grid"]' ]]
+}
+
+# O que o último toque pediu à grade (what), se foi há menos de 3 s, e a hora em que ela acabou de o fazer (met; vazia: ainda não,
+# ou é a grade em Python, que não a anota). Em centésimos desde o boot; now é a hora de agora. O arquivo da grade diz de que
+# pedido é: um que chega enquanto ela anota o anterior continua por fazer
+asked_lately() {
+    local at=- of
+    met=
+    { read -r at what <"$asked"; } 2>/dev/null
+    { read -r of met <"$asked.met"; } 2>/dev/null && [ "$of" = "$at" ] || met=
+    read -r now _ </proc/uptime; now=$((10#${now/./}))
+    [[ $at =~ ^[0-9]{1,15}$ && $met =~ ^[0-9]{0,15}$ ]] && at=$((now - 10#$at)) && [ "$at" -ge 0 ] && [ "$at" -le 300 ]
+}
+
+# Pede a grade, e anota o que lhe pede para o toque seguinte: abrir ou fechar. Se o pedido anterior ainda não teve efeito, este
+# desfá-lo, e qualquer dos dois pode aparecer no meio do próximo toque (any)
+toggle_grid() {
+    local what met now next=open
+    grid_shown && next=close
+    # Pedir de novo o mesmo quer dizer que o anterior ainda não teve efeito
+    asked_lately && [[ -z $met ]] && [[ $what = "$next" || $what = any ]] && next=any
+    echo "$now $next" >"$asked.$$" && mv -f "$asked.$$" "$asked"
+    exec "$(dirname "$0")/sway-drawer"
 }
 
 # Os dois atalhos são --locked: sem isso, soltar na tela de bloqueio deixaria um estado velho,
@@ -95,7 +148,8 @@ case "${1:-}" in
         # O mouse foi usado depois do press deste toque; um aviso mais velho sobrou de um Super+clique seguido de um atalho
         mark=$(cat "$used" 2>/dev/null)
         [ "${mark:-0}" -le "$at" ] || exit 0
-        [ "$(snapshot)" = "$before" ] && exec "$(dirname "$0")/sway-drawer"
+        now=$(snapshot) && same "$before" "$now" "$at" || exit 0
+        toggle_grid
         ;;
     used)
         # A hora do aviso, para o release comparar com a do press, que pode ainda não ter gravado. Aparece inteiro, como o estado

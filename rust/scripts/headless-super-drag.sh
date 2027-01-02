@@ -8,6 +8,7 @@
 #
 #   docker run --rm --init --memory 2g --memory-swap 2g -u 64000:64000 \
 #     -v $PWD:/repo:ro -v $PWD/rust/target/debian13/release/swaydesk-vpointer:/bin/swaydesk-vpointer:ro \
+#     -v $PWD/rust/target/debian13/release/swaydesk-calendar:/bin/swaydesk-calendar:ro \
 #     swaydesk-smoke:debian13 timeout 300 /repo/rust/scripts/headless-super-drag.sh
 #
 # O SwayFX só sobe com a placa de vídeo: --device /dev/dri/renderD128. Sai com 1 se algum caso falhar.
@@ -263,8 +264,64 @@ P
   check "um arraste que começa na barra: nada muda" "$(windows)" "$before"
   plain_mouse 640 "depois do arraste na barra" 640 40
   pkill -u "$(id -u)" -f '^python3 /tmp/bar.py'; raised() { [ "$(top)" = 0 ]; }; wait_for raised
+
+  # A grade de um toque anterior, lenta a aparecer (ou a sair), toma (ou larga) o teclado no meio de outro toque: nenhuma janela
+  # fica com o foco, e o toque não se perde. Numa janela e num espaço vazio. A grade daqui anota-se como a de verdade, fecha com
+  # um clique no fundo, e demora o que o /tmp/slow diz
+  cat > /tmp/grid.py <<'P'
+import os, gi
+gi.require_version("Gtk", "4.0"); gi.require_version("Gtk4LayerShell", "1.0")
+from gi.repository import GLib, Gtk, Gtk4LayerShell as L
+shown = os.environ["XDG_RUNTIME_DIR"] + "/sway-drawer.shown"
+win = Gtk.Window(child=Gtk.Label(label="grid")); L.init_for_window(win); L.set_layer(win, L.Layer.OVERLAY)
+L.set_keyboard_mode(win, L.KeyboardMode.EXCLUSIVE)
+for edge in (L.Edge.TOP, L.Edge.BOTTOM, L.Edge.LEFT, L.Edge.RIGHT): L.set_anchor(win, edge, True)
+loop = GLib.MainLoop()
+def hide(*_): win.set_visible(False); os.path.exists(shown) and os.unlink(shown); GLib.timeout_add(200, loop.quit)
+click = Gtk.GestureClick(button=0); click.connect("released", hide); win.add_controller(click)
+GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, 10, hide)
+win.present(); open(shown, "w").write(f"{os.getpid()}\n"); loop.run()
+P
+  cat > "$HOME/.local/bin/sway-drawer" <<P
+#!/bin/sh
+echo x >> /tmp/drawer; sleep "\$(cat /tmp/slow)"
+pkill -USR1 -u "\$(id -u)" -f '^python3 /tmp/grid.py' || LD_PRELOAD=$layer exec python3 /tmp/grid.py
+P
+  taken() { [ "$(swaymsg -t get_tree | jq '[recurse(.nodes[]?, .floating_nodes[]?) | select(.focused)] | length')" = 0 ]; }
+  given() { ! taken; }
+  tap() { wtype -P Super_L -M logo -s 60 -m logo -p Super_L; }
+  calls() { wc -l 2>/dev/null < /tmp/drawer; }
+  held() {  # held CONDIÇÃO [COMANDO]: com o Super apertado, roda o comando e só solta a tecla com a condição valendo
+    wtype -P Super_L -M logo -s 2300 -m logo -p Super_L & local keys=$!
+    sleep 0.4; [ -z "${2:-}" ] || eval "$2"
+    wait_for "$1" && kill -0 $keys || { echo "FALHOU  o teclado não mudou de dono a tempo ($1)"; failed=1; }
+    wait $keys; sleep 0.5; }
+  for where in "numa janela" "num espaço vazio"; do
+    [ "$where" = "numa janela" ] || { swaymsg -q 'workspace empty'; sleep 0.4; }
+    rm -f /tmp/drawer; echo 1.2 > /tmp/slow; tap; sleep 0.3; given || { echo "FALHOU  a grade não demorou"; failed=1; }
+    held taken; check "a grade aparece no meio do toque, $where: o toque vale" "$(calls)" 2; wait_for given
+    # Sem demora, abre outra vez; o toque que a fecha é que se atrasa
+    echo 0 > /tmp/slow; sleep 0.5; tap; wait_for taken; sleep 0.3; rm -f /tmp/drawer
+    echo 1.2 > /tmp/slow; tap; sleep 0.3; held given; check "a grade sai no meio do toque, $where: o toque vale" "$(calls)" 2; wait_for taken
+    echo 0 > /tmp/slow; sleep 0.5; tap; wait_for given; sleep 0.5
+  done
+  swaymsg -q 'workspace back'; sleep 0.4
+  tap; wait_for taken; sleep 0.3; rm -f /tmp/drawer
+  held given "mouse move 600 600 sleep 80 click left"; check "Super+clique no fundo da grade: ela não abre outra vez" "$(calls)" ""
+
+  # Um popup da barra, com o Super+clique na barra que o abre e o clique fora que o fecha
+  if [ -x /bin/swaydesk-calendar ]; then
+    sed 's/^win.set_size/click = Gtk.GestureClick(button=0); win.add_controller(click)\nimport subprocess; click.connect("released", lambda *a: subprocess.Popen(["swaydesk-calendar"]))\n&/' /tmp/bar.py > /tmp/bar2.py
+    swaymsg -q exec "env LD_PRELOAD=$layer python3 /tmp/bar2.py"; wait_for lowered; sleep 0.5; rm -f /tmp/drawer
+    held taken "mouse move 300 20 sleep 80 click left"; check "Super+clique que abre um popup da barra: a grade" "$(calls)" ""
+    held given "mouse move 300 600 sleep 80 click left"; check "Super+clique que fecha um popup da barra: a grade" "$(calls)" ""
+    pkill -u "$(id -u)" -f '^python3 /tmp/bar2.py'; wait_for raised
+  else
+    echo "nota    sem o swaydesk-calendar: os casos do popup da barra não rodaram"
+  fi
+  printf '#!/bin/sh\necho x >> /tmp/drawer\n' > "$HOME/.local/bin/sway-drawer"
 else
-  echo "nota    sem o Gtk4LayerShell nesta imagem: os casos da barra não rodaram"
+  echo "nota    sem o Gtk4LayerShell nesta imagem: os casos da barra e da grade não rodaram"
 fi
 
 rm -f /tmp/drawer; wtype -P Super_L -M logo -m logo -p Super_L; sleep 0.6; check "no fim, o toque ainda abre a grade" "$(grid)" abriu
