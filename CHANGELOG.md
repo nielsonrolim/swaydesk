@@ -36,11 +36,14 @@ More window options in Settings, and a Theme app that changes nothing until you 
 
 - **With one notification already on the screen, the first click on another that arrives under a resting pointer can still go to the window underneath.** Moving the pointer a little first avoids it.
 - **After a monitor goes off and on with a menu, popup or the window switcher open, sometimes no window has the keyboard.** Click a window; if that isn't enough, switch to another workspace and back. This isn't new.
-- **With the fcitx5 input method running, holding Alt+Tab shows no window card, and pressing Tab again doesn't reach a third window.** A single Alt+Tab still goes to the previous window. Our Debian 13 and Arch ISOs turn fcitx5 on. With the packages, it only runs if you set it up or, on Arch, if the `fcitx5` package is installed. This isn't new. To avoid it, turn fcitx5 off: under `[enabled]` in `~/.config/swaydesk/config.toml`, set `input_method = false`. On Arch, also run the command below. Then log out and back in. Without fcitx5, `'` and then `c` can give `ć` instead of `ç` in Chromium and Electron apps.
+- **With the fcitx5 input method running, holding Alt+Tab shows no window card, and pressing Tab again doesn't reach a third window.** A single Alt+Tab still goes to the previous window. Our Debian 13 and Arch ISOs turn fcitx5 on. With the packages, it only runs if you set it up or, on Arch, if the `fcitx5` package is installed. This isn't new. To avoid it, turn fcitx5 off: under `[enabled]` in `~/.config/swaydesk/config.toml`, set `input_method = false`. On Arch, also run the command below, which turns fcitx5 off only in Swaydesk: other desktops stay as they are. Then log out and back in. Without fcitx5, `'` and then `c` can give `ć` instead of `ç` in Chromium and Electron apps.
 
   ```bash
-  mkdir -p ~/.config/autostart && printf '[Desktop Entry]\nType=Application\nName=Fcitx 5\nHidden=true\n' > ~/.config/autostart/org.fcitx.Fcitx5.desktop
+  sh -c 'f=~/.config/autostart/org.fcitx.Fcitx5.desktop; src=/etc/xdg/autostart/org.fcitx.Fcitx5.desktop
+  [ ! -e "$src" ] || [ -e "$f" ] || { mkdir -p ~/.config/autostart && sed "/^\[Desktop Entry\]\$/a NotShowIn=sway;" "$src" > "$f"; }'
   ```
+
+  If that file already exists, the command leaves it alone: add the line `NotShowIn=sway;` to it, under `[Desktop Entry]`. If you ran the command that these notes gave before, which turned fcitx5 off in every desktop, delete the file it created, `~/.config/autostart/org.fcitx.Fcitx5.desktop`, and run this one.
 
 - **On Debian 13 without fcitx5 running, after a monitor goes off and on with the window switcher open, sometimes the next Alt+Tab shows its card for only about a second and doesn't change windows**, even with Alt still pressed. It happens when no window has the keyboard. The keyboard goes back to the window you were using, and the Alt+Tab after that works normally. This isn't new.
 - **In Settings, a change in the Keyboard panel may not apply at once, even though the panel says it does.** This happens when your Sway config has a block only for that keyboard (`input "…"`) and no `input type:keyboard`. The choice is saved: run `swaymsg reload` in a terminal, or log out and back in. This isn't new, but it also affects the new Caps Lock and Compose options.
