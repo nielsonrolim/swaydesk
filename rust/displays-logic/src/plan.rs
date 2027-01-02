@@ -1,9 +1,12 @@
 //! O que o serviço de perfis faz quando o conjunto de monitores muda: acha o perfil do conjunto e diz se é
 //! preciso aplicar algo. Com a tampa do notebook fechada e outra tela no perfil, a tela interna fica
 //! desligada, mesmo que o perfil a tenha ligada (o conjunto é o mesmo com a tampa aberta ou fechada).
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::config::OutputConfig;
+use crate::geometry::{self, Rect};
+use crate::lid::{Mark, Wish};
 use crate::outputs::{self, Mode, Output};
 use crate::profiles::Profiles;
 
@@ -19,8 +22,9 @@ pub enum Plan {
     Apply(Vec<(String, OutputConfig)>),
 }
 
-/// O que o perfil pede para cada saída presente, já com a tampa levada em conta. None: sem perfil.
-pub fn wanted(outputs: &[Output], profiles: &Profiles, lid_closed: bool) -> Option<Vec<(String, OutputConfig)>> {
+/// O que o perfil pede para cada saída presente, já com a tampa levada em conta. None: sem perfil. `unlit`: as que não mostram nada, mesmo
+/// que o Sway as dê como acesas; elas não bastam para apagar a interna, com a tampa fechada ou aberta.
+pub fn wanted(outputs: &[Output], profiles: &Profiles, lid_closed: bool, unlit: &[String]) -> Option<Vec<(String, OutputConfig)>> {
     let keys = outputs::keys(outputs);
     let profile = profiles.find(&keys)?;
     let mut list: Vec<(String, OutputConfig)> = Vec::new();
@@ -28,10 +32,7 @@ pub fn wanted(outputs: &[Output], profiles: &Profiles, lid_closed: bool) -> Opti
         let mut config = *profile.outputs.get(key)?;
         // Um modo que a saída não tem mais (outro cabo, outro firmware): o Sway escolhe
         if let Some(mode) = config.mode {
-            let known = output.modes.iter().any(|m| {
-                m.width == mode.width && m.height == mode.height && (m.refresh - mode.refresh).abs() <= 500
-            });
-            if !known && !output.modes.is_empty() {
+            if !output.lists(&mode) && !output.modes.is_empty() {
                 config.mode = None;
             }
         }
@@ -42,20 +43,201 @@ pub fn wanted(outputs: &[Output], profiles: &Profiles, lid_closed: bool) -> Opti
         }
         list.push((output.name.clone(), config));
     }
-    let external_on = list.iter().any(|(name, config)| config.enabled && !outputs::is_internal(name));
-    if lid_closed && external_on {
+    let on = |list: &[(String, OutputConfig)], internal: bool| {
+        list.iter().any(|(name, config)| config.enabled && outputs::is_internal(name) == internal && !unlit.contains(name))
+    };
+    if lid_closed && on(&list, false) {
         for (name, config) in list.iter_mut() {
             if outputs::is_internal(name) {
                 config.enabled = false;
+            }
+        }
+    } else if list.iter().any(|(_, config)| config.enabled) && !on(&list, false) && !on(&list, true) {
+        // O perfil só acenderia telas pretas: a interna que já está acesa fica
+        for ((_, config), output) in list.iter_mut().zip(outputs) {
+            if outputs::is_internal(&output.name) && output.active {
+                *config = output.config();
             }
         }
     }
     Some(list)
 }
 
+/// O que o Manter grava. Com a tampa fechada, a interna que o serviço desligou aparece desligada no app; gravada assim, abrir a tampa
+/// não a traria de volta. Ela fica como o perfil do conjunto a tinha, no mesmo lado do monitor: o app o pôs no canto, onde ela estava.
+/// Uma que a pessoa desligou no app, ou que o perfil já tinha desligada, fica desligada. Sem perfil, vale a marca da tampa.
+pub fn kept_with_lid(outputs: &[Output], edits: &[OutputConfig], profiles: &Profiles, mark: Option<&Mark>, lid_closed: bool) -> Vec<OutputConfig> {
+    let before = profiles.find(&outputs::keys(outputs)).map(|profile| &profile.outputs).or(mark.map(|mark| &mark.outputs));
+    match before.filter(|_| lid_closed) {
+        Some(before) => restored(outputs, edits, before),
+        None => edits.to_vec(),
+    }
+}
+
+/// O arranjo a que o Desfazer volta (`previous`), se a tampa abriu com a pergunta na tela: a interna que ela tinha apagado fica acesa, no
+/// lugar dela. Voltar a apagá-la brigaria com o serviço, que a acende
+pub fn undone_with_lid(outputs: &[Output], previous: &[(String, OutputConfig)], profiles: &Profiles, mark: &Mark) -> Vec<(String, OutputConfig)> {
+    let find = |o: &Output| previous.iter().find(|(name, _)| *name == o.name).map(|(_, config)| *config);
+    // As telas como estavam em `previous`; uma que ele não conhece fica como está
+    let then: Vec<Output> = outputs.iter().map(|o| Output { active: find(o).map_or(o.active, |c| c.enabled), ..o.clone() }).collect();
+    let edits: Vec<OutputConfig> = outputs.iter().map(|o| find(o).unwrap_or_else(|| o.config())).collect();
+    let kept = kept_with_lid(&then, &edits, profiles, Some(mark), true);
+    outputs.iter().map(|o| o.name.clone()).zip(kept).collect()
+}
+
+/// O arranjo a que o Desfazer volta (`previous`), sem apagar a única tela acesa: `lit` diz se algum monitor mostra imagem agora. Sem nenhum,
+/// a interna que está acesa fica como está
+pub fn undone_with_a_screen(outputs: &[Output], previous: &[(String, OutputConfig)], lit: bool) -> Vec<(String, OutputConfig)> {
+    let only = |name: &str| outputs.iter().find(|o| !lit && o.name == name && o.active && outputs::is_internal(name));
+    let keep = |(name, config): &(String, OutputConfig)| match only(name) {
+        Some(o) if !config.enabled => (name.clone(), o.config()),
+        _ => (name.clone(), *config),
+    };
+    previous.iter().map(keep).collect()
+}
+
+/// Chave da saída → configuração
+pub type Waiting = Option<BTreeMap<String, OutputConfig>>;
+
+/// As mudanças ainda não aplicadas no app (`edits`), com a interna que a tampa ligou ou desligou entre as telas de `before` e as de `now` (as
+/// mesmas, na mesma ordem): sem isto, o Aplicar a poria de volta como estava antes. Vale a tela que mudou, e não o aviso da tampa, que chega
+/// antes dela. `waiting`: uma mudança na própria interna, com o arranjo dela, à espera de a tampa abrir
+pub fn edits_with_lid(before: &[Output], now: &[Output], edits: &[OutputConfig], lid_closed: bool, waiting: &mut Waiting) -> Vec<OutputConfig> {
+    let was_on = |name: &str| before.iter().any(|o| o.name == name && o.active);
+    let internal = |o: &&Output| outputs::is_internal(&o.name);
+    if !lid_closed && now.iter().filter(internal).any(|o| o.active && !was_on(&o.name)) {
+        return restored(before, edits, &waiting.take().unwrap_or_else(|| Mark::of(now).outputs));
+    }
+    let off = |o: &Output| lid_closed && outputs::is_internal(&o.name) && !o.active && was_on(&o.name);
+    if now.iter().any(off) {
+        // Sem mudança nesta vez, uma antiga também não volta
+        let changed = before.iter().zip(now).zip(edits).any(|((was, o), edit)| off(o) && !edit.matches(&was.config()));
+        *waiting = changed.then(|| outputs::keys(now).into_iter().zip(edits.iter().copied()).collect());
+    }
+    now.iter().zip(edits).map(|(o, edit)| OutputConfig { enabled: edit.enabled && !off(o), ..*edit }).collect()
+}
+
+/// Sem mudança por aplicar além da que espera a tampa: os monitores como o Sway os tem agora, que podem ter mudado fora do app
+pub fn edits_from(now: &[Output], edits: &[OutputConfig]) -> Vec<OutputConfig> {
+    now.iter().zip(edits).map(|(o, edit)| if outputs::is_internal(&o.name) { *edit } else { o.config() }).collect()
+}
+
+/// O perfil do conjunto quer alguma interna ligada? None: sem perfil
+pub fn wish(outputs: &[Output], profiles: &Profiles) -> Option<Wish> {
+    let list = wanted(outputs, profiles, false, &[])?;
+    Some(if list.iter().any(|(name, config)| config.enabled && outputs::is_internal(name)) { Wish::On } else { Wish::Off })
+}
+
+/// A marca de quando é o perfil que apaga a interna: ela tem de voltar mesmo que o perfil deixe de valer (outro monitor, o arquivo apagado)
+pub fn profile_mark(outputs: &[Output], profiles: &Profiles, lid_closed: bool) -> Option<Mark> {
+    let ours = outputs.iter().any(|o| o.active && outputs::is_internal(&o.name));
+    if !lid_closed || !ours || wish(outputs, profiles) != Some(Wish::On) {
+        return None;
+    }
+    let profile = profiles.find(&outputs::keys(outputs))?;
+    let on = profile.outputs.iter().filter(|(_, config)| config.enabled);
+    Some(Mark { outputs: on.map(|(key, config)| (key.clone(), *config)).collect(), refused: false })
+}
+
+/// O arranjo de `now`, com a interna que está desligada de volta como `before` (chave → configuração) a tinha, ao lado das telas de agora
+pub fn restored(outputs: &[Output], now: &[OutputConfig], before: &BTreeMap<String, OutputConfig>) -> Vec<OutputConfig> {
+    let mut kept = now.to_vec();
+    let keys = outputs::keys(outputs);
+    // Um perfil pode não ter o modo: vale o que a saída usa agora
+    let config_before = |i: usize| {
+        let config = *before.get(&keys[i])?;
+        config.enabled.then_some(OutputConfig { mode: config.mode.or(now[i].mode), ..config })
+    };
+    // As outras telas estão exatamente como em `before`? Então a interna volta ao lugar exato, e nada mais se mexe
+    let same = |i: usize| match config_before(i) {
+        Some(was) => kept_same(&was, &now[i]),
+        None => !now[i].enabled,
+    };
+    let unchanged = before.iter().all(|(key, config)| !config.enabled || keys.contains(key))
+        && (0..outputs.len()).all(|i| outputs::is_internal(&outputs[i].name) || same(i));
+    let mut restored = false;
+    for (i, output) in outputs.iter().enumerate() {
+        if !outputs::is_internal(&output.name) || output.active || kept[i].enabled {
+            continue;
+        }
+        let Some(mut inner) = config_before(i) else { continue };
+        if unchanged {
+            kept[i] = inner;
+            continue;
+        }
+        // As telas ao lado, antes. A referência é uma em que ela encostava e que segue ligada; sem ela, qualquer uma que segue ligada
+        let old_place = rect(&inner);
+        let old: Vec<(usize, Rect)> = (0..outputs.len()).filter(|&n| n != i).filter_map(|n| Some((n, rect(&config_before(n)?)))).collect();
+        // Entre telas que ela não conhecia, também sem um vão
+        let attached = old.is_empty() || old.iter().any(|(_, was)| was.touches(&old_place));
+        let still: Vec<&(usize, Rect)> = old.iter().filter(|(n, _)| kept[*n].enabled).collect();
+        let anchor = still.iter().find(|(_, was)| was.touches(&old_place)).or(still.first());
+        let others: Vec<Rect> = kept.iter().filter(|config| config.enabled).map(rect).collect();
+        // No mesmo lado da vizinha, se nada mais está ali; senão, no lugar livre mais perto
+        let beside = anchor.and_then(|(n, was)| Some(geometry::beside(old_place, geometry::side_of(&old_place, was)?, was, &rect(&kept[*n]))));
+        let mut place = beside.unwrap_or_else(|| match anchor {
+            Some((n, was)) => {
+                let now = rect(&kept[*n]);
+                let moved = |at: i32, was: (i32, i32), now: (i32, i32)| at + now.0 - was.0 + if at >= was.0 + was.1 { now.1 - was.1 } else { 0 };
+                Rect { x: moved(old_place.x, (was.x, was.w), (now.x, now.w)), y: moved(old_place.y, (was.y, was.h), (now.y, now.h)), ..old_place }
+            }
+            None => old_place,
+        });
+        if beside.is_none() || others.iter().any(|o| o.overlaps(&place)) {
+            place = geometry::unoverlap(place, &others);
+            if attached {
+                place = geometry::attach(place, &others);
+            }
+        }
+        (inner.x, inner.y) = (place.x, place.y);
+        kept[i] = inner;
+        restored = true;
+    }
+    if restored {
+        let on: Vec<usize> = (0..kept.len()).filter(|&n| kept[n].enabled).collect();
+        let mut rects: Vec<Rect> = on.iter().map(|&n| rect(&kept[n])).collect();
+        geometry::normalize(&mut rects);
+        for (n, place) in on.into_iter().zip(rects) {
+            (kept[n].x, kept[n].y) = (place.x, place.y);
+        }
+    }
+    kept
+}
+
+/// A mesma tela, no mesmo lugar e do mesmo tamanho?
+fn kept_same(was: &OutputConfig, now: &OutputConfig) -> bool {
+    now.enabled && rect(was) == rect(now)
+}
+
+/// O lugar de uma tela ligada, em pixels lógicos
+fn rect(config: &OutputConfig) -> Rect {
+    let (w, h) = config.logical_size();
+    Rect { x: config.x, y: config.y, w: w.max(1), h: h.max(1) }
+}
+
 /// O plano para o estado atual
-pub fn plan(outputs: &[Output], profiles: &Profiles, lid_closed: bool) -> Plan {
-    let Some(list) = wanted(outputs, profiles, lid_closed) else { return Plan::NoProfile };
+pub fn plan(outputs: &[Output], profiles: &Profiles, lid_closed: bool, unlit: &[String]) -> Plan {
+    wanted(outputs, profiles, lid_closed, unlit).map_or(Plan::NoProfile, |list| decide(outputs, list))
+}
+
+/// O plano com a tampa fechada, quando ela não pode apagar nada: o perfil vale para os monitores, e a interna continua ligada ou desligada
+/// como está
+pub fn plan_beside(outputs: &[Output], profiles: &Profiles) -> Plan {
+    let Some(mut list) = wanted(outputs, profiles, false, &[]) else { return Plan::NoProfile };
+    let others: Vec<Rect> = list.iter().filter(|(name, config)| config.enabled && !outputs::is_internal(name)).map(|(_, config)| rect(config)).collect();
+    for ((_, config), output) in list.iter_mut().zip(outputs).filter(|((name, _), _)| outputs::is_internal(name)) {
+        if output.active && !config.enabled {
+            // O perfil a tem desligada, sem um lugar para ela
+            *config = output.config();
+            let place = geometry::place_new(config.logical_size(), &others);
+            (config.x, config.y) = (place.x, place.y);
+        }
+        config.enabled = output.active;
+    }
+    decide(outputs, list)
+}
+
+fn decide(outputs: &[Output], list: Vec<(String, OutputConfig)>) -> Plan {
     if !list.iter().any(|(_, config)| config.enabled) {
         return Plan::Refused;
     }
@@ -256,16 +438,16 @@ mod tests {
 
     #[test]
     fn no_profile_and_already() {
-        assert_eq!(plan(&outputs(), &Profiles::default(), false), Plan::NoProfile);
+        assert_eq!(plan(&outputs(), &Profiles::default(), false, &[]), Plan::NoProfile);
         // O Sway devolve 143912 para o "143.912Hz" pedido, e 1.25 pode vir 1.2500001: já bate, sem laço
         let same = profiles(config(true, (1920, 1080, 60008), 0, 1.2500001), config(true, (2560, 1440, 143900), 1536, 1.0));
-        assert_eq!(plan(&outputs(), &same, false), Plan::Already);
+        assert_eq!(plan(&outputs(), &same, false, &[]), Plan::Already);
     }
 
     #[test]
     fn applies_the_difference() {
         let moved = profiles(config(true, (1920, 1080, 60008), 2560, 1.25), config(true, (2560, 1440, 143912), 0, 1.0));
-        let Plan::Apply(list) = plan(&outputs(), &moved, false) else { panic!("devia aplicar") };
+        let Plan::Apply(list) = plan(&outputs(), &moved, false, &[]) else { panic!("devia aplicar") };
         assert_eq!(list[0].0, "eDP-2");
         assert_eq!(list[0].1.x, 2560);
         assert_eq!(list[1].1.x, 0);
@@ -274,22 +456,263 @@ mod tests {
     #[test]
     fn lid_closed_keeps_the_internal_screen_off() {
         let both_on = profiles(config(true, (1920, 1080, 60008), 0, 1.25), config(true, (2560, 1440, 143912), 1536, 1.0));
-        let Plan::Apply(list) = plan(&outputs(), &both_on, true) else { panic!("devia desligar a interna") };
+        let Plan::Apply(list) = plan(&outputs(), &both_on, true, &[]) else { panic!("devia desligar a interna") };
         assert!(!list[0].1.enabled);
         assert!(list[1].1.enabled);
         // A interna sozinha no perfil: a tampa não a desliga (seria tela nenhuma)
         let only_internal = profiles(config(true, (1920, 1080, 60008), 0, 1.25), config(false, (2560, 1440, 143912), 0, 1.0));
-        let plan_closed = plan(&outputs(), &only_internal, true);
+        let plan_closed = plan(&outputs(), &only_internal, true, &[]);
         let Plan::Apply(list) = plan_closed else { panic!("devia desligar a externa") };
         assert!(list[0].1.enabled);
+    }
+
+    /// As telas com a tampa fechada, e o que o app tem na mão: a interna desligada e o monitor no canto, que é onde ele o põe
+    fn closed(hdmi: OutputConfig) -> (Vec<Output>, Vec<OutputConfig>) {
+        let mut list = outputs();
+        list[0].active = false;
+        let edits = vec![list[0].config(), hdmi];
+        (list, edits)
+    }
+
+    #[test]
+    fn keep_with_the_lid_closed_saves_the_internal_screen_as_it_was() {
+        let inner = config(true, (1920, 1080, 60008), 0, 1.25); // 1536x864
+        let left = profiles(inner, config(true, (2560, 1440, 143912), 1536, 1.0));
+        let (list, edits) = closed(config(true, (2560, 1440, 143912), 0, 2.0));
+        let kept = kept_with_lid(&list, &edits, &left, None, true);
+        // Ela volta ligada, com a escala dela, à esquerda do monitor, e nunca por cima dele
+        assert_eq!((kept[0].enabled, kept[0].scale, kept[0].x), (true, 1.25, 0));
+        assert_eq!((kept[1].x, kept[1].scale), (1536, 2.0));
+        // À direita: acompanha a borda do monitor, que encolheu de 2560 para 1280
+        let right = profiles(config(true, (1920, 1080, 60008), 2560, 1.25), config(true, (2560, 1440, 143912), 0, 1.0));
+        let kept = kept_with_lid(&list, &edits, &right, None, true);
+        assert_eq!((kept[0].enabled, kept[0].x, kept[1].x), (true, 1280, 0));
+        // Embaixo
+        let mut under = config(true, (1920, 1080, 60008), 300, 1.25);
+        under.y = 1440;
+        let kept = kept_with_lid(&list, &edits, &profiles(under, config(true, (2560, 1440, 143912), 0, 1.0)), None, true);
+        assert_eq!((kept[0].x, kept[0].y, kept[1].y), (300, 720, 0));
+    }
+
+    #[test]
+    fn the_internal_screen_keeps_its_side_when_the_monitor_changes_size() {
+        let place = |inner: (i32, i32), was: (i32, i32, f64), now: f64| {
+            let mut at = config(true, (1920, 1080, 60008), inner.0, 1.25); // 1536x864
+            at.y = inner.1;
+            let mut monitor = config(true, (3840, 2160, 60000), was.0, was.2);
+            monitor.y = was.1;
+            let (list, edits) = closed(OutputConfig { scale: now, x: 0, y: 0, ..monitor });
+            let kept = kept_with_lid(&list, &edits, &profiles(at, monitor), None, true);
+            ((kept[0].x, kept[0].y), (kept[1].x, kept[1].y))
+        };
+        // À direita, alinhada por baixo: o monitor cai de 3840x2160 para 1920x1080, e cresce de volta
+        assert_eq!(place((3840, 1296), (0, 0, 1.0), 2.0), ((1920, 216), (0, 0)));
+        assert_eq!(place((1920, 216), (0, 0, 2.0), 1.0), ((3840, 1296), (0, 0)));
+        // À esquerda e embaixo, alinhada pela direita
+        assert_eq!(place((0, 1296), (1536, 0, 1.0), 2.0), ((0, 216), (1536, 0)));
+        assert_eq!(place((2304, 2160), (0, 0, 1.0), 2.0), ((384, 1080), (0, 0)));
+        // No meio do lado: fica onde estava, se cabe
+        assert_eq!(place((3840, 100), (0, 0, 1.0), 2.0), ((1920, 100), (0, 0)));
+        // Para fora do monitor, como a pessoa a pôs: o mesmo tanto, nunca mais
+        assert_eq!(place((3840, 1796), (0, 0, 1.0), 2.0), ((1920, 716), (0, 0)));
+        // Só no canto: continua no canto
+        assert_eq!(place((3840, 2160), (0, 0, 1.0), 2.0), ((1920, 1080), (0, 0)));
+    }
+
+    #[test]
+    fn the_only_lit_screen_is_never_turned_off_by_the_layout() {
+        let (inner, outer) = (config(true, (1920, 1080, 60008), 0, 1.25), config(true, (2560, 1440, 143912), 1536, 1.0));
+        let dark = ["HDMI-A-1".to_string()];
+        // O monitor preto ao acordar, com o Sway a dizê-lo aceso, e a tampa fechada
+        assert_eq!(plan(&outputs(), &profiles(inner, outer), true, &dark), Plan::Already);
+        // Também com a interna desligada no arranjo: ela está acesa só por isso
+        let off = profiles(OutputConfig { enabled: false, ..inner }, outer);
+        assert_eq!(plan(&outputs(), &off, true, &dark), Plan::Already);
+        // E com a tampa aberta: quem a abre porque o monitor está preto não pode ficar sem nenhuma
+        assert_eq!(plan(&outputs(), &off, false, &dark), Plan::Already);
+        // O monitor mostra imagem: vale o arranjo
+        assert!(matches!(plan(&outputs(), &off, false, &[]), Plan::Apply(_)));
+        assert!(matches!(plan(&outputs(), &profiles(inner, outer), true, &[]), Plan::Apply(_)));
+    }
+
+    #[test]
+    fn undo_keeps_the_only_lit_screen() {
+        let now = outputs();
+        let mut previous: Vec<(String, OutputConfig)> = now.iter().map(|o| (o.name.clone(), o.config())).collect();
+        previous[0].1.enabled = false;
+        assert_eq!(undone_with_a_screen(&now, &previous, true), previous);
+        assert_eq!(undone_with_a_screen(&now, &previous, false)[0].1, now[0].config());
+        // Já apagada, não é ela que o Desfazer apaga
+        let mut shut = now.clone();
+        shut[0].active = false;
+        assert_eq!(undone_with_a_screen(&shut, &previous, false), previous);
+    }
+
+    #[test]
+    fn nothing_moves_when_nothing_changed_under_the_lid() {
+        let place = |inner: (i32, i32), was: (i32, i32, f64)| {
+            let mut at = config(true, (1920, 1080, 60008), inner.0, 1.25);
+            at.y = inner.1;
+            let mut monitor = config(true, (2560, 1440, 143912), was.0, was.2);
+            monitor.y = was.1;
+            let (list, edits) = closed(monitor);
+            let kept = kept_with_lid(&list, &edits, &profiles(at, monitor), None, true);
+            (kept[0].x, kept[0].y, kept[1].x, kept[1].y) == (inner.0, inner.1, was.0, was.1)
+        };
+        // Um lugar negativo, uma escala quebrada (o Sway corta 1706,67 para 1706), as duas no mesmo lugar e um vão
+        assert!(place((-1536, 0), (0, 0, 1.0)));
+        assert!(place((1706, 0), (0, 0, 1.5)));
+        assert!(place((0, 0), (0, 0, 1.0)));
+        assert!(place((5000, 300), (0, 0, 1.0)));
+    }
+
+    #[test]
+    fn a_change_on_the_internal_screen_waits_for_the_lid() {
+        let lit = outputs();
+        let mut shut = outputs();
+        shut[0].active = false;
+        let mut waiting = None;
+        let mut edits: Vec<OutputConfig> = lit.iter().map(Output::config).collect();
+        (edits[0].scale, edits[0].x, edits[1].x) = (2.0, 2560, 0);
+        let hidden = edits_with_lid(&lit, &shut, &edits, true, &mut waiting);
+        assert!(!hidden[0].enabled && waiting.is_some());
+        assert_eq!(edits_with_lid(&shut, &lit, &hidden, false, &mut waiting), edits);
+        assert_eq!(waiting, None);
+        // A que a pessoa desligou no app, ainda sem Aplicar, também
+        edits[0].enabled = false;
+        let hidden = edits_with_lid(&lit, &shut, &edits, true, &mut waiting);
+        assert!(!edits_with_lid(&shut, &lit, &hidden, false, &mut waiting)[0].enabled);
+        // Uma mudança antiga não volta quando a tampa fecha de novo sem nada por aplicar
+        waiting = Some(BTreeMap::new());
+        let clean: Vec<OutputConfig> = lit.iter().map(Output::config).collect();
+        edits_with_lid(&lit, &shut, &clean, true, &mut waiting);
+        assert_eq!(waiting, None);
+        // O monitor mudou fora do app: vale o que o Sway tem, e a interna continua como no app
+        let mut moved = shut.clone();
+        moved[1].scale = 2.0;
+        let edits = edits_from(&moved, &hidden);
+        assert_eq!((edits[0], edits[1].scale), (hidden[0], 2.0));
+    }
+
+    #[test]
+    fn a_lid_that_cannot_turn_off_still_lays_the_monitors_out() {
+        let (inner, outer) = (config(true, (1920, 1080, 60008), 0, 1.25), config(true, (2560, 1440, 143912), 1536, 2.0));
+        let Plan::Apply(list) = plan_beside(&outputs(), &profiles(inner, outer)) else { panic!("devia aplicar") };
+        assert_eq!((list[0].1.enabled, list[1].1.scale), (true, 2.0));
+        // A que já estava apagada continua assim
+        let mut shut = outputs();
+        shut[0].active = false;
+        let Plan::Apply(list) = plan_beside(&shut, &profiles(inner, outer)) else { panic!("devia aplicar") };
+        assert_eq!((list[0].1.enabled, list[1].1.scale), (false, 2.0));
+        // Desligada no arranjo e acesa agora: fica, e nunca por cima do monitor
+        let off = profiles(OutputConfig { enabled: false, ..inner }, OutputConfig { x: 0, ..outer });
+        let Plan::Apply(list) = plan_beside(&outputs(), &off) else { panic!("devia aplicar") };
+        assert_eq!((list[0].1.enabled, list[0].1.x, list[1].1.x), (true, 1280, 0));
+        assert_eq!(plan_beside(&outputs(), &Profiles::default()), Plan::NoProfile);
+    }
+
+    #[test]
+    fn changes_not_applied_yet_follow_the_lid() {
+        let lit = outputs();
+        let mut shut = outputs();
+        shut[0].active = false;
+        let edits = |list: &[Output], scale: f64| vec![list[0].config(), OutputConfig { scale, ..list[1].config() }];
+        // A tampa abriu: a interna fica ligada, no lugar dela, e a mudança do monitor também
+        let after = edits_with_lid(&shut, &lit, &edits(&shut, 2.0), false, &mut None);
+        assert_eq!((after[0].enabled, after[0].x, after[1].x, after[1].scale), (true, 0, 1536, 2.0));
+        // Fechou
+        let after = edits_with_lid(&lit, &shut, &edits(&lit, 2.0), true, &mut None);
+        assert_eq!((after[0].enabled, after[1].scale), (false, 2.0));
+        // Nada mudou: a pessoa a desligou no app, e fica assim
+        let mut mine = edits(&lit, 1.0);
+        mine[0].enabled = false;
+        assert_eq!(edits_with_lid(&lit, &lit, &mine, false, &mut None), mine);
+    }
+
+    #[test]
+    fn without_a_layout_the_mark_says_how_the_internal_screen_was() {
+        let (list, edits) = closed(config(true, (2560, 1440, 143912), 1536, 1.0));
+        let mark = Mark::of(&outputs());
+        let kept = kept_with_lid(&list, &edits, &Profiles::default(), Some(&mark), true);
+        assert_eq!((kept[0].enabled, kept[0].x, kept[1].x), (true, 0, 1536));
+        assert_eq!(kept_with_lid(&list, &edits, &Profiles::default(), None, true), edits);
+    }
+
+    #[test]
+    fn undo_after_the_lid_opened_keeps_the_internal_screen_on() {
+        // À direita do monitor; na prévia, ele estava com metade do tamanho, e ela acendeu ao lado dele assim
+        let mark = Mark {
+            outputs: [("BOE X 1", config(true, (1920, 1080, 60008), 2560, 1.25)), ("Dell U 2", config(true, (2560, 1440, 143912), 0, 1.0))]
+                .map(|(key, c)| (key.to_string(), c))
+                .into(),
+            refused: false,
+        };
+        let mut now = outputs();
+        (now[0].x, now[1].x, now[1].scale) = (1280, 0, 2.0);
+        let previous =
+            [("HDMI-A-1", config(true, (2560, 1440, 143912), 0, 1.0)), ("eDP-2", config(false, (1920, 1080, 60008), 0, 1.0))].map(|(n, c)| (n.to_string(), c));
+        let undone = undone_with_lid(&now, &previous, &Profiles::default(), &mark);
+        assert_eq!((undone[0].0.as_str(), undone[0].1.enabled, undone[0].1.x), ("eDP-2", true, 2560));
+        assert_eq!((undone[1].1.x, undone[1].1.scale), (0, 1.0));
+    }
+
+    #[test]
+    fn the_profile_leaves_a_mark_only_when_the_lid_turns_the_screen_off() {
+        let (inner, outer) = (config(true, (1920, 1080, 60008), 0, 1.25), config(true, (2560, 1440, 143912), 1536, 1.0));
+        let both = profiles(inner, outer);
+        assert_eq!(wish(&outputs(), &both), Some(Wish::On));
+        assert_eq!(wish(&outputs(), &Profiles::default()), None);
+        assert_eq!(profile_mark(&outputs(), &both, true).unwrap().outputs.len(), 2);
+        assert_eq!(profile_mark(&outputs(), &both, false), None);
+        let off = profiles(OutputConfig { enabled: false, ..inner }, outer);
+        assert_eq!((wish(&outputs(), &off), profile_mark(&outputs(), &off, true)), (Some(Wish::Off), None));
+        // Já desligada, pela pessoa ou por uma marca de antes
+        let mut dark = outputs();
+        dark[0].active = false;
+        assert_eq!(profile_mark(&dark, &both, true), None);
+    }
+
+    #[test]
+    fn keep_with_two_monitors_leaves_no_gap_beside_the_internal_screen() {
+        let screen = |name: &str, on: bool, w: i32| {
+            serde_json::json!({"name": name, "make": name, "model": "M", "serial": "1", "active": on, "rect": {"x": 0, "y": 0},
+                "current_mode": {"width": w, "height": 1080, "refresh": 60000}, "modes": [{"width": w, "height": 1080, "refresh": 60000}]})
+        };
+        let list = parse(&serde_json::json!([screen("DP-1", true, 1920), screen("DP-2", true, 2560), screen("eDP-1", false, 1920)]));
+        let (a, b) = (config(true, (1920, 1080, 60000), 0, 1.0), config(true, (2560, 1080, 60000), 1920, 1.0));
+        let inner = config(true, (1920, 1080, 60000), 4480, 1.0);
+        let mut p = Profiles::default();
+        p.store(Profile { outputs: outputs::keys(&list).into_iter().zip([a, b, inner]).collect() });
+        let off = config(false, (1920, 1080, 60000), 0, 1.0);
+        // O vizinho dela, e não o primeiro da lista, é a referência: ele encolheu para 1280
+        let kept = kept_with_lid(&list, &[a, OutputConfig { scale: 2.0, ..b }, off], &p, None, true);
+        assert_eq!((kept[1].x, kept[2].x), (1920, 3200));
+        // O vizinho desligado no app: ela encosta no que sobrou
+        let kept = kept_with_lid(&list, &[a, OutputConfig { enabled: false, ..b }, off], &p, None, true);
+        assert_eq!((kept[0].x, kept[2].x, kept[2].enabled), (0, 1920, true));
+    }
+
+    #[test]
+    fn keep_saves_what_is_on_the_screen_in_every_other_case() {
+        let both = profiles(config(true, (1920, 1080, 60008), 0, 1.25), config(true, (2560, 1440, 143912), 1536, 1.0));
+        let (list, edits) = closed(config(true, (2560, 1440, 143912), 0, 1.0));
+        // Com a tampa aberta, foi a pessoa que desligou a interna; e, sem perfil ou com ela desligada nele, também não foi a tampa
+        assert_eq!(kept_with_lid(&list, &edits, &both, None, false), edits);
+        assert_eq!(kept_with_lid(&list, &edits, &Profiles::default(), None, true), edits);
+        let off = profiles(config(false, (1920, 1080, 60008), 0, 1.25), config(true, (2560, 1440, 143912), 0, 1.0));
+        assert_eq!(kept_with_lid(&list, &edits, &off, None, true), edits);
+        // Desligada agora, no app, com a tampa fechada
+        let mut lit = list.clone();
+        lit[0].active = true;
+        assert_eq!(kept_with_lid(&lit, &edits, &both, None, true), edits);
     }
 
     #[test]
     fn refuses_all_off_and_drops_unknown_modes() {
         let off = profiles(config(false, (1920, 1080, 60008), 0, 1.0), config(false, (2560, 1440, 143912), 0, 1.0));
-        assert_eq!(plan(&outputs(), &off, false), Plan::Refused);
+        assert_eq!(plan(&outputs(), &off, false, &[]), Plan::Refused);
         let odd = profiles(config(true, (1920, 1080, 60008), 0, 1.25), config(true, (3840, 2160, 60000), 1536, 1.0));
-        let list = wanted(&outputs(), &odd, false).unwrap();
+        let list = wanted(&outputs(), &odd, false, &[]).unwrap();
         assert_eq!(list[1].1.mode, Some(Mode { width: 2560, height: 1440, refresh: 143912 }));
     }
 
@@ -483,7 +906,7 @@ mod tests {
     #[test]
     fn an_output_without_a_profile_mode_gets_its_current_one() {
         let odd = profiles(config(true, (1920, 1080, 60008), 0, 1.25), config(true, (3840, 2160, 60000), 1536, 1.0));
-        let list = wanted(&outputs(), &odd, false).unwrap();
+        let list = wanted(&outputs(), &odd, false, &[]).unwrap();
         let current = Mode { width: 2560, height: 1440, refresh: 143912 };
         assert_eq!(list[1].1.mode, Some(current));
         assert!(list[1].1.sway_args().starts_with("enable mode 2560x1440@143.912Hz pos 1536 0"));
@@ -491,7 +914,7 @@ mod tests {
         let mut off = outputs();
         off[1].active = false;
         off[1].current = None;
-        assert_eq!(wanted(&off, &odd, false).unwrap()[1].1.mode, None);
+        assert_eq!(wanted(&off, &odd, false, &[]).unwrap()[1].1.mode, None);
     }
 
     #[test]

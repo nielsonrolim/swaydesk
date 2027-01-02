@@ -237,10 +237,16 @@ pub fn return_workspace(name: &str, home: &str) {
 /// O tipo de evento que interessa
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
-    /// Uma saída entrou, saiu ou mudou
+    /// Uma saída entrou, saiu ou mudou (ou a sessão voltou à tela, pelo `wake`)
     Output,
     /// O config foi relido (swaymsg reload): o 90-displays.conf pode ter trocado o layout
     Reload,
+    /// O computador acordou (não vem do Sway: o `wake`)
+    Wake,
+    /// Conferido depois de acordar: mudou a lista das telas que continuam pretas (não vem do Sway: o `wake`)
+    Dark,
+    /// O swaymsg terminou: o Sway saiu
+    Closed,
 }
 
 /// O evento de uma linha do `swaymsg -t subscribe -m '["output","workspace"]'`. O de saída é só

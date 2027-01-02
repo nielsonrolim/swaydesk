@@ -58,9 +58,20 @@ pub struct Output {
     pub focused: bool,
 }
 
-/// As telas de notebook: a interna some com a tampa fechada
+/// `list`, com as mesmas telas de `before`, na ordem que elas tinham. O Sway lista as desligadas por último, e a ordem muda quando uma
+/// liga ou desliga: o que o app guarda por posição (as mudanças por aplicar, a tela escolhida) iria para outra tela
+pub fn in_the_order_of(before: &[Output], list: Vec<Output>) -> Vec<Output> {
+    let old = keys(before);
+    let mut pairs: Vec<(String, Output)> = keys(&list).into_iter().zip(list).collect();
+    pairs.sort_by_key(|(key, _)| old.iter().position(|k| k == key).unwrap_or(old.len()));
+    pairs.into_iter().map(|(_, output)| output).collect()
+}
+
+/// As telas de notebook: a interna some com a tampa fechada. O `SWAYDESK_INTERNAL_OUTPUT` é o do headless-displays-lid.sh: o
+/// Sway sem monitor só tem HEADLESS-N
 pub fn is_internal(name: &str) -> bool {
     ["eDP", "LVDS", "DSI"].iter().any(|prefix| name.starts_with(prefix))
+        || std::env::var_os("SWAYDESK_INTERNAL_OUTPUT").is_some_and(|internal| internal == name)
 }
 
 fn text(value: &Value, key: &str) -> String {
@@ -77,6 +88,11 @@ fn mode(value: &Value) -> Option<Mode> {
 }
 
 impl Output {
+    /// O modo está na lista dela? O Sway arredonda a taxa
+    pub fn lists(&self, mode: &Mode) -> bool {
+        self.modes.iter().any(|m| m.width == mode.width && m.height == mode.height && (m.refresh - mode.refresh).abs() <= 500)
+    }
+
     /// "Fabricante Modelo Serial", o identificador do Sway. Campo vazio vira "Unknown", como no Sway.
     pub fn identity(&self) -> String {
         let field = |s: &str| if s.is_empty() { "Unknown".to_string() } else { s.to_string() };
@@ -211,6 +227,18 @@ mod tests {
                        {"width": 3840, "height": 2160, "refresh": 30000}]},
             {"name": "VR-1", "make": "X", "model": "Y", "serial": "Z", "non_desktop": true}
         ])
+    }
+
+    #[test]
+    fn the_same_screens_keep_the_order_they_had() {
+        let screen = |name: &str, model: &str, on: bool| serde_json::json!({"name": name, "make": "M", "model": model, "serial": "1", "active": on});
+        let names = |list: &[Output]| list.iter().map(|o| o.name.clone()).collect::<Vec<_>>();
+        let before = parse(&serde_json::json!([screen("eDP-1", "A", true), screen("DP-1", "B", true), screen("DP-2", "B", true)]));
+        // O Sway lista as desligadas por último, e a religada no fim das ligadas
+        let after = parse(&serde_json::json!([screen("DP-2", "B", true), screen("DP-1", "B", true), screen("eDP-1", "A", false)]));
+        let sorted = in_the_order_of(&before, after);
+        assert_eq!(names(&sorted), ["eDP-1", "DP-1", "DP-2"]);
+        assert!(!sorted[0].active);
     }
 
     #[test]

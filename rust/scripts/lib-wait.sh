@@ -28,4 +28,5 @@ hold_keyboard() {
   wtype -s 3600000 -k F24 & keyboard=$!
   trap 'kill "$keyboard" 2>/dev/null' EXIT
   sleep 0.3
+  kill -0 "$keyboard" 2>/dev/null || echo "lib-wait.sh: the held keyboard is gone: keys may be lost" >&2
 }

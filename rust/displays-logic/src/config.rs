@@ -73,19 +73,21 @@ pub const SCALE_MAX: f64 = 4.0;
 const REFRESH_TOLERANCE: i32 = 500;
 const SCALE_TOLERANCE: f64 = 0.01;
 
-/// "1.25", "1.333333", "2": a escala no comando, sem zeros sobrando
+/// "1.25", "1.333333", "2": a escala no comando, sem zeros sobrando. Sem limite: o app e os perfis só dão as de SCALE_MIN a SCALE_MAX, e
+/// outra é a que a tela já tinha
 pub fn scale_text(scale: f64) -> String {
-    let text = format!("{:.6}", scale.clamp(SCALE_MIN, SCALE_MAX));
+    let text = format!("{:.6}", scale);
     text.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
 impl OutputConfig {
-    /// O tamanho lógico (o que as janelas veem): o modo dividido pela escala, girado se for o caso
+    /// O tamanho lógico (o que as janelas veem): o modo dividido pela escala, girado se for o caso. A conta é a do wlroots, em f32 e cortada:
+    /// 2560 / 1,5 dá 1706, e 2560 / 1,6 dá 1600
     pub fn logical_size(&self) -> (i32, i32) {
         let Some(mode) = self.mode else { return (0, 0) };
         let scale = if self.scale > 0.0 { self.scale } else { 1.0 };
-        let w = (mode.width as f64 / scale).round() as i32;
-        let h = (mode.height as f64 / scale).round() as i32;
+        let w = (mode.width as f32 / scale as f32) as i32;
+        let h = (mode.height as f32 / scale as f32) as i32;
         if self.transform.sideways() {
             (h, w)
         } else {
@@ -188,6 +190,8 @@ mod tests {
         assert_eq!(config.logical_size(), (1152, 2048));
         config.mode = None;
         assert_eq!(config.logical_size(), (0, 0));
+        let at = |scale: f64| OutputConfig { scale, ..on(2560, 1440, 60000) }.logical_size();
+        assert_eq!((at(1.5), at(1.6), at(1.0)), ((1706, 960), (1600, 900), (2560, 1440)));
     }
 
     #[test]
@@ -203,7 +207,8 @@ mod tests {
         config.enabled = false;
         assert_eq!(config.sway_args(), "disable");
         assert_eq!(scale_text(2.0), "2");
-        assert_eq!(scale_text(9.0), "4");
+        // Uma tela que o app não arrumou: a escala dela é a que está
+        assert_eq!(scale_text(9.0), "9");
     }
 
     #[test]

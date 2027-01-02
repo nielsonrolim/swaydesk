@@ -7,6 +7,7 @@ swaydesk\-displays \- Displays application and screen profile service
 .B swaydesk\-displays daemon
 .br
 .B swaydesk\-displays apply
+.RB [ lid ]
 .SH DESCRIPTION
 Without arguments, a window to arrange the screens of the Sway session: drag them on the map (their edges
 snap to each other), and choose, for each one, whether it is on, its resolution, refresh rate, scale
@@ -39,8 +40,13 @@ may be unable to show the desktop, turns on the main card's and shows a notifica
 login or reload, and can be turned on in the window.
 .PP
 With \fBapply\fR, it applies the profile of the connected set at once: the Sway configuration runs it when the
-laptop lid closes or opens (bindswitch), so closing the lid with an external screen on in the profile turns the
-internal screen off, and opening it turns it back on. While the window waits for Keep or Undo, the service does not apply profiles.
+laptop lid closes or opens (bindswitch). Closing the lid with an external screen lit turns the internal screen off, with or
+without a profile, and opening it turns it back on where it was. With no external screen lit, the internal one always turns
+on. An internal screen turned off in the window stays off. While the window waits for Keep or Undo, the service does not
+apply profiles, but an opened lid still turns the internal screen on. Without the
+service, or with displays = false in config.toml, a closed lid never turns a screen off, and it still turns the internal one on
+when no external screen is lit. With \fBapply lid\fR, what an opened lid runs, and displays = false, it only turns back on the
+screen the lid had turned off.
 .SH OPTIONS
 .TP
 .B \-\-settings\-panel

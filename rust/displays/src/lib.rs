@@ -13,6 +13,7 @@
 pub mod daemon;
 mod given_up;
 mod identify;
+mod lid_mark;
 mod primary;
 mod sway;
 mod wake;
@@ -41,9 +42,12 @@ pub fn take_preview_lock() -> Option<File> {
     resident::take_lock(&preview_lock_path(), Duration::ZERO)
 }
 
-/// Uma prévia está na tela?
+/// Uma prévia está na tela? A conferência é com uma trava partilhada: duas ao mesmo tempo não passam por uma prévia
 pub fn preview_active() -> bool {
-    take_preview_lock().is_none()
+    use std::os::fd::AsRawFd;
+    let Ok(file) = File::open(preview_lock_path()) else { return false }; // nunca houve uma
+    // SAFETY: o descritor é do arquivo aberto acima, que vive até o fim da função
+    unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) != 0 }
 }
 
 /// A janela do app Telas, com a página dentro.

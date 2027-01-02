@@ -64,6 +64,11 @@ fn int(value: Option<&Value>) -> Option<i32> {
 /// Uma configuração do arquivo. Um valor fora do esperado invalida só ela (e o perfil inteiro, que não
 /// pode ser aplicado pela metade).
 pub(crate) fn config_from_json(value: &Value) -> Option<OutputConfig> {
+    any_scale_from_json(value).filter(|config| (SCALE_MIN..=SCALE_MAX).contains(&config.scale))
+}
+
+/// Como [`config_from_json`], com qualquer escala que o Sway aceite: a de uma tela que o app não arrumou
+pub(crate) fn any_scale_from_json(value: &Value) -> Option<OutputConfig> {
     let enabled = value.get("enabled")?.as_bool()?;
     let mode = match value.get("mode") {
         None | Some(Value::Null) => None,
@@ -75,7 +80,7 @@ pub(crate) fn config_from_json(value: &Value) -> Option<OutputConfig> {
     };
     let position = value.get("position")?.as_array()?;
     let (x, y) = (int(position.first())?, int(position.get(1))?);
-    let scale = value.get("scale")?.as_f64().filter(|s| (SCALE_MIN..=SCALE_MAX).contains(s))?;
+    let scale = value.get("scale")?.as_f64().filter(|s| *s > 0.0)?;
     let transform_text = value.get("transform")?.as_str()?;
     let transform = Transform::parse(transform_text);
     if transform.sway() != transform_text {

@@ -89,6 +89,88 @@ pub fn unoverlap(moving: Rect, others: &[Rect]) -> Rect {
         .unwrap_or(moving)
 }
 
+/// O lado de uma tela em que outra encosta
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+/// O lado de `other` em que `moving` encosta. No canto, vale a direita ou a esquerda
+pub fn side_of(moving: &Rect, other: &Rect) -> Option<Side> {
+    if !moving.touches(other) {
+        return None;
+    }
+    Some(match () {
+        () if moving.x == other.right() => Side::Right,
+        () if moving.right() == other.x => Side::Left,
+        () if moving.y == other.bottom() => Side::Bottom,
+        () => Side::Top,
+    })
+}
+
+/// O trecho em comum de dois segmentos (começo, tamanho)
+fn shared(a: (i32, i32), b: (i32, i32)) -> i32 {
+    ((a.0 + a.1).min(b.0 + b.1) - a.0.max(b.0)).max(0)
+}
+
+/// A distância do começo do lado da vizinha até o começo da tela, quando a vizinha passa de `was` a `now` de tamanho: a mesma, se metade
+/// do lado menor segue em comum. O fim que estava alinhado continua alinhado, e o que passava do lado passa no máximo o mesmo tanto
+fn along(from: i32, size: i32, was: i32, now: i32) -> i32 {
+    if from != 0 && from + size == was {
+        return now - size;
+    }
+    if shared((from, size), (0, now)) >= size.min(now) / 2 {
+        return from;
+    }
+    let (before, after) = ((-from).max(0), (from + size - was).max(0));
+    from.clamp((now - size).min(0) - before, (now - size).max(0) + after)
+}
+
+/// `moving`, que encostava no lado `side` de `was`, agora no mesmo lado de `now`: a mesma tela, noutro lugar ou de outro tamanho
+pub fn beside(moving: Rect, side: Side, was: &Rect, now: &Rect) -> Rect {
+    let x = now.x + along(moving.x - was.x, moving.w, was.w, now.w);
+    let y = now.y + along(moving.y - was.y, moving.h, was.h, now.h);
+    match side {
+        Side::Right => Rect { x: now.right(), y, ..moving },
+        Side::Left => Rect { x: now.x - moving.w, y, ..moving },
+        Side::Bottom => Rect { x, y: now.bottom(), ..moving },
+        Side::Top => Rect { x, y: now.y - moving.h, ..moving },
+    }
+}
+
+/// Encosta `moving` na tela mais perto, com o lado menor inteiro em comum, sem sobrepor nenhuma: um vão entre as telas o mouse não
+/// atravessa, e por um fio ele quase não passa. Já encostada (um quarto do lado menor, ao menos), fica
+pub fn attach(moving: Rect, others: &[Rect]) -> Rect {
+    let enough = |o: &Rect| {
+        side_of(&moving, o).is_some_and(|side| match side {
+            Side::Left | Side::Right => shared((moving.y, moving.h), (o.y, o.h)) * 4 >= moving.h.min(o.h),
+            Side::Top | Side::Bottom => shared((moving.x, moving.w), (o.x, o.w)) * 4 >= moving.w.min(o.w),
+        })
+    };
+    if others.iter().any(enough) {
+        return moving;
+    }
+    let distance = |r: &Rect| ((r.x - moving.x) as i64).pow(2) + ((r.y - moving.y) as i64).pow(2);
+    others
+        .iter()
+        .flat_map(|o| {
+            let y = moving.y.clamp(o.y.min(o.bottom() - moving.h), o.y.max(o.bottom() - moving.h));
+            let x = moving.x.clamp(o.x.min(o.right() - moving.w), o.x.max(o.right() - moving.w));
+            [
+                Rect { x: o.right(), y, ..moving },
+                Rect { x: o.x - moving.w, y, ..moving },
+                Rect { x, y: o.bottom(), ..moving },
+                Rect { x, y: o.y - moving.h, ..moving },
+            ]
+        })
+        .filter(|c| !others.iter().any(|o| o.overlaps(c)))
+        .min_by_key(distance)
+        .unwrap_or(moving)
+}
+
 /// Põe a menor coordenada em 0,0 (o Sway aceita negativas, mas o Xwayland e alguns apps não gostam)
 pub fn normalize(rects: &mut [Rect]) {
     let (Some(min_x), Some(min_y)) = (rects.iter().map(|r| r.x).min(), rects.iter().map(|r| r.y).min()) else { return };
@@ -110,6 +192,21 @@ mod tests {
     use super::*;
 
     const LAPTOP: Rect = Rect { x: 0, y: 0, w: 1536, h: 864 };
+
+    #[test]
+    fn attach_moves_to_the_nearest_free_edge() {
+        let r = |x, y, w, h| Rect { x, y, w, h };
+        // Já encostada: fica
+        assert_eq!(attach(r(100, 0, 50, 50), &[r(0, 0, 100, 100)]), r(100, 0, 50, 50));
+        assert_eq!(attach(r(300, 20, 50, 50), &[r(0, 0, 100, 100)]), r(100, 20, 50, 50));
+        // Longe também na outra direção: o lado inteiro em comum, e não um pixel nem o canto
+        assert_eq!(attach(r(300, 400, 50, 50), &[r(0, 0, 100, 100)]), r(50, 100, 50, 50));
+        assert_eq!(attach(r(300, 400, 50, 200), &[r(0, 0, 100, 100)]), r(50, 100, 50, 200));
+        // Encostada só por um fio não conta
+        assert_eq!(attach(r(100, 99, 50, 50), &[r(0, 0, 100, 100)]), r(100, 50, 50, 50));
+        assert_eq!(attach(r(300, 0, 50, 50), &[r(0, 0, 100, 100), r(100, 0, 100, 100)]), r(200, 0, 50, 50));
+        assert_eq!(attach(r(5, 5, 50, 50), &[]), r(5, 5, 50, 50));
+    }
 
     #[test]
     fn snaps_to_the_nearest_edge() {

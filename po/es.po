@@ -3053,6 +3053,10 @@ msgid "The file read at login was not changed"
 msgstr "El archivo que se lee al iniciar sesión no cambió"
 
 #: rust/displays/src/window.rs
+msgid "The change to the laptop screen was not applied."
+msgstr "El cambio en la pantalla del portátil no se aplicó."
+
+#: rust/displays/src/window.rs
 msgid "Could not turn VRR on for this monitor: %s"
 msgstr "No se pudo activar el VRR en este monitor: %s"
 

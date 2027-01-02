@@ -19,6 +19,7 @@ const WATCH_MS: [u64; 2] = [3000, 5000];
 
 /// O que a volta precisa do sistema; nos testes, um faz de conta
 pub trait Screens {
+    /// None: não se sabe (o Sway não respondeu, ou outra sessão está na tela)
     fn outputs(&mut self) -> Option<Vec<Output>>;
     fn run(&mut self, commands: &str);
     /// A placa desta saída está dormindo? Uma placa que mostra um monitor não dorme
@@ -104,9 +105,31 @@ fn dark(screens: &mut impl Screens, names: &[String]) -> Option<Vec<String>> {
     None
 }
 
+/// A energia destas, que estavam pretas, acabou de voltar, e isso as reconfigura: quais continuam pretas? Só olha, sem apagar nada outra
+/// vez. Uma que não se vê acesa nas duas olhadas (apagou de novo, ou um programa acordou a placa por um instante) continua preta. None: o
+/// Sway não respondeu
+pub fn recheck(screens: &mut impl Screens, names: &[String]) -> Option<Vec<String>> {
+    let mut dark = Vec::new();
+    for pause in WATCH_MS {
+        let now = (0..TRIES).find_map(|_| {
+            screens.sleep(pause);
+            screens.outputs()
+        })?;
+        let mut lit = |name: &String| now.iter().any(|o| o.name == *name && o.active && o.power) && !screens.asleep(name);
+        dark.extend(names.iter().filter(|name| !lit(name)).cloned());
+    }
+    Some(names.iter().filter(|name| dark.contains(name)).cloned().collect())
+}
+
+/// As de `dark` a olhar outra vez: a energia voltou entre `before` e `now`
+pub fn to_recheck(dark: &[String], before: &[Output], now: &[Output]) -> Vec<String> {
+    let power = |list: &[Output], name: &str| list.iter().any(|o| o.name == name && o.active && o.power);
+    dark.iter().filter(|name| power(now, name) && !power(before, name)).cloned().collect()
+}
+
 /// Desliga e religa `sure`, e as de `maybe` que estiverem apagadas ([`to_check`]); confere, e repete só as que não
-/// voltaram. Devolve se tudo ficou conferido e aceso. A última ordem é sempre a de ligar
-pub fn recover(screens: &mut impl Screens, sure: Vec<String>, maybe: &[String]) -> bool {
+/// voltaram. Devolve as que continuaram apagadas; None: o Sway não respondeu, e não se sabe. A última ordem é sempre a de ligar
+pub fn recover(screens: &mut impl Screens, sure: Vec<String>, maybe: &[String]) -> Option<Vec<String>> {
     let mut names = if sure.is_empty() { dark(screens, maybe) } else { Some(sure) };
     for n in 1..=TRIES {
         let Some(mut list) = names.take_if(|list| !list.is_empty()) else { break };
@@ -121,24 +144,21 @@ pub fn recover(screens: &mut impl Screens, sure: Vec<String>, maybe: &[String]) 
         }
         names = if lit { dark(screens, &list) } else { Some(list) };
     }
-    match names {
-        Some(names) if names.is_empty() => true,
-        Some(names) => {
-            screens.log(&format!("after sleep: still dark: {}", names.join(", ")));
-            false
-        }
-        None => {
-            screens.log("after sleep: Sway did not answer, so the monitor could not be checked");
-            false
-        }
+    match &names {
+        Some(names) if names.is_empty() => {}
+        Some(names) => screens.log(&format!("after sleep: still dark: {}", names.join(", "))),
+        None => screens.log("after sleep: Sway did not answer, so the monitor could not be checked"),
     }
+    names
 }
 
 /// Quantas vezes esperar o Sway responder logo depois de acordar, com 1 s entre elas (cada pergunta já espera 3 s)
 const ANSWER_TRIES: usize = 10;
 
-/// A volta da suspensão, do começo ao fim. `others`: as saídas que não são da placa principal (`plan::other_card_outputs`)
-pub fn after_sleep(screens: &mut impl Screens, others: impl Fn(&[Output]) -> Vec<String>, drm: &Path) {
+/// A volta da suspensão, do começo ao fim. `others`: as saídas que não são da placa principal (`plan::other_card_outputs`). `before`: as
+/// que já estavam pretas; uma delas apagada pela inatividade não é conferida, e continua preta. Devolve as que continuaram apagadas; None: o
+/// Sway não respondeu, e não se sabe
+pub fn after_sleep(screens: &mut impl Screens, others: impl Fn(&[Output]) -> Vec<String>, before: &[String], drm: &Path) -> Option<Vec<String>> {
     let mut list = None;
     for _ in 0..ANSWER_TRIES {
         list = screens.outputs();
@@ -149,16 +169,20 @@ pub fn after_sleep(screens: &mut impl Screens, others: impl Fn(&[Output]) -> Vec
     }
     let Some(list) = list else {
         screens.log("after sleep: Sway did not answer, so the monitor could not be checked");
-        return;
+        return None;
     };
+    let unknown = |name: &&String| list.iter().any(|o| o.name == **name && o.active && !o.power);
+    let unknown: Vec<String> = before.iter().filter(unknown).cloned().collect();
     let (sure, maybe) = to_check(&list, &others(&list), drm);
     if sure.is_empty() && maybe.is_empty() {
-        return;
+        return Some(unknown);
     }
     screens.log(&format!("after sleep: checking the other graphics card's: {}", [&sure[..], &maybe[..]].concat().join(", ")));
-    if recover(screens, sure, &maybe) {
+    let dark = recover(screens, sure, &maybe);
+    if dark.as_ref().is_some_and(Vec::is_empty) {
         screens.log("after sleep: done");
     }
+    dark.map(|names| [names, unknown].concat())
 }
 
 #[cfg(test)]
@@ -240,6 +264,61 @@ mod tests {
         }
     }
 
+    /// Tudo conferido e aceso?
+    fn lit(sway: &mut Fake, sure: Vec<String>, maybe: &[String]) -> bool {
+        recover(sway, sure, maybe).is_some_and(|dark| dark.is_empty())
+    }
+
+    #[test]
+    fn a_monitor_that_stays_dark_is_reported() {
+        assert_eq!(after_sleep(&mut Fake::new(99), |_| external(), &[], &nvidia_drm("lost")), Some(external()));
+        assert_eq!(after_sleep(&mut Fake::new(1), |_| external(), &[], &nvidia_drm("back")), Some(Vec::new()));
+        let mut mute = Fake::new(1);
+        mute.mute = usize::MAX;
+        assert_eq!(after_sleep(&mut mute, |_| external(), &[], &nvidia_drm("silent")), None);
+    }
+
+    #[test]
+    fn a_dark_monitor_is_looked_at_again_when_its_power_returns() {
+        let (on, off) = (outputs(true), outputs(false));
+        assert_eq!(to_recheck(&external(), &off, &on), external());
+        assert_eq!(to_recheck(&external(), &on, &on), [""; 0]);
+        assert_eq!(to_recheck(&external(), &on, &off), [""; 0]);
+        assert_eq!(to_recheck(&[], &off, &on), [""; 0]);
+    }
+
+    #[test]
+    fn looking_again_clears_only_a_monitor_seen_lit() {
+        assert_eq!(recheck(&mut Fake::new(0), &external()), Some(Vec::new()));
+        assert_eq!(recheck(&mut Fake::new(1), &external()), Some(external()));
+        // Apagou de novo, ou outra sessão tomou a tela, no meio da olhada: não se sabe, e continua preto
+        let mut sway = Fake::new(0);
+        sway.list = outputs(false);
+        assert_eq!(recheck(&mut sway, &external()), Some(external()));
+        sway.list.clear();
+        assert_eq!(recheck(&mut sway, &external()), Some(external()));
+        assert!(sway.ran.is_empty());
+        // Um Sway lento a responder é perguntado de novo
+        let mut slow = Fake::new(0);
+        slow.mute = TRIES - 1;
+        assert_eq!(recheck(&mut slow, &external()), Some(Vec::new()));
+        slow.mute = usize::MAX;
+        assert_eq!(recheck(&mut slow, &external()), None);
+    }
+
+    /// Apagado pela inatividade, não há como conferir: um que já estava preto continua na lista
+    #[test]
+    fn a_dark_monitor_that_is_powered_off_is_still_dark() {
+        let mut sway = Fake::new(99);
+        sway.list = outputs(false);
+        assert_eq!(after_sleep(&mut sway, |_| external(), &external(), &nvidia_drm("idle")), Some(external()));
+        assert_eq!(after_sleep(&mut sway, |_| external(), &[], &nvidia_drm("idle2")), Some(Vec::new()));
+        // Tirado, ou conferido e aceso: sai dela
+        sway.list.pop();
+        assert_eq!(after_sleep(&mut sway, |_| external(), &external(), &nvidia_drm("gone")), Some(Vec::new()));
+        assert_eq!(after_sleep(&mut Fake::new(1), |_| external(), &external(), &nvidia_drm("fine")), Some(Vec::new()));
+    }
+
     fn external() -> Vec<String> {
         vec!["HDMI-A-5".to_string()]
     }
@@ -247,7 +326,7 @@ mod tests {
     #[test]
     fn one_cycle_brings_the_monitor_back_and_the_main_screen_is_never_touched() {
         let mut sway = Fake::new(1);
-        assert!(recover(&mut sway, external(), &[]));
+        assert!(lit(&mut sway, external(), &[]));
         assert_eq!(sway.ran, ["output HDMI-A-5 power off", "output HDMI-A-5 power on"]);
     }
 
@@ -255,7 +334,7 @@ mod tests {
     fn a_refused_command_is_sent_again() {
         let mut sway = Fake::new(1);
         sway.lost = 1;
-        assert!(recover(&mut sway, external(), &[]));
+        assert!(lit(&mut sway, external(), &[]));
         assert_eq!((sway.count("off"), sway.count("on")), (2, 1));
     }
 
@@ -263,31 +342,31 @@ mod tests {
     fn it_is_turned_on_again_even_if_turning_it_off_is_refused() {
         let mut sway = Fake::new(1);
         sway.refuses_off = true;
-        assert!(recover(&mut sway, external(), &[]));
+        assert!(lit(&mut sway, external(), &[]));
         assert_eq!((sway.count("off"), sway.count("on")), (2, 1));
     }
 
     #[test]
     fn with_another_driver_only_a_dark_monitor_is_touched() {
         let mut healthy = Fake::new(0);
-        assert!(recover(&mut healthy, Vec::new(), &external()));
+        assert!(lit(&mut healthy, Vec::new(), &external()));
         assert!(healthy.ran.is_empty());
         let mut sick = Fake::new(1);
-        assert!(recover(&mut sick, Vec::new(), &external()));
+        assert!(lit(&mut sick, Vec::new(), &external()));
         assert_eq!(sick.ran, ["output HDMI-A-5 power off", "output HDMI-A-5 power on"]);
         // As mesmas tentativas da NVIDIA
         let mut lost = Fake::new(99);
-        assert!(!recover(&mut lost, Vec::new(), &external()));
+        assert!(!lit(&mut lost, Vec::new(), &external()));
         assert_eq!(lost.count("off"), TRIES);
     }
 
     #[test]
     fn a_monitor_that_stays_dark_is_cycled_a_few_times_and_ends_turned_on() {
         let mut sway = Fake::new(2);
-        assert!(recover(&mut sway, external(), &[]));
+        assert!(lit(&mut sway, external(), &[]));
         assert_eq!(sway.count("off"), 2);
         let mut sway = Fake::new(99);
-        assert!(!recover(&mut sway, external(), &[]));
+        assert!(!lit(&mut sway, external(), &[]));
         assert_eq!(sway.count("off"), TRIES);
         assert!(sway.ran.last().unwrap().ends_with("power on") && sway.list[1].power);
     }
@@ -300,7 +379,7 @@ mod tests {
     fn a_sway_that_is_slow_to_answer_is_asked_again() {
         let mut sway = Fake::new(1);
         sway.mute = 4;
-        after_sleep(&mut sway, |_| external(), &nvidia_drm("slow"));
+        after_sleep(&mut sway, |_| external(), &[], &nvidia_drm("slow"));
         assert_eq!((sway.count("off"), sway.count("on")), (1, 1));
         assert!(logged(&sway, "done"));
     }
@@ -309,12 +388,12 @@ mod tests {
     fn a_sway_that_never_answers_is_not_called_done() {
         let mut sway = Fake::new(1);
         sway.mute = usize::MAX;
-        after_sleep(&mut sway, |_| external(), &nvidia_drm("mute"));
+        after_sleep(&mut sway, |_| external(), &[], &nvidia_drm("mute"));
         assert!(logged(&sway, "did not answer") && !logged(&sway, "done"));
         // Também se ele para de responder no meio: a última ordem continua a ser a de ligar
         let mut sway = Fake::new(1);
         sway.mute = usize::MAX;
-        assert!(!recover(&mut sway, external(), &[]));
+        assert!(!lit(&mut sway, external(), &[]));
         assert!(sway.ran.last().unwrap().ends_with("power on") && !logged(&sway, "done"));
     }
 
@@ -322,7 +401,7 @@ mod tests {
     fn a_screen_someone_turns_off_meanwhile_stays_off() {
         let mut sway = Fake::new(1);
         sway.user_off_at = 2;
-        assert!(recover(&mut sway, external(), &[]));
+        assert!(lit(&mut sway, external(), &[]));
         assert_eq!((sway.count("off"), sway.count("on"), sway.list[1].power), (1, 1, false));
     }
 
@@ -330,7 +409,7 @@ mod tests {
     fn a_monitor_unplugged_meanwhile_is_forgotten() {
         let mut sway = Fake::new(99);
         sway.unplug_at = 2;
-        assert!(recover(&mut sway, external(), &[]));
+        assert!(lit(&mut sway, external(), &[]));
         assert_eq!(sway.ran.len(), 2);
     }
 

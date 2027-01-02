@@ -14,6 +14,7 @@ use swaydesk_displays_logic::geometry::{self, Rect};
 use swaydesk_displays_logic::local;
 use swaydesk_displays_logic::outputs::{self, Mode, Output};
 use swaydesk_displays_logic::pending;
+use swaydesk_displays_logic::plan;
 use swaydesk_displays_logic::profiles::{self, Profile, Profiles};
 
 use crate::daemon::switches;
@@ -182,9 +183,17 @@ pub(crate) struct Page {
     /// Preenchendo os campos: os sinais deles não são escolhas do usuário
     updating: Cell<bool>,
     drag: RefCell<Option<Drag>>,
+    /// As saídas mudaram no meio do arraste: relidas ao soltar
+    missed: Cell<bool>,
     view: Cell<Option<View>>,
     /// A trava da prévia, enquanto o "Manter ou desfazer" está aberto
     preview: RefCell<Option<File>>,
+    /// A tampa estava fechada na última leitura das saídas? Ela pode mudar com a pergunta aberta, e o serviço não age nesse tempo
+    lid_closed: Cell<bool>,
+    /// Os [`crate::daemon::catch_up`] que começaram, pelos quais a janela espera ao fechar
+    catching_up: RefCell<Vec<std::thread::JoinHandle<()>>>,
+    /// Uma mudança na tela interna, ainda por aplicar quando a tampa fechou: volta quando ela abrir
+    waiting: RefCell<plan::Waiting>,
     /// O layout de antes do Aplicar, até o Manter ou o fim do desfazer (também no arquivo do pending): a janela
     /// que some com a pergunta aberta desfaz por ele
     pending: RefCell<Option<Vec<(String, OutputConfig)>>>,
@@ -351,14 +360,22 @@ impl Page {
             selected: Cell::new(0),
             updating: Cell::new(false),
             drag: RefCell::new(None),
+            missed: Cell::new(false),
             view: Cell::new(None),
             preview: RefCell::new(None),
+            lid_closed: Cell::new(false),
+            catching_up: RefCell::default(),
+            waiting: RefCell::new(None),
             pending: RefCell::new(None),
             home: RefCell::new(None),
             accent,
         });
         me.connect(&identify_button);
-        crate::daemon::restore_pending("app start");
+        // A vez só se há o que desfazer: a janela não abre enquanto espera por ela
+        if pending::path().is_some_and(|file| file.exists()) {
+            let _turn = crate::daemon::take_turn();
+            crate::daemon::restore_pending("app start");
+        }
         // Fechar a janela (Super+Q, o sinal do main.rs) com a pergunta aberta: desfaz antes de o app sair. No
         // close-request, não no destroy: a janela fica viva enquanto esta struct a segura, e o destroy só viria
         // depois do fim do app. A janela é a de cima da página, a do app ou a da Central (que não tem a própria
@@ -374,6 +391,10 @@ impl Page {
             top.connect_close_request(move |_| {
                 if let Some(w) = weak.upgrade() {
                     w.undo_now();
+                    // O app sai logo depois, e levaria com ele a tampa ainda por valer
+                    for thread in w.catching_up.take() {
+                        let _ = thread.join();
+                    }
                 }
                 glib::Propagation::Proceed
             });
@@ -406,7 +427,7 @@ impl Page {
     /// mudança por aplicar nem uma prévia na tela
     pub(crate) fn reopen(&self) {
         if self.preview.borrow().is_none() && self.drag.borrow().is_none() && !self.dirty() {
-            if let Some(list) = sway::get_outputs() {
+            if let Some(list) = self.read_outputs() {
                 let focused = list.iter().position(|o| o.focused);
                 if list.iter().map(|o| &o.name).eq(self.outputs.borrow().iter().map(|o| &o.name)) {
                     if let Some(index) = focused {
@@ -526,15 +547,25 @@ impl Page {
 
     // --- Estado ---
 
+    /// As saídas de agora, na ordem em que o app já as tinha se são as mesmas (`outputs::in_the_order_of`)
+    fn read_outputs(&self) -> Option<Vec<Output>> {
+        let list = sway::get_outputs()?;
+        let before = self.outputs.borrow();
+        let set = |list: &[Output]| profiles::set_of(&outputs::keys(list));
+        Some(if set(&before) == set(&list) { outputs::in_the_order_of(&before, list) } else { list })
+    }
+
     /// Relê as saídas do Sway e descarta as mudanças; false se o Sway não respondeu
     fn reload(&self) -> bool {
-        let Some(list) = sway::get_outputs() else {
+        self.lid_closed.set(crate::daemon::lid_closed());
+        let Some(list) = self.read_outputs() else {
             self.show_info(&tr("Could not read the screens from Sway. This app works only in a Sway session."));
             self.apply_button.set_sensitive(false);
             return false;
         };
         let name = self.outputs.borrow().get(self.selected.get()).map(|o| o.name.clone());
         *self.edits.borrow_mut() = list.iter().map(Output::config).collect();
+        self.waiting.borrow_mut().take();
         // A mesma tela de antes; na primeira leitura, a que tem o foco (onde a pessoa está)
         let selected = name
             .and_then(|n| list.iter().position(|o| o.name == n))
@@ -617,6 +648,12 @@ impl Page {
             let (w, h) = edit.logical_size();
             self.scale_info.set_text(&if w > 0 { fill_one(&tr("Effective size: %s"), &format!("{w} × {h}")) } else { String::new() });
             set_selected(&self.rotation, Transform::ALL.iter().position(|t| *t == edit.transform).unwrap_or(0));
+            // A tela apagou (a tampa) com o foco num campo dela: ele vai para o Ligada antes de o campo desligar. Senão o foco se perde, e o GTK
+            // deixa o cursor de texto piscando num campo desligado (e avisa)
+            let fields: [&gtk4::Widget; 4] = [self.resolution.upcast_ref(), self.rate.upcast_ref(), self.scale.upcast_ref(), self.rotation.upcast_ref()];
+            if !edit.enabled && fields.iter().any(|w| w.state_flags().contains(gtk4::StateFlags::FOCUS_WITHIN)) {
+                self.enabled.grab_focus();
+            }
             let has_modes = !output.modes.is_empty();
             self.resolution.set_sensitive(edit.enabled && has_modes);
             self.rate.set_sensitive(edit.enabled && has_modes);
@@ -844,6 +881,7 @@ impl Page {
     }
 
     fn reset(&self) {
+        self.waiting.borrow_mut().take();
         self.show_info("");
         let current: Vec<OutputConfig> = self.outputs.borrow().iter().map(Output::config).collect();
         *self.edits.borrow_mut() = current;
@@ -941,6 +979,9 @@ impl Page {
         let Some(drag) = self.drag.borrow_mut().take() else { return };
         self.settle(drag.index);
         self.refresh();
+        if self.missed.take() {
+            self.on_outputs_changed();
+        }
     }
 
     // --- Aplicar, manter ou desfazer ---
@@ -950,7 +991,8 @@ impl Page {
     }
 
     fn apply(self: &Rc<Self>) {
-        if self.preview.borrow().is_some() {
+        // Com uma tela ainda segurada (o Ctrl+Enter), as mudanças não estão prontas
+        if self.preview.borrow().is_some() || self.drag.borrow().is_some() {
             return;
         }
         // Só o monitor principal: nada muda na tela agora, então não há o que perguntar
@@ -958,6 +1000,11 @@ impl Page {
             let message = self.save_main();
             self.reread_main();
             self.show_info(&message.unwrap_or_default());
+            return;
+        }
+        // A tampa que fechou com o monitor desligado aqui, ainda sem Aplicar, deixou o arranjo sem nenhuma tela
+        if !self.edits.borrow().iter().any(|edit| edit.enabled) {
+            self.show_info(&tr("At least one screen must stay on."));
             return;
         }
         // O serviço confere a trava pegando e soltando: se for neste instante, uma segunda tentativa basta
@@ -982,7 +1029,13 @@ impl Page {
             let text = commands(&wanted);
             let states = switches(&wanted);
             let asked = wanted.clone();
+            let undo_file = pending::path().filter(|file| file.exists());
             let result = gio::spawn_blocking(move || {
+                let _turn = crate::daemon::take_turn();
+                // A janela fechou enquanto isto esperava a vez, e o undo_now já desfez: aplicar agora ficaria sem volta
+                if undo_file.is_some_and(|file| !file.exists()) {
+                    return (None, Err("the window closed".to_string()));
+                }
                 let home = sway::focused_workspace();
                 let result = sway::run_checked(&text, &states).map(|()| turn_vrr_back_off(&asked));
                 (home, result)
@@ -1029,24 +1082,30 @@ impl Page {
     fn undo_now(&self) {
         let Some(previous) = self.pending.borrow_mut().take() else { return };
         warn("the window closed before Keep: undoing");
+        let turn = crate::daemon::take_turn();
         crate::daemon::undo(&previous, "close");
         if let Some(file) = pending::path() {
             let _ = std::fs::remove_file(file);
         }
+        // Só depois do arquivo: um Aplicar à espera da vez olha se ele ainda existe
+        drop(turn);
         self.preview.borrow_mut().take();
+        if crate::daemon::lid_closed() != self.lid_closed.get() {
+            crate::daemon::catch_up();
+        }
     }
 
     /// Volta ao que era e solta a trava
     fn restore(self: &Rc<Self>, previous: Vec<(String, OutputConfig)>, message: Option<String>) {
         let me = self.me.clone();
+        let before = previous.clone();
         glib::MainContext::default().spawn_local(async move {
-            let text = commands(&previous);
-            let states = switches(&previous);
             let home = w_home(&me);
             // Se nem a volta pegou, a rede de segurança do serviço: o serviço ignora os eventos durante a
             // prévia, e nenhum outro evento viria para acioná-la
             let result = gio::spawn_blocking(move || {
-                let result = sway::run_checked(&text, &states);
+                let _turn = crate::daemon::take_turn();
+                let result = crate::daemon::switch_back(&previous);
                 match (&result, home) {
                     (Err(_), _) => {
                         crate::daemon::rescue_screens("undo");
@@ -1063,26 +1122,41 @@ impl Page {
             }
             w.set_pending(None);
             w.preview.borrow_mut().take();
+            w.catch_up_with_the_lid(&before);
             let edits = w.edits.borrow().clone();
             w.reload_keeping(edits);
             w.show_info(&message.unwrap_or_default());
         });
     }
 
+    /// A tampa mudou com a pergunta aberta, e o serviço a deixou passar: o arranjo guardado vale agora. Também se ela abriu e fechou: a
+    /// interna que ela acendeu ficou, e o `layout` a que a tela chegou a tem desligada. A que a pessoa ligou está ligada nele
+    fn catch_up_with_the_lid(&self, layout: &[(String, OutputConfig)]) {
+        let closed = crate::daemon::lid_closed();
+        let off = |name: &str| outputs::is_internal(name) && layout.iter().any(|(n, config)| n == name && !config.enabled);
+        let left_on = || sway::get_outputs().is_some_and(|now| now.iter().any(|o| o.active && off(&o.name)));
+        if closed != self.lid_closed.get() || closed && left_on() {
+            self.catching_up.borrow_mut().push(std::thread::spawn(crate::daemon::catch_up));
+        }
+    }
+
     /// Relê as saídas e mantém as mudanças ainda não aplicadas (depois de desfazer, o usuário pode corrigir
-    /// e tentar de novo)
+    /// e tentar de novo), com a interna como a tampa a deixou enquanto a pergunta estava na tela
     fn reload_keeping(&self, edits: Vec<OutputConfig>) {
-        let names: Vec<String> = self.outputs.borrow().iter().map(|o| o.name.clone()).collect();
-        self.reload();
-        let same = self.outputs.borrow().iter().map(|o| o.name.clone()).collect::<Vec<_>>() == names;
-        if same {
+        let before = self.outputs.borrow().clone();
+        let mut waiting = self.waiting.borrow_mut().take();
+        if self.reload() && self.outputs.borrow().iter().map(|o| &o.name).eq(before.iter().map(|o| &o.name)) {
+            let edits = plan::edits_with_lid(&before, &self.outputs.borrow(), &edits, self.lid_closed.get(), &mut waiting);
             *self.edits.borrow_mut() = edits;
+            *self.waiting.borrow_mut() = waiting;
             self.refresh();
         }
     }
 
     /// Guarda o perfil do conjunto e o arquivo do Sway
     fn keep(self: &Rc<Self>) {
+        // Antes de soltar a trava da prévia: com ela solta, a tampa que acabou de abrir apaga a marca
+        let mark = crate::lid_mark::load();
         self.set_pending(None);
         self.preview.borrow_mut().take();
         self.home.borrow_mut().take();
@@ -1100,6 +1174,7 @@ impl Page {
                 Profiles::default()
             }
         };
+        let edits = plan::kept_with_lid(&outputs, &edits, &store, mark.as_ref(), self.lid_closed.get());
         store.store(Profile { outputs: keys.iter().cloned().zip(edits.iter().copied()).collect() });
         if let Err(err) = store.save(&file) {
             message = format!("{}: {err}", tr("Could not save the layout"));
@@ -1110,6 +1185,7 @@ impl Page {
         if let Err(err) = conf::save(&conf::path(), &conf::render(&items)).map_err(|err| err.to_string()) {
             message = format!("{message}\n{}: {err}", tr("The file read at login was not changed"));
         }
+        self.catch_up_with_the_lid(&self.named(&self.edits.borrow()));
         self.reload_and_save_main(message);
     }
 
@@ -1119,7 +1195,18 @@ impl Page {
     fn reload_and_save_main(&self, mut message: String) {
         let choice = self.choice.borrow_mut().take();
         let kept = self.named(&self.edits.borrow());
+        // A mudança da interna que espera a tampa abrir não faz parte deste layout: continua à espera, se as telas são as mesmas
+        let waiting = self.waiting.borrow_mut().take();
+        let before = profiles::set_of(&outputs::keys(&self.outputs.borrow()));
         let read = self.reload();
+        let inner_lit = self.outputs.borrow().iter().any(|o| o.active && outputs::is_internal(&o.name));
+        if self.lid_closed.get() && !inner_lit && profiles::set_of(&outputs::keys(&self.outputs.borrow())) == before {
+            *self.waiting.borrow_mut() = waiting;
+        } else if waiting.is_some() {
+            // A tampa abriu, ou o cabo mudou, com a pergunta na tela: a mudança não entrou no que foi guardado
+            warn("the change to the laptop screen was not applied: the lid or the monitors changed during the question");
+            message = format!("{message} {}", tr("The change to the laptop screen was not applied."));
+        }
         let on = |name: &String| {
             if read {
                 self.outputs.borrow().iter().any(|o| o.active && o.name == *name)
@@ -1160,6 +1247,7 @@ impl Page {
             self.set_pending(None);
             self.preview.borrow_mut().take();
             self.home.borrow_mut().take();
+            self.catch_up_with_the_lid(&wanted);
             // Sobrou, no máximo, o monitor principal, que não pergunta nada
             self.reload_and_save_main(message);
             return;
@@ -1314,8 +1402,12 @@ impl Page {
                 };
                 let Some(line) = line else { break };
                 let Some(w) = me.upgrade() else { break };
-                if sway::event(&line).is_some() && w.preview.borrow().is_none() && w.drag.borrow().is_none() {
-                    w.on_outputs_changed();
+                if sway::event(&line).is_some() && w.preview.borrow().is_none() {
+                    if w.drag.borrow().is_some() {
+                        w.missed.set(true);
+                    } else {
+                        w.on_outputs_changed();
+                    }
                 }
                 reader = Some(lines);
             }
@@ -1326,12 +1418,15 @@ impl Page {
 
     fn on_outputs_changed(&self) {
         let before: Vec<String> = profiles::set_of(&outputs::keys(&self.outputs.borrow()));
-        if self.layout_dirty() {
-            let edits = self.edits.borrow().clone();
-            let Some(list) = sway::get_outputs() else { return };
+        let dirty = self.layout_dirty();
+        if dirty || self.waiting.borrow().is_some() {
+            let Some(list) = self.read_outputs() else { return };
             let after = profiles::set_of(&outputs::keys(&list));
             if after == before {
                 // Mesmo conjunto: as mudanças continuam, comparadas com o estado novo
+                self.lid_closed.set(crate::daemon::lid_closed());
+                let edits = if dirty { self.edits.borrow().clone() } else { plan::edits_from(&list, &self.edits.borrow()) };
+                let edits = plan::edits_with_lid(&self.outputs.borrow(), &list, &edits, self.lid_closed.get(), &mut self.waiting.borrow_mut());
                 *self.outputs.borrow_mut() = list;
                 *self.edits.borrow_mut() = edits;
                 self.reread_main();

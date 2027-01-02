@@ -30,6 +30,10 @@ fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
         Some("--check") => return ExitCode::SUCCESS,
         Some("daemon") => return daemon::run(),
+        // A tampa, ao abrir ("apply lid"): com displays = false, só religa a tela que ela tinha apagado
+        Some("apply") if std::env::args().nth(2).as_deref() == Some("lid") && !config::load().enabled("displays") => {
+            return daemon::relight_now()
+        }
         Some("apply") => return daemon::apply_now(),
         Some(swaydesk_common::settings_center::SETTINGS_PANEL_FLAG) => {
             swaydesk_settings_logic::exec_hand_off("displays", "swaydesk-displays")
