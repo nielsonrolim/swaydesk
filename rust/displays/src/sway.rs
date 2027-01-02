@@ -4,6 +4,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 use serde_json::Value;
+use swaydesk_displays_logic::evacuate;
 use swaydesk_displays_logic::outputs::{self, Output};
 
 /// O ambiente do filho: sem sinais bloqueados (veja o swaydesk_ui::cmd::child_env) e sem o GSK_RENDERER
@@ -41,28 +42,113 @@ pub fn run(commands: &str) -> Result<(), String> {
     if commands.is_empty() {
         return Ok(());
     }
+    let plan = focus_away(commands);
+    let result = match &plan {
+        // O foco vai junto, no mesmo pedido: o Sway atende os dois de uma vez, e quem ouve os eventos os recebe colados
+        Some(plan) => match send(&format!("{}; {commands}", plan.away), 1) {
+            // O Sway parou no nosso foco (a saída sumiu no meio): os comandos vão sozinhos
+            Err(Refused::Ours) => send(commands, 0),
+            result => result,
+        },
+        None => send(commands, 0),
+    };
+    let result = result.map_err(|refused| match refused {
+        Refused::Ours => "swaymsg: nothing was applied".to_string(),
+        Refused::Theirs(error) => error,
+    });
+    if let Some(plan) = plan {
+        focus_back(&plan);
+    }
+    result
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Refused {
+    /// O Sway parou no nosso comando, o primeiro: os outros não rodaram
+    Ours,
+    Theirs(String),
+}
+
+/// Os erros das respostas, sem os dos `ours` primeiros comandos (o nosso foco): esses não são o do que foi pedido
+fn refused(replies: &Value, ours: usize) -> Result<(), Refused> {
+    let replies = replies.as_array().map(Vec::as_slice).unwrap_or_default();
+    let failed = |r: &Value| r.get("success").and_then(Value::as_bool) == Some(false);
+    if replies.iter().take(ours).any(failed) {
+        eprintln!("swaydesk-displays: could not move the focus before turning the screen off");
+        // Num erro de sintaxe (a saída sumiu), o Sway não segue
+        if replies.len() == ours && replies.iter().any(|r| r["parse_error"] == true) {
+            return Err(Refused::Ours);
+        }
+    }
+    let errors: Vec<&str> = replies.iter().skip(ours).filter(|r| failed(r)).map(|r| r["error"].as_str().unwrap_or("?")).collect();
+    if errors.is_empty() { Ok(()) } else { Err(Refused::Theirs(errors.join("; "))) }
+}
+
+fn send(commands: &str, ours: usize) -> Result<(), Refused> {
     // Trocar o modo de várias telas pode levar alguns segundos (o monitor ressincroniza)
     let out = child_env(&mut Command::new("timeout"))
         .args(["-k", "1", "15", "swaymsg", "-r", "--", commands])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
-        .map_err(|err| format!("swaymsg: {err}"))?;
+        .map_err(|err| Refused::Theirs(format!("swaymsg: {err}")))?;
     let replies: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
-    let errors: Vec<String> = replies
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|r| r.get("success").and_then(Value::as_bool) == Some(false))
-        .map(|r| r.get("error").and_then(Value::as_str).unwrap_or("?").to_string())
-        .collect();
-    if !errors.is_empty() {
-        return Err(errors.join("; "));
-    }
-    if !out.status.success() {
-        return Err(format!("swaymsg: exit {}", out.status.code().unwrap_or(-1)));
+    refused(&replies, ours)?;
+    // O swaymsg sai com erro também quando só o nosso foco falhou
+    if !out.status.success() && (ours == 0 || replies.as_array().is_none()) {
+        return Err(Refused::Theirs(format!("swaymsg: exit {}", out.status.code().unwrap_or(-1))));
     }
     Ok(())
+}
+
+/// Uma consulta ou um comando de foco, em até `limit` segundos
+fn ask(limit: &str, args: &[&str]) -> Option<std::process::Output> {
+    let out = child_env(&mut Command::new("timeout"))
+        .args(["-k", "0.2", limit, "swaymsg", "-r"])
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    out.status.success().then_some(out)
+}
+
+fn query(limit: &str, what: &str) -> Option<Value> {
+    serde_json::from_slice(&ask(limit, &["-t", what])?.stdout).ok()
+}
+
+/// Antes de desligar uma tela o prazo é curto: com o cabo tirado e a tampa fechada a do notebook tem de acender logo
+const BEFORE: &str = "0.3";
+/// Depois, as telas já trocaram, e o Sway pode ainda estar ocupado
+const AFTER: &str = "2";
+
+/// O plano para desligar a tela em uso: antes, o foco vai para outra, ou o Sway pode cair ao religar (veja o `evacuate`). Sem
+/// resposta do Sway, os comandos seguem assim mesmo.
+fn focus_away(commands: &str) -> Option<evacuate::Plan> {
+    if !evacuate::turns_off(commands) {
+        return None;
+    }
+    let (Some(workspaces), Some(tree)) = (query(BEFORE, "get_workspaces"), query(BEFORE, "get_tree")) else {
+        eprintln!("swaydesk-displays: no answer from Sway; turning the screen off without moving the focus");
+        return None;
+    };
+    let plan = evacuate::plan(commands, &workspaces, &tree)?;
+    Some(plan)
+}
+
+fn focus_back(plan: &evacuate::Plan) {
+    if !plan.returns() {
+        return;
+    }
+    let Some(tree) = query(AFTER, "get_tree") else {
+        eprintln!("swaydesk-displays: no answer from Sway; the focus was not given back");
+        return;
+    };
+    if let Some(command) = evacuate::back(plan, &tree) {
+        if ask(AFTER, &["--", &command]).is_none() {
+            eprintln!("swaydesk-displays: could not give the focus back");
+        }
+    }
 }
 
 /// As saídas que não ficaram como pedido (ligada ou desligada). Uma saída que sumiu não conta.
@@ -195,6 +281,18 @@ pub fn next_line(reader: &mut BufReader<ChildStdout>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_focus_of_ours_is_not_an_error_of_the_commands() {
+        let replies = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+        let ok = r#"{"success": true}"#;
+        let closed = r#"{"success": false, "parse_error": false, "error": "No matching node."}"#;
+        let gone = r#"{"success": false, "parse_error": true, "error": "There is no output with that name."}"#;
+        assert_eq!(refused(&replies(&format!("[{closed}, {ok}]")), 1), Ok(()));
+        assert_eq!(refused(&replies(&format!("[{gone}]")), 1), Err(Refused::Ours));
+        assert_eq!(refused(&replies(&format!("[{ok}, {gone}]")), 1), Err(Refused::Theirs("There is no output with that name.".into())));
+        assert_eq!(refused(&replies(&format!("[{closed}]")), 0), Err(Refused::Theirs("No matching node.".into())));
+    }
 
     #[test]
     fn events() {

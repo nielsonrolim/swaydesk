@@ -4,6 +4,7 @@
 //! arquivo que o Sway lê no login ([`conf`]), e as linhas `output` do usuário que vencem tudo isso ([`local`]).
 pub mod conf;
 pub mod config;
+pub mod evacuate;
 pub mod geometry;
 pub mod local;
 pub mod outputs;
