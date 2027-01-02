@@ -13,6 +13,7 @@ source "${self%/*}/waybar-icon-lib"
 # Um pidfile por instância: a Waybar abre um script por barra (por monitor)
 pidfile="$run/waybar-volume.$$.pid"
 sub=
+napper=
 dirty=1
 
 # fa-volume-off / fa-volume-down / fa-volume-up da Nerd Font
@@ -29,11 +30,14 @@ output() {
 emit() {
   local out vol pct muted icon desc tooltip class
   # Sem áudio o ícone continua na barra, para o clique abrir o popup
+  available=0
   if ! out=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null); then
     popup_open waybar-audio && tooltip="" || tooltip=$UNAVAILABLE
     output "${icons[0]}" "$tooltip" muted 0
     return
   fi
+  # Som há: a próxima reconexão é em 2 s
+  available=1 retry=2
   vol=$(awk '{print $2}' <<<"$out")
   pct=$(awk -v v="$vol" 'BEGIN { printf "%d", v * 100 + 0.5 }')
   [[ $out == *MUTED* ]] && muted=1 || muted=0
@@ -56,6 +60,7 @@ emit() {
 cleanup() {
   rm -f "$pidfile"
   [[ -n $sub ]] && kill "$sub" 2>/dev/null
+  [[ -n $napper ]] && kill "$napper" 2>/dev/null
 }
 trap cleanup EXIT
 trap 'exit 0' TERM INT HUP
@@ -68,7 +73,13 @@ echo $$ >"$pidfile"
 # O laço roda no shell principal (substituição de processo, não pipe) para o
 # SIGUSR1 interromper o read; o timeout de 1 s cobre o sinal que chega entre
 # a conferência de dirty e o read. Se o pactl termina (áudio reiniciou), reconecta.
+# Sem servidor de som ele termina na hora: enquanto o wpctl também falha, a espera dobra até 30 s. Com som (só o
+# pactl falhando), fica em 2 s. E volta a 2 s depois de uma conexão que durou
+steady=${SWAY_VOLUME_STEADY:-10}
+step=${SWAY_VOLUME_STEP:-1}  # os testes encurtam
+retry=2
 while true; do
+  lived=0 began=$SECONDS
   exec 3< <(LC_ALL=C exec setpriv --pdeathsig TERM pactl subscribe 2>/dev/null)
   sub=$!
   while true; do
@@ -77,17 +88,41 @@ while true; do
       emit
     fi
     if read -r -t 1 line <&3; then
+      lived=1
       [[ $line == *" sink #"* || $line == *"server"* || $line == *"card"* ]] || continue
       while read -r -t 0.05 _ <&3; do :; done
       dirty=1
     elif (($? <= 128)); then
       break # fim do pactl (timeout e sinal voltam com mais de 128)
+    else
+      lived=1
     fi
   done
   exec 3<&-
   kill "$sub" 2>/dev/null
   wait "$sub" 2>/dev/null
   sub=
+  # Quem durou pode ter caído sem avisar: redesenha já (quem terminou na hora acabou de desenhar)
+  ((!lived)) || dirty=1
+  ((SECONDS - began < steady)) || retry=2
+  # Em passos de 1 s. O sleep à parte: o SIGUSR1 do popup interrompe o wait, redesenha na hora e, se o som voltou,
+  # reconecta
+  i=0
+  while ((i < retry)); do
+    if ((dirty)); then
+      dirty=0
+      was=$available
+      emit
+      ((!available || was)) || break
+    fi
+    sleep "$step" >/dev/null &
+    napper=$!
+    wait "$napper" 2>/dev/null
+    # Um passo interrompido pelo sinal não conta: abrir e fechar o popup não encurta a espera
+    (($? > 128)) || i=$((i + 1))
+    kill "$napper" 2>/dev/null
+    napper=
+  done
   dirty=1
-  sleep 2
+  ((available)) || ((retry = retry < 15 ? retry * 2 : 30))
 done
