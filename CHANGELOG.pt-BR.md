@@ -2,6 +2,50 @@
 
 O que muda em cada versão do Swaydesk, em português a partir da 0.1.4. As versões anteriores estão no [CHANGELOG.md](CHANGELOG.md), em inglês. Cada versão sai primeiro em pacotes e, logo depois, em imagens de instalação. As atualizações chegam pelo `apt upgrade` ou pelo `pacman -Syu`.
 
+## 0.2.6 — 2027-01-02
+
+Mais opções de janelas nas Configurações, e um app Tema que não muda nada até você apertar Aplicar.
+
+### Ao atualizar
+
+- **De qualquer versão 0.2:** `sudo apt upgrade` ou `pacman -Syu`. Da 0.2.4 ou anterior, leia também as notas das versões no meio.
+- **Saia da sessão e entre de novo depois de atualizar.** Várias das mudanças abaixo começam nesse login.
+- **Na tela de login, a sessão agora se chama "Swaydesk"**, em vez de "Sway Desktop". A sessão que você tinha escolhido continua escolhida.
+
+### Novidades
+
+- **Um painel Janelas nas Configurações:** organização automática, bordas, espaçamentos, opacidade das janelas dos apps, foco que segue o mouse e a tecla que move as janelas com o mouse. Ele substitui a entrada Sway, divide os valores com o Sway Tweaks e tem um botão que abre o Sway Tweaks quando ele está instalado.
+- **Caps Lock e Compose nas Configurações.** O painel Teclado escolhe o que o Caps Lock faz e qual tecla é a Compose.
+- **O layout das janelas aparece na tela quando um atalho o muda**, com um desenho pequeno e o nome, no lugar em que aparece o volume.
+- **Com o WezTerm ligado no app Tema, as abas dele também seguem o tema.** A barra de abas padrão do WezTerm precisa de mais uma linha no seu `wezterm.lua`, que o app Tema mostra.
+
+### Mudanças
+
+- **Tudo no app Tema espera o Aplicar**, também o tamanho do cursor, os componentes, os apps externos e os efeitos do SwayFX. O painel Aparência das Configurações funciona do mesmo jeito.
+- **As Configurações e o app Tema abrem na hora.** Com muitos temas instalados, levavam até 2 segundos. As Configurações agora abrem no painel Desktop.
+- **O lançador segue a opacidade que você escolhe para os componentes**, e a tela atrás dele escurece antes de ele aparecer, não depois.
+
+### Correções
+
+- **No Misto, textos e ícones não ficam mais escuros sobre um fundo escuro.** Acontecia com alguns temas GTK claros, como o Mint-Y. A tela de bloqueio tem a mesma correção, em todos os modos, menos no Debian 13.
+- **A grade de apps não abre mais depois que você usa o mouse com o Super** numa janela ou na área de trabalho.
+- **No Debian 13, uma notificação volta depois que todos os monitores desligam ao mesmo tempo.** Na primeira vez depois do login, ela só continuava na central de notificações.
+- **Uma gravação interrompida não muda mais os seus ajustes no próximo login.** Se as Configurações, o app Telas ou o app Tema paravam no meio de uma gravação, sobrava um arquivo que o Sway carregava por cima do certo. Os arquivos deixados por versões anteriores somem no próximo login.
+
+### Limitações conhecidas
+
+- **Com uma notificação já na tela, o primeiro clique em outra que chega debaixo do ponteiro parado ainda pode ir para a janela de baixo.** Mexer um pouco o ponteiro antes evita.
+- **Depois que um monitor desliga e liga com um menu, um popup ou a troca de janelas aberta, às vezes nenhuma janela fica com o teclado.** Clique numa janela; se não bastar, vá para outra área de trabalho e volte. Não é novo.
+- **Principal e pilha: se uma janela fecha com a tela bloqueada, logo depois de o monitor em uso desligar, o teclado pode estar no outro monitor quando você volta.** Clique na janela que estava usando. Não é novo.
+- **Principal e pilha: numa área de trabalho que o Sway mantém em linhas, fechar a janela em uso pode passar o teclado para uma janela lado a lado, e não para a flutuante que você usava antes.** Clique na flutuante. Não é novo.
+- **A grade de apps ainda pode abrir quando você solta o Super** depois de um Super+clique na barra, na dock ou num menu, ou de um atalho seu com o Super e um botão do mouse, se nada mudou na tela.
+- **Um WezTerm que já está aberto só mostra as cores novas depois de Ctrl+Shift+R.**
+- **Só as janelas do Swaydesk, o lançador dele e a seleção de região se fecham quando a tela bloqueia.** Menus de outros programas, outros lançadores e um comando de bloqueio seu não estão cobertos.
+- **A bandeja não desenha ícones XPM, TIFF, TGA nem PNM.**
+- **No Claro, um ícone quase branco de um tema que não é o Papirus, ou enviado como arquivo de imagem, pode ficar difícil de ver na barra ou numa notificação.**
+- **Com um tema GTK claro cujo fundo não dá para ler dos arquivos, os componentes continuam escuros no Claro.**
+- **No Ubuntu 26.04 e no Debian 13, uma atualização do pacote `gdm3` pode trazer o GDM de volta como tela de login.** Ainda dá para entrar: escolha "Swaydesk" na lista de sessões do GDM. O README, em "A tela de login do Swaydesk", tem os comandos para ter a nossa de volta ou ficar com o GDM.
+
 ## 0.2.5 — 2026-12-28
 
 Componentes claros para um tema claro, e um arranjo principal e pilha que acompanha você.
