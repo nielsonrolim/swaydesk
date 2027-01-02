@@ -2,6 +2,65 @@
 
 Each release is published as packages and, shortly after, as install images. Updates arrive through `apt upgrade` or `pacman -Syu`.
 
+## 0.2.6 — 2027-01-02
+
+More window options in Settings, and a Theme app that changes nothing until you press Apply.
+
+### Upgrading
+
+- **From any 0.2 version:** `sudo apt upgrade` or `pacman -Syu`. From 0.2.4 or older, read the notes of the versions in between too.
+- **Log out and back in after the upgrade.** Several of the changes below start at that login.
+- **On the login screen, the session is now called "Swaydesk"** instead of "Sway Desktop". The session you had chosen stays chosen.
+
+### New
+
+- **A Windows panel in Settings:** automatic tiling, borders, gaps, the opacity of the apps' windows, focus that follows the mouse, and the key that moves windows with the mouse. It replaces the Sway entry, shares its values with Sway Tweaks, and has a button that opens Sway Tweaks when it's installed.
+- **Caps Lock and Compose in Settings.** The Keyboard panel chooses what Caps Lock does and which key is Compose.
+- **The window layout shows on the screen when a shortcut changes it**, with a small drawing and its name, where the volume appears.
+- **With WezTerm turned on in the Theme app, its tabs follow the theme too.** WezTerm's default tab bar needs one more line in your `wezterm.lua`, which the Theme app shows.
+
+### Changed
+
+- **Everything in the Theme app waits for Apply**, including the cursor size, the components, the outside apps and the SwayFX effects. Settings' Appearance panel works the same way.
+- **Settings and the Theme app open at once.** With many themes installed, they took up to 2 seconds. Settings now opens on the Desktop panel.
+- **The launcher follows the opacity you choose for the components**, and the screen behind it dims before it appears, not after.
+
+### Fixed
+
+- **In Mixed, texts and icons no longer turn dark on a dark background.** It happened with some light GTK themes, such as Mint-Y. The login screen has the same fix, and so does the lock screen, except on Debian 13; both in every mode.
+- **The app grid no longer opens after you use the mouse with Super** on a window or on the desktop.
+- **On Debian 13, a notification comes back after all monitors go off at the same time.** The first time after logging in, it only stayed in the notification center.
+- **A save cut short no longer changes your settings at the next login.** If Settings, Displays or the Theme app stopped while saving, it left behind a file that Sway loaded over the right one. Files left by earlier versions go away at the next login.
+
+### Known limitations
+
+- **With one notification already on the screen, the first click on another that arrives under a resting pointer can still go to the window underneath.** Moving the pointer a little first avoids it.
+- **After a monitor goes off and on with a menu, popup or the window switcher open, sometimes no window has the keyboard.** Click a window; if that isn't enough, switch to another workspace and back. This isn't new.
+- **With the fcitx5 input method running, holding Alt+Tab shows no window card, and pressing Tab again doesn't reach a third window.** A single Alt+Tab still goes to the previous window. Our Debian 13 and Arch ISOs turn fcitx5 on. With the packages, it only runs if you set it up or, on Arch, if the `fcitx5` package is installed. This isn't new. To avoid it, turn fcitx5 off: under `[enabled]` in `~/.config/swaydesk/config.toml`, set `input_method = false`. On Arch, also run the command below. Then log out and back in. Without fcitx5, `'` and then `c` can give `ć` instead of `ç` in Chromium and Electron apps.
+
+  ```bash
+  mkdir -p ~/.config/autostart && printf '[Desktop Entry]\nType=Application\nName=Fcitx 5\nHidden=true\n' > ~/.config/autostart/org.fcitx.Fcitx5.desktop
+  ```
+
+- **On Debian 13 without fcitx5 running, after a monitor goes off and on with the window switcher open, sometimes the next Alt+Tab shows its card for only about a second and doesn't change windows**, even with Alt still pressed. It happens when no window has the keyboard (see above). The keyboard goes back to the window you were using, and the Alt+Tab after that works normally. This isn't new.
+- **In Settings, a change in the Keyboard panel may not apply at once, even though the panel says it does.** This happens when your Sway config has a block only for that keyboard (`input "…"`) and no `input type:keyboard`. The choice is saved: run `swaymsg reload` in a terminal, or log out and back in. This isn't new, but it also affects the new Caps Lock and Compose options.
+- **Sway itself can crash when a monitor is connected again, which ends the session.** One case we know: the monitor you are using goes away while it shows only a sticky floating window (such as picture-in-picture), and the other monitor has a full-screen window. It's a bug in Sway (1.10.1, 1.11 and 1.12), also without Swaydesk. In that case, click the full-screen window before disconnecting the monitor.
+- **On Debian 13 with KDE also installed, the Swaydesk session opens with a white window covering the workspace.** It belongs to KDE's `xwaylandvideobridge`, which starts by itself at login. Closing the window works until the next login. To stop it from opening in Swaydesk and keep it in KDE, run the command below, then log out and back in. This isn't new.
+
+  ```bash
+  mkdir -p ~/.config/autostart && sed '/^\[Desktop Entry\]/a OnlyShowIn=KDE;' /etc/xdg/autostart/org.kde.xwaylandvideobridge.desktop > ~/.config/autostart/org.kde.xwaylandvideobridge.desktop
+  ```
+
+- **Main and stack: if a window closes with the screen locked, just after the monitor in use goes off, the keyboard can be on the other monitor when you come back.** Click the window you were using. This isn't new.
+- **Main and stack: in a workspace that Sway keeps in rows, closing the window in use can give the keyboard to a tiled window instead of the floating one you used before.** Click the floating window. This isn't new.
+- **The app grid can still open when you release Super** after a Super+click on the bar, the dock or a menu, or after a shortcut of your own with Super and a mouse button, if nothing changed on the screen.
+- **A WezTerm that is already open shows the new colors only after Ctrl+Shift+R.**
+- **Only Swaydesk's own windows, its launcher and its region selection close when the screen locks.** Menus of other programs, other launchers and a lock command of your own aren't covered.
+- **The tray doesn't draw XPM, TIFF, TGA or PNM icons.**
+- **With Light, a nearly white icon from a theme other than Papirus, or sent as an image file, can be hard to see in the bar or in a notification.**
+- **With a light GTK theme whose background color can't be read from its files, the components stay dark in Light.**
+- **On Ubuntu 26.04 and Debian 13, an update of the `gdm3` package can bring GDM back as the login screen.** You can still log in: choose "Swaydesk" in GDM's session list. The README, under "The Swaydesk login screen", has the commands to get ours back or to stay with GDM.
+
 ## 0.2.5 — 2026-12-28
 
 Light components for a light theme, and a main-and-stack arrangement that keeps up with you.
@@ -485,7 +544,7 @@ No new images come with 0.1.6. These changes reach them in 0.1.6.1:
   - The setting is **off in the packages and on in the Debian 13 and Arch install images**, which ship `/etc/swaydesk/config.toml`, a new system-wide layer for `[enabled]` defaults. A key in your own `config.toml` always wins.
   - fcitx5 stays out of the way. Its shortcuts are off (Super+Space still switches the layout in Sway), and so are its tray icon and notifications. It uses the session's keyboard layout, and GTK apps keep composing on their own.
   - On Arch, the flag files that browser launchers read (`chromium-flags.conf`, `code-flags.conf`…) are created in `~/.config`, only for what's installed and only if missing. A browser installed in the middle of a session gets its file at the next login.
-  - Nothing happens when another input method (IBus, for example) is configured or running. Set `input_method = false` to turn it off at the next login.
+  - Nothing happens when another input method (IBus, for example) is configured or running. Set `input_method = false` to turn it off at the next login. On Arch that isn't enough: the known limitations of 0.2.6 have the command that's also needed.
 
 ### Changed
 
